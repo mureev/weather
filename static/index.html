@@ -234,7 +234,7 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
 .sheetfade.open{opacity:1;visibility:visible;
   transition:opacity var(--push-ms) var(--push-ease),visibility 0s}
 @media (prefers-reduced-motion: reduce){
-  .screen,.screen.open{transition:none}
+  html,.screen,.screen.open,.scrim,.scrim.open,.sheetfade,.sheetfade.open{transition:none}
 }
 /* The header spans the sheet and anchors its title to the forecast column. */
 .navbar{flex:none;min-height:75px;display:flex;align-items:center;
@@ -315,6 +315,7 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
   padding-left:max(14px,env(safe-area-inset-left),calc((100% - var(--col))/2));
   background:linear-gradient(var(--sheet-surface),var(--bg) 40px)}
 .screen .body > :last-child{margin-bottom:0}
+.place-feedback:empty{padding:0}
 
 
 
@@ -769,7 +770,7 @@ html.locked{overflow:hidden;overscroll-behavior:none}
      the ancestors to keep it that way. -->
 <div class="scrim" id="scrim" aria-hidden="true"></div>
 <div class="sheetfade" id="sheetfade" aria-hidden="true"></div>
-<div class="screen" id="screen" role="dialog" aria-modal="true" aria-hidden="true"
+<div class="screen" id="screen" role="dialog" aria-modal="true" aria-hidden="true" inert
      aria-labelledby="screen-title">
   <div class="navbar">
     <button class="sheet-grab" id="sheet-grab" aria-label="Развернуть панель"

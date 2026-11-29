@@ -13,8 +13,7 @@
  *
  * Not part of `SHELL_FILES` and not precached, so it costs a cold load exactly
  * nothing. Fetched over the same origin, so `default-src 'self'` is untouched.
- * The service worker serves it stale-while-revalidate: the first tap after a
- * deploy may run the previous copy, the second runs the new one.
+ * The loader requests it by build and keeps one diagnostic in flight.
  *
  * The one measurement that matters most is **frame pacing**, not position. A
  * transition can report a perfect `translateY` series while nothing reaches
@@ -367,7 +366,7 @@
       opener?.focus({ preventScroll: true });
     };
     close.addEventListener('click', dismiss);
-    el.addEventListener('keydown', (e) => { if (e.key === 'Escape') dismiss(); });
+    el.addEventListener('keydown', (e) => handleDialogKeys(e, dismiss));
     header.append(title, close);
     const pre = document.createElement('pre');
     pre.lang = 'ru';
@@ -419,10 +418,12 @@
   }
 
   async function run() {
+    if (current) return;
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     environment();
 
     const idle = await idlePacing(400);
+    if (current) return;
     const idleSlow = idle.filter((g) => g > 20).length;
     say(INFO, 'холостой ход',
       idle.length + ' кадров, >20ms: ' + idleSlow
@@ -436,7 +437,15 @@
     const innerBefore = window.innerHeight;
     const opening = watch(900);
     row.click();
+    if (history.state?.yw !== 'day' || history.state.arg !== row.dataset.day) return;
+    // Back or dismissal by the user cancels the measurement. A second Back
+    // would leave the app, or close a different sheet opened in the meantime.
+    let interrupted = false;
+    const listen = new AbortController();
+    window.addEventListener('popstate', () => { interrupted = true; },
+      { once: true, signal: listen.signal });
     const openSeries = await opening;
+    if (interrupted) return;
 
     /* The line this whole investigation turns on.
      *
@@ -467,13 +476,15 @@
     skyBand();
 
     await wait(300);
+    listen.abort();
+    if (interrupted || current?.name !== 'day' || current.arg !== row.dataset.day) return;
     const closing = watch(900);
-    history.back();
+    pop();
     pacing('закрытие', await closing, h * midCss / 100, h);
 
     await wait(200);
-    render();
+    if (!current) render();
   }
 
-  run();
+  run().finally(() => $('dbg-js')?.remove());
 })();

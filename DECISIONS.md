@@ -2848,6 +2848,31 @@ point to newly versioned icon URLs together.
 area or makes the resize handle harder to find. Revisit the launch palette
 if the two forms lose contrast at home-screen size.
 
+## 50. Keep one forecast identity and one shell version on screen
+
+A city selection owns its request until it settles. Search results disappear
+as soon as the text changes, and a delayed location permission callback is
+ignored once its picker or intent has changed. Preserve a searched town's
+coordinates near a registry city. Keep the existing nearby-city behavior for
+GPS. Use the displayed forecast's place for the day-detail URL and cache,
+with the same ten-minute freshness window as the server. Interpret the
+nowcast interval relative to its report time so midnight does not end rain.
+
+Keep keyboard focus on the matching source, day or chart through a refresh.
+Expose sources as a named group of pressed buttons. Cycle focus inside the
+sheets and honor reduced motion for all their surfaces. A diagnostic owns
+only the history entry it created, and an interrupted run releases it
+without requesting another Back. Locale links still work without storage.
+
+The worker installs HTML, configuration and scripts as one release. Existing
+windows keep that set until they close. Keep only Weather-owned cache names,
+with a small public forecast cache that survives a shell update. Migrate
+public legacy entries and leave private or non-cacheable responses out.
+
+**What would reverse it.** Revisit the worker activation when a complete
+versioned document and asset set can be swapped atomically in all open
+windows. Revisit the detail lifetime if the server's lifetime changes.
+
 ## Traps that cost real time
 
 Kept because each was invisible until it wasn't.

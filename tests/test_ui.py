@@ -442,7 +442,7 @@ def _hour(time, temp_c, icon, mm=None, prob=None):
 class TestPrecipitationRail:
     def test_the_marked_hours_agree_with_each_source(self, page):
         found_wet = False
-        for source in page.locator("#srcs .src:not([disabled])").all():
+        for source in page.locator("#content .src:not([disabled])").all():
             key = source.get_attribute("data-src")
             source.click()
             hours = page.evaluate("(key) => state.data.sources[key].hourly", key)
@@ -1971,6 +1971,48 @@ class TestServiceWorker:
         sw = page.request.get(server + "sw.js").text()
         assert "url.origin !== self.location.origin" in sw
 
+    def test_offline_shell_keeps_other_caches_and_both_manifests(self, browser, server):
+        ctx = browser.new_context(locale="ru-RU")
+        pg = _pin(ctx.new_page())
+        try:
+            pg.goto(server + "api/version")
+            pg.evaluate("""async () => {
+                await caches.open('unrelated-home');
+                const old = await caches.open('yw-000000000000-data');
+                const weather = location.pathname.replace('api/version', 'api/weather');
+                await old.put(weather + '?old=1', new Response('{}'));
+                await old.put(weather + '?private=1',
+                    new Response('{}', {headers: {'Cache-Control': 'no-store'}}));
+            }""")
+            pg.goto(server)
+            pg.wait_for_function("() => !!navigator.serviceWorker.controller")
+            pg.wait_for_selector(".hero .t")
+            assert pg.evaluate("""async () => {
+                const names = await caches.keys();
+                const data = await caches.open(names.find(n => n.endsWith(':forecast')));
+                return names.includes('unrelated-home')
+                    && !names.includes('yw-000000000000-data')
+                    && !!await data.match('api/weather?old=1')
+                    && !await data.match('api/weather?private=1');
+            }""")
+            pg.evaluate("""async () => {
+                await fetch('api/weather?audit=1', {headers: {'X-Debug-Token': 'fixture-only'}});
+                await fetch('debug.js?outside-shell=1');
+            }""")
+            assert pg.evaluate("""async () => {
+                const names = await caches.keys();
+                const checking = await Promise.all(names.map(n => caches.open(n).then(c => c.keys())));
+                return checking.flat().every(r => !r.url.includes('audit=1')
+                    && !r.url.includes('outside-shell=1'));
+            }""")
+            ctx.set_offline(True)
+            pg.goto(server + "?lang=en")
+            pg.wait_for_selector(".hero .t")
+            assert pg.title() == "Weather"
+            assert pg.evaluate("fetch('manifest.webmanifest?lang=en').then(r => r.json()).then(m => m.name)") == "Weather"
+        finally:
+            ctx.close()
+
 
 # A request can be made to lose a race *inside the page*: `window.__slow` maps
 # a URL pattern to a delay. Done here rather than in a route handler because a
@@ -2098,6 +2140,79 @@ class TestEachAnswerBelongsToItsQuestion:
         assert pg.locator("#city").inner_text() == "Казань"
         assert pg.evaluate("state.data.place.slug") == "kazan"
 
+    def test_foreground_refresh_does_not_override_a_pending_city(self, quiet):
+        _, pg = quiet
+        pg.evaluate("""() => {
+            window.__slow['city=kazan$'] = 400;
+            load({slug: 'kazan'});
+            document.dispatchEvent(new Event('visibilitychange'));
+        }""")
+        pg.wait_for_function("() => state.data.place.slug === 'kazan'")
+
+    def test_delayed_gps_cannot_dismiss_a_different_sheet(self, quiet):
+        _, pg = quiet
+        pg.evaluate("""() => {
+            navigator.geolocation.getCurrentPosition = (success) => { window.finishGPS = success; };
+        }""")
+        pg.locator("#btn-place").click()
+        pg.locator(".geolink").click()
+        pg.keyboard.press("Escape")
+        pg.wait_for_function("() => !current")
+        pg.locator(".day[data-day]").first.click()
+        pg.evaluate("window.finishGPS({coords:{latitude:1,longitude:2}}); 0")
+        assert pg.locator('#screen[data-screen="day"]').is_visible()
+        assert not pg.evaluate("asked")
+
+    def test_day_request_uses_rendered_place_when_preference_is_missing(self, quiet):
+        ctx, pg = quiet
+        pg.evaluate("""() => {
+            state.place = null;
+            state.data.place.slug = 'moscow';
+        }""")
+        ctx.route("**/api/day?**", lambda r: r.fulfill(status=204))
+        with pg.expect_request("**/api/day?**") as request:
+            pg.locator(".day[data-day]").first.click()
+        assert parse_qs(urlparse(request.value.url).query)["city"] == ["moscow"]
+
+    def test_a_repeated_dismissal_stays_on_weather(self, quiet, server):
+        _, pg = quiet
+        pg.goto(server + "api/version")
+        pg.goto(server)
+        pg.locator(".day[data-day]").first.click()
+        pg.evaluate("pop(); pop(); 0")
+        pg.wait_for_function("() => !current")
+        assert pg.url == server
+
+    def test_cancelling_diagnostics_does_not_go_back_again(self, quiet, server):
+        _, pg = quiet
+        pg.goto(server + "api/version")
+        pg.goto(server)
+        pg.wait_for_selector(".day[data-day]")
+        pg.evaluate("""() => {
+            const script = document.createElement('script');
+            script.id = 'dbg-js';
+            script.src = 'debug.js';
+            document.head.append(script);
+        }""")
+        pg.wait_for_function("() => current?.name === 'day'")
+        pg.keyboard.press("Escape")
+        pg.wait_for_function("() => !document.getElementById('dbg-js')")
+        assert pg.url == server
+        assert not pg.locator("#dbg").count()
+
+    def test_forecast_refresh_preserves_keyboard_location(self, quiet):
+        _, pg = quiet
+        source = pg.locator('#content .src[data-src="gismeteo"]')
+        source.focus()
+        pg.keyboard.press("Enter")
+        assert source.get_attribute("aria-pressed") == "true"
+        assert source.evaluate("element => element === document.activeElement")
+        for selector in ("#content .hours", "#content .day[data-day]"):
+            item = pg.locator(selector).first
+            item.focus()
+            pg.evaluate("render(state.data)")
+            assert item.evaluate("element => element === document.activeElement")
+
     def test_search_results_answer_what_the_field_says(self, quiet):
         """The older query answered last and was drawn under the newer one."""
         ctx, pg = quiet
@@ -2116,6 +2231,33 @@ class TestEachAnswerBelongsToItsQuestion:
         pg.type("#q", "з", delay=30)
         pg.wait_for_timeout(2000)
         assert pg.locator("#plist .group .nm").all_inner_texts() == ["ответ на Каз"]
+
+    def test_previous_results_disappear_before_the_next_debounce(self, quiet):
+        ctx, pg = quiet
+        ctx.route("**/api/search?**", lambda r: _json(r, {"results": [
+            {"slug": "kazan", "name": "Казань", "lat": 55.79, "lon": 49.12},
+        ]}))
+        pg.locator("#btn-place").click()
+        pg.locator("#q").fill("Казань")
+        pg.locator("[data-find]").first.wait_for()
+        pg.evaluate("""() => {
+            const q = document.getElementById('q');
+            q.value = 'Другой город';
+            q.dispatchEvent(new Event('input', {bubbles:true}));
+        }""")
+        assert pg.locator("[data-find]").count() == 0
+
+    def test_rain_report_spans_local_midnight(self, quiet):
+        _, pg = quiet
+        report = """() => rainMessage(
+            {nowcast:'Дождь с 23:50 до 00:25'}, {
+                fetched_at:'2026-11-15T23:30:00+03:00', place:{tz:'Europe/Moscow'}
+            })"""
+        for clock, want in (("2026-11-15T23:40:00+03:00", "Дождь с 23:50"),
+                            ("2026-11-16T00:10:00+03:00", "Сейчас дождь"),
+                            ("2026-11-16T00:29:00+03:00", "")):
+            pg.clock.set_fixed_time(dt.datetime.fromisoformat(clock))
+            assert pg.evaluate(report) == want
 
     def test_a_searched_city_is_not_labelled_as_gps(self, quiet):
         """A search hit is asked for by coordinates, so it was `adhoc` -- which
@@ -2343,6 +2485,19 @@ class TestTheEnglishScreen:
         page.wait_for_selector(".hero .t")
         assert page.evaluate("document.documentElement.lang") == "en"
         assert page.locator("#city").inner_text() == "Yoshkar-Ola"
+
+    def test_language_can_change_with_storage_blocked(self, browser, server):
+        ctx = browser.new_context(locale="ru-RU")
+        ctx.add_init_script("Storage.prototype.setItem = () => { throw new Error('blocked'); }")
+        pg = _pin(ctx.new_page())
+        try:
+            pg.goto(server + "?lang=en")
+            pg.wait_for_function("() => document.documentElement.lang === 'en'")
+            pg.locator("#btn-lang").click()
+            pg.wait_for_url("**/?lang=ru")
+            pg.wait_for_function("() => document.documentElement.lang === 'ru'")
+        finally:
+            ctx.close()
 
     def test_a_language_that_is_neither_gets_english(self, browser, server):
         ctx = browser.new_context(locale="de-DE")

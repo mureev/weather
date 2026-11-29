@@ -1,106 +1,104 @@
-/* Service worker.
- *
- * Two jobs, and one of them is a security control.
- *
- * 1. Stale-while-revalidate for the shell and the API, because an iOS PWA gets
- *    no background refresh whatsoever and the app must therefore paint
- *    instantly from cache and correct itself a moment later.
- *
- * 2. **Refuse every cross-origin request.** The HTML already contains no
- *    third-party subresources and the CSP already says `default-src 'self'`,
- *    so this is the third independent lock on the same door. It exists because
- *    the failure it prevents -- a map tile fetched straight from the phone,
- *    carrying its IP *and* the tile coordinates, which is the location twice
- *    over -- is exactly the one this whole project was built to avoid, and
- *    because the person who eventually adds a "quick" CDN import will not be
- *    thinking about it.
- */
+/* Keep the installed shell together, and retain a small public forecast
+ * cache for offline launches. Cross-origin requests are refused independently
+ * of the page's CSP so the app never hands a third party a phone's IP or
+ * coordinates. */
 'use strict';
 
-// NOT bumped by hand. The server hashes the shell and artwork when it
-// serves this file, so any shell change invalidates every cache
-// automatically. Over one afternoon the manual version of this was bumped
-// eight times; the ninth is the one you forget, and the symptom -- a redesign
-// invisible to installed devices but fine in a fresh browser -- is nasty to
-// diagnose. See app/version.py.
-//
-// The literal below is what you see when reading the file from disk; it is
-// replaced in flight by GET /sw.js.
 const VERSION = '__SHELL_VERSION__';
-const SHELL = VERSION + '-shell';
-const DATA = VERSION + '-data';
+const BUILD = __BUILD_VERSION__;
 const SCOPE = new URL(self.registration.scope).pathname;
+const OWNER = 'cm-weather:' + SCOPE + ':';
+const SHELL = OWNER + VERSION + '-' + BUILD + '-shell';
+const DATA = OWNER + 'forecast';
+const LEGACY = /^yw-[0-9a-f]{12}-(shell|data)$/;
+const DATA_PATHS = ['api/weather', 'api/cities'].map((path) => SCOPE + path);
+const CORE = ['', 'app.js', 'clouds.avif', 'config.js', 'manifest.webmanifest',
+  'manifest.webmanifest?lang=en', 'icons/icon-192.png'].map((path) => SCOPE + path);
 
-const PRECACHE = [
-  SCOPE,
-  SCOPE + 'app.js',
-  SCOPE + 'clouds.avif',
-  SCOPE + 'config.js',
-  SCOPE + 'manifest.webmanifest',
-];
+const cacheable = (response) => response?.ok
+  && !/\bno-store\b/i.test(response.headers.get('cache-control') || '');
 
-self.addEventListener('install', (e) => {
-  e.waitUntil(
-    caches.open(SHELL)
-      .then((c) => c.addAll(PRECACHE))      // uncaught: keep the old worker
-      .then(() => self.skipWaiting())
-  );
+self.addEventListener('install', (event) => {
+  // An old window must keep its old HTML and JS together. Let the waiting
+  // worker activate after those windows close instead of claiming them here.
+  event.waitUntil(caches.open(SHELL).then((cache) =>
+    cache.addAll(CORE.map((path) => new Request(path, { cache: 'reload' })))));
 });
 
-self.addEventListener('activate', (e) => {
-  e.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(
-        keys.filter((k) => !k.startsWith(VERSION)).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
-  );
+async function remember(cache, request, response) {
+  await cache.put(request, response);
+  const keys = await cache.keys();
+  await Promise.all(keys.slice(0, -8).map((key) => cache.delete(key)));
+}
+
+async function adoptLegacy(name) {
+  const legacy = await caches.open(name);
+  const target = await caches.open(DATA);
+  for (const request of await legacy.keys()) {
+    const url = new URL(request.url);
+    if (url.origin !== self.location.origin || !DATA_PATHS.includes(url.pathname)) continue;
+    const response = await legacy.match(request);
+    if (cacheable(response) && !await target.match(request)) {
+      await remember(target, request, response);
+    }
+  }
+}
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    const names = await caches.keys();
+    // Legacy names all belonged to Weather. Preserve public data before
+    // removing that cache format so an update can start offline.
+    for (const name of names.filter((name) => LEGACY.test(name) && name.endsWith('-data'))) {
+      await adoptLegacy(name);
+    }
+    await Promise.all(names.filter((name) => LEGACY.test(name)
+      || (name.startsWith(OWNER) && name !== SHELL && name !== DATA))
+      .map((name) => caches.delete(name)));
+    await self.clients.claim();
+  })());
 });
 
-self.addEventListener('fetch', (e) => {
-  const url = new URL(e.request.url);
+self.addEventListener('fetch', (event) => {
+  const { request } = event;
+  const url = new URL(request.url);
 
-  // Line of defence #3. Nothing leaves this origin, ever.
   if (url.origin !== self.location.origin) {
-    e.respondWith(new Response('blocked: cross-origin request', {
-      status: 403, statusText: 'Forbidden by service worker'
+    event.respondWith(new Response('blocked: cross-origin request', {
+      status: 403, statusText: 'Forbidden by service worker',
+    }));
+    return;
+  }
+  if (request.method !== 'GET' || request.cache === 'no-store'
+      || request.headers.has('Authorization') || request.headers.has('X-Debug-Token')) return;
+
+  if (DATA_PATHS.includes(url.pathname)) {
+    const pending = fetch(request);
+    event.waitUntil(pending.then(async (response) => {
+      if (!cacheable(response)) return;
+      const copy = response.clone();
+      await remember(await caches.open(DATA), request, copy);
+    }).catch(() => {}));
+    event.respondWith(pending.catch(async () => {
+      const cached = await (await caches.open(DATA)).match(request);
+      return cached || new Response(JSON.stringify({
+        health: { status: 'down', warnings: ['Нет сети и нет кэша'] },
+      }), { status: 503, headers: { 'Content-Type': 'application/json' } });
     }));
     return;
   }
 
-  if (e.request.method !== 'GET') return;
-
-  if (url.pathname.startsWith(SCOPE + 'api/')) {
-    e.respondWith(networkFirst(e.request));
-    return;
+  const key = shellKey(url);
+  if (CORE.includes(key)) {
+    event.respondWith(caches.open(SHELL).then(async (cache) =>
+      await cache.match(key) || fetch(request)));
   }
-  e.respondWith(staleWhileRevalidate(e.request));
 });
 
-async function networkFirst(req) {
-  const cache = await caches.open(DATA);
-  try {
-    const fresh = await fetch(req);
-    // What an offline launch shows, newest 8 (invariant 8).
-    if (fresh.ok && /api\/(weather|cities)\b/.test(req.url)) cache.put(req, fresh.clone())
-      .then(() => cache.keys()).then((ks) => ks.slice(0, -8).forEach((k) => cache.delete(k)));
-    return fresh;
-  } catch (err) {
-    const hit = await cache.match(req);
-    if (hit) return hit;
-    // An honest failure, in the shape the front end already understands.
-    return new Response(JSON.stringify({
-      health: { status: 'down', warnings: ['Нет сети и нет кэша'] }
-    }), { status: 503, headers: { 'Content-Type': 'application/json' } });
+function shellKey(url) {
+  if (url.pathname === SCOPE + 'index.html') return SCOPE;
+  if (url.pathname === SCOPE + 'manifest.webmanifest' && url.searchParams.get('lang') === 'en') {
+    return url.pathname + '?lang=en';
   }
-}
-
-async function staleWhileRevalidate(req) {
-  const cache = await caches.open(SHELL);
-  const hit = await cache.match(req);
-  const net = fetch(req).then((res) => {
-    if (res && res.ok) cache.put(req, res.clone());
-    return res;
-  }).catch(() => null);
-  return hit || (await net) || new Response('Нет сети · Offline', {
-    status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+  return url.pathname;
 }

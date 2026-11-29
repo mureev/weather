@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import datetime
 import hmac
+import json
 import logging
 import time
 from dataclasses import asdict
@@ -96,7 +97,7 @@ async def security_headers(request: Request, call_next):
 
 # --- API -------------------------------------------------------------------
 
-def _resolve(city: str | None, lat: float | None, lon: float | None):
+def _resolve(city: str | None, lat: float | None, lon: float | None, *, exact: bool = False):
     """Which place the caller means. One implementation, two endpoints.
 
     It was two, briefly, and that is exactly the kind of thing that diverges:
@@ -107,9 +108,10 @@ def _resolve(city: str | None, lat: float | None, lon: float | None):
     if lat is not None and lon is not None:
         if not (-90 <= lat <= 90 and -180 <= lon <= 180):
             raise HTTPException(400, "coordinates out of range")
-        # A fix near a registry city uses the registry entry: it has a verified
-        # slug, which is a more reliable way to ask than raw coordinates.
-        return cities.nearest(lat, lon) or cities.ad_hoc(lat, lon)
+        # A GPS fix can use a nearby verified slug. A named search result
+        # needs the selected coordinates even when another town is nearby.
+        nearby = None if exact else cities.nearest(lat, lon)
+        return nearby or cities.ad_hoc(lat, lon)
     if city:
         place = cities.get(city)
         if place is None:
@@ -123,6 +125,7 @@ async def weather(request: Request,
                   city: str | None = None,
                   lat: float | None = None,
                   lon: float | None = None,
+                  exact: bool = False,
                   force: bool = False):
     """One normalized shape, carrying every source.
 
@@ -145,7 +148,7 @@ async def weather(request: Request,
     and the caller keeps a copy to hand the next visitor.
     """
     token = _has_token(request)
-    w = await get_weather(_resolve(city, lat, lon), force=force and token)
+    w = await get_weather(_resolve(city, lat, lon, exact=exact), force=force and token)
     status = 200 if w.health.status is not Status.DOWN else 503
     return JSONResponse(w.to_dict(detail=token), status_code=status,
                         headers={"Cache-Control": "no-store" if token else "no-cache"})
@@ -155,7 +158,8 @@ async def weather(request: Request,
 async def day_detail(date: str,
                      city: str | None = None,
                      lat: float | None = None,
-                     lon: float | None = None):
+                     lon: float | None = None,
+                     exact: bool = False):
     """One day, in as much depth as any source here offers.
 
     Fetched on demand rather than shipped with the forecast, and that is a
@@ -169,7 +173,7 @@ async def day_detail(date: str,
     and not an error: a GPS fix has no addressable page, and neither does a
     date outside the ten.
     """
-    place = _resolve(city, lat, lon)
+    place = _resolve(city, lat, lon, exact=exact)
     try:
         want = datetime.date.fromisoformat(date)
     except (TypeError, ValueError):
@@ -365,7 +369,8 @@ async def service_worker():
     cache version can never drift from the thing it is meant to version.
     """
     body = (STATIC / "sw.js").read_text(encoding="utf-8") \
-        .replace("__SHELL_VERSION__", f"yw-{SHELL}")
+        .replace("__SHELL_VERSION__", f"yw-{SHELL}") \
+        .replace("__BUILD_VERSION__", json.dumps(BUILD))
     return Response(body, media_type="application/javascript",
                     headers={"Cache-Control": "no-cache",
                              "Service-Worker-Allowed": f"{BASE}/"})

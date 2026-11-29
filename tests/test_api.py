@@ -192,6 +192,12 @@ class TestWeatherEndpoint:
         assert d["place"]["slug"] == "yoshkar-ola"
         assert d["place"]["ad_hoc"] is False
 
+    def test_named_search_keeps_its_coordinates_near_a_registry_city(self, client_):
+        r = client_.get("/weather/api/weather?lat=56.64&lon=47.90&exact=true")
+        place = r.json()["place"]
+        assert place["ad_hoc"] is True
+        assert (place["lat"], place["lon"]) == (56.64, 47.90)
+
 
 class TestForceTakesTheToken:
     """`force=1` skips the cache, and the cache is what holds this app to one

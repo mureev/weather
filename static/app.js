@@ -27,10 +27,13 @@ const LS = { place: 'yw.place', payload: 'yw.payload', source: 'yw.source',
  * screen as what it *means*, never as a translation. DECISIONS.md §36.
  */
 const LANG = (() => {
+  const q = new URLSearchParams(location.search).get('lang');
+  if (q === 'ru' || q === 'en') {
+    try { localStorage.setItem(LS.lang, q); } catch { /* link still works */ }
+    return q;
+  }
   try {
-    const q = new URLSearchParams(location.search).get('lang');
-    if (q === 'ru' || q === 'en') localStorage.setItem(LS.lang, q);
-    const v = q || localStorage.getItem(LS.lang);
+    const v = localStorage.getItem(LS.lang);
     if (v === 'ru' || v === 'en') return v;
   } catch (e) { /* private mode: detection still works */ }
   for (const l of navigator.languages || [navigator.language]) {
@@ -87,6 +90,12 @@ const STR = {
   expandSheet: ['Развернуть панель', 'Expand panel'],
   collapseSheet: ['Свернуть панель', 'Collapse panel'],
   search: ['Найти город…', 'Find a city…'],
+  searching: ['Ищем город…', 'Searching…'],
+  searchFailed: ['Поиск пока недоступен. Попробуйте ещё раз.', 'Search is unavailable. Try again.'],
+  placeLoading: ['Загружаем прогноз…', 'Loading forecast…'],
+  placeFailed: ['Не удалось загрузить прогноз для этого места. Попробуйте ещё раз.',
+                'Could not load the forecast for this place. Try again.'],
+  sources: ['Источники прогноза', 'Forecast sources'],
   myLoc: ['Моё местоположение', 'My location'],
   on: ['включено', 'on'],
   found: ['Найдено', 'Results'],
@@ -291,10 +300,35 @@ function sourceStrip(d, active, date) {
       : date ? (day ? `${fmtT(day.temp_max_c)} / ${fmtT(day.temp_min_c)}` : '—')
       : s.current && s.current.temp_c != null ? fmtT(s.current.temp_c) : t('noData');
     return `<button class="src ${k === active ? 'sel' : ''}" data-src="${esc(k)}"
-      role="tab" aria-selected="${k === active}" ${s.available ? '' : 'disabled'}
+      aria-pressed="${k === active}" ${s.available ? '' : 'disabled'}
       title="${esc(en(s.reason) || '')}">${esc(en(s.label))}<b>${esc(val)}</b></button>`;
   }).join('');
-  return `<div class="srcs" id="srcs" role="tablist">${tabs}</div>`;
+  return `<div class="srcs" role="group" aria-label="${t('sources')}">${tabs}</div>`;
+}
+
+function forecastPosition(container) {
+  const focused = document.activeElement;
+  const focus = container.contains(focused) ? focused : null;
+  const hours = container.querySelector('.hours');
+  return { focus, left: hours?.scrollLeft || 0, key: container.dataset.forecastKey };
+}
+
+function restoreForecastPosition(container, position, key) {
+  container.dataset.forecastKey = key;
+  if (!position) return;
+  const strip = container.querySelector('.hours');
+  if (strip && position.key === key) strip.scrollLeft = position.left;
+  const focus = position.focus;
+  if (!focus || focus.isConnected) return;
+  const { src, day, hourStep } = focus.dataset;
+  let target;
+  if (src) target = container.querySelector(`.src[data-src="${CSS.escape(src)}"]:enabled`)
+    || container.querySelector('.src.sel:enabled');
+  if (day) target = container.querySelector(`[data-day="${CSS.escape(day)}"]`)
+    || container.querySelector('.src.sel:enabled');
+  if (hourStep) target = container.querySelector(`[data-hour-step="${CSS.escape(hourStep)}"]:enabled`) || strip;
+  if (focus.classList.contains('hours')) target = strip;
+  target?.focus({ preventScroll: true });
 }
 
 /* ---- the hourly curve ------------------------------------------------------
@@ -338,21 +372,26 @@ function rainMessage(view, data) {
   const fetched = Date.parse(data.fetched_at);
   const age = now - fetched;
   const fresh = age >= 0 && age < 3600000;
-  // A cached report can still contain dated future hours. A text nowcast
-  // has no date, so use it only for a recent report from the city's today.
+  // The report only contains local clock times. Anchor the interval to the
+  // report's minute so both ends retain the right date across midnight.
   const tz = data.place?.tz || undefined;
   const localDate = (time) => new Date(time).toLocaleDateString('en-CA', { timeZone: tz });
   const today = localDate(now);
   const first = /^(.+?) с (\d{1,2}:\d\d) до (\d{1,2}:\d\d)$/i.exec(
     (view.nowcast || '').replace(/\u2060/g, '').trim());
   if (first && /дождь|морось|ливень/i.test(first[1]) && !/снег/i.test(first[1])
-      && fresh && localDate(fetched) === today) {
+      && fresh) {
     const minutes = (time) => time.split(':').reduce((h, m) => +h * 60 + +m);
-    const localTime = new Date(now).toLocaleTimeString('en-GB',
+    const stamp = new Date(fetched).toLocaleTimeString('en-GB',
       { timeZone: tz, hour: '2-digit', minute: '2-digit' });
-    if (minutes(localTime) < minutes(first[3])) {
-      return minutes(localTime) >= minutes(first[2])
-        ? t('rainNow') : tf('rainFrom', first[2]);
+    const reportClock = minutes(stamp);
+    const start = (minutes(first[2]) - reportClock + 2160) % 1440 - 720;
+    const length = (minutes(first[3]) - minutes(first[2]) + 1440) % 1440;
+    const elapsed = (now - Math.floor(fetched / 60000) * 60000) / 60000;
+    if (length && elapsed < start + length) {
+      if (elapsed >= start) return t('rainNow');
+      const tomorrow = reportClock + start >= 1440 && reportClock + elapsed < 1440;
+      return tf(tomorrow ? 'rainTomorrow' : 'rainFrom', first[2]);
     }
   }
   const hour = (view.hourly || []).find((h) => h.at != null && h.at * 1000 + 3600000 > now
@@ -366,7 +405,7 @@ function rainMessage(view, data) {
       : (tomorrow ? 'rainTomorrow' : 'rainFrom');
     return tf(label, shortTime(hour.time));
   }
-  if (fresh && WET[view.current.icon] === 'rain') return t('rainNow');
+  if (fresh && WET[view.current?.icon] === 'rain') return t('rainNow');
   return '';
 }
 
@@ -560,15 +599,19 @@ function render(d) {
     `<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`).join('');
   $('hero-facts').hidden = false;
 
-  $('content').innerHTML = sourceStrip(d, active)
+  const content = $('content');
+  const position = forecastPosition(content);
+  content.innerHTML = sourceStrip(d, active)
     + hourlyBlock(view.hourly)
     + a2hsBlock()
     + dailyBlock(view.daily);
+  restoreForecastPosition(content, position, `${d.place?.slug}|${active}`);
   observeHours();
-  // A city picked from search keeps the geocoder's spelling: the server only
-  // learns its coordinates, and would transliterate «Париж» as Parizh.
-  $('city').textContent = EN && state.place && state.place.adhoc && state.place.name_en
-    || placeName(d.place);
+  // A search result keeps its geocoder name only when the returned forecast
+  // belongs to the same coordinates. A GPS fix may resolve to a nearby city.
+  const searched = state.place?.adhoc && !state.place.gps && d.place?.ad_hoc
+    && state.place.lat === d.place.lat && state.place.lon === d.place.lon;
+  $('city').textContent = searched && placeName(state.place) || placeName(d.place);
   fitCity();
   $('pin').style.visibility = (state.place && state.place.gps) ? '' : 'hidden';
   renderHealth(d, view);
@@ -635,15 +678,20 @@ function renderHealth(d, view) {
 
 function placeQuery(p) {
   if (!p) return '';
-  if (p.lat != null && p.lon != null && p.adhoc) return `lat=${p.lat}&lon=${p.lon}`;
+  if (p.lat != null && p.lon != null && (p.adhoc || p.ad_hoc)) {
+    return `lat=${p.lat}&lon=${p.lon}${p.gps ? '' : '&exact=true'}`;
+  }
   return `city=${encodeURIComponent(p.slug)}`;
 }
 
-// Newest request wins; `asked` keeps a pick alive through a refresh.
+// A place choice owns the request until it settles. A foreground refresh
+// must not supersede it with the still-visible previous place.
 let loading = 0, asked = null;
 
 async function load(place) {
-  const want = asked = place || asked || state.place;
+  if (!place && asked) return;
+  if (place) asked = place;
+  const want = place || state.place;
   const mine = ++loading;
   try {
     const q = placeQuery(want);
@@ -651,7 +699,10 @@ async function load(place) {
                           { headers: { 'Accept': 'application/json' } });
     const d = await r.json();
     if (mine !== loading) return;
-    if (!r.ok && state.data && state.data.sources) return;   // a 503/404 is no forecast
+    if (!r.ok || !d.sources) {
+      if (!state.data || !state.data.sources) renderError(d);
+      return false;
+    }
     state.place = want;
     state.data = d;
     // On a cold start we ask for nothing and the server picks the default, so
@@ -667,8 +718,13 @@ async function load(place) {
       localStorage.setItem(LS.place, JSON.stringify(state.place));
     } catch (e) { /* private mode; the SW cache still covers us */ }
     render(d);
+    return true;
   } catch (e) {
-    if (mine === loading && !state.data) renderError(null);
+    if (mine !== loading) return;
+    if (!state.data) renderError(null);
+    return false;
+  } finally {
+    if (mine === loading) asked = null;
   }
 }
 
@@ -685,18 +741,33 @@ async function load(place) {
  * far more precision than a forecast can use and far less than a location log
  * would want. The server rounds again.
  */
+let placeRequest = 0;
+
+async function selectPlace(place) {
+  const picker = current;
+  const request = ++placeRequest;
+  $('place-feedback').textContent = t('placeLoading');
+  const ok = await load(place);
+  if (current !== picker || request !== placeRequest) return;
+  if (ok) pop();
+  else if (ok === false) $('place-feedback').textContent = t('placeFailed');
+}
+
 function useGeolocation() {
   if (!navigator.geolocation) { alert(t('geoNone')); return; }
+  const picker = current;
+  const request = ++placeRequest;
   navigator.geolocation.getCurrentPosition(
     (pos) => {
+      if (current !== picker || request !== placeRequest) return;
       const lat = +pos.coords.latitude.toFixed(PRECISION);
       const lon = +pos.coords.longitude.toFixed(PRECISION);
-      load({ slug: `@${lat},${lon}`, name: '…', lat, lon, adhoc: true, gps: true });
-      pop();
+      selectPlace({ slug: `@${lat},${lon}`, lat, lon, adhoc: true, gps: true });
     },
     (err) => {
-      alert(err.code === 1
-        ? t('geoDenied') : t('geoFail'));
+      if (current === picker && request === placeRequest) {
+        $('place-feedback').textContent = t(err.code === 1 ? 'geoDenied' : 'geoFail');
+      }
     },
     { enableHighAccuracy: false, timeout: 10000, maximumAge: 600000 }
   );
@@ -810,7 +881,7 @@ function goDetent(name) {
   // edge swipe, a tap on the scrim and a flick down all end up here, and here
   // it is always `history.back()`. Two dismissal paths is how a screen gets
   // left in the history stack.
-  if (name === 'closed') { history.back(); return; }
+  if (name === 'closed') { pop(); return; }
   detent = name;
   $('screen').dataset.detent = name;
   $('sheet-grab').setAttribute('aria-expanded', String(name === 'large'));
@@ -913,9 +984,9 @@ function openScreen(name, arg) {
   // on a source switch -- and a screen that jumps to the top while you are
   // reading it is worse than one showing a stale number. A different screen
   // starts at the top, as arriving somewhere new should.
-  const at = already && current.name === name ? body.scrollTop : 0;
-  const focusedSource = already && body.contains(document.activeElement)
-    ? document.activeElement.closest('.src')?.dataset.src : null;
+  const same = already && current.name === name && current.arg === arg;
+  const at = same ? body.scrollTop : 0;
+  const position = same && forecastPosition(body);
   current = { name, arg };
   $('screen').dataset.screen = name;
   $('screen-title').innerHTML = spec.title
@@ -923,12 +994,13 @@ function openScreen(name, arg) {
   body.innerHTML = spec.html;
   observeHours();
   body.scrollTop = at;
-  if (focusedSource) body.querySelector(`.src[data-src="${CSS.escape(focusedSource)}"]`)
-    ?.focus({ preventScroll: true });
+  restoreForecastPosition(body, position,
+    `${name}|${arg}|${state.data?.place?.slug}|${state.data && pickSource(state.data)}`);
   if (already) return true;
 
   opener = document.activeElement;
   $('screen').setAttribute('aria-hidden', 'false');
+  $('screen').inert = false;
   for (const id of ['screen', 'scrim', 'sheetfade']) $(id).classList.add('open');
   // Parked off-screen and reflowed *before* the detent is set. Without the
   // reflow the browser coalesces both writes into one style change and the
@@ -957,6 +1029,8 @@ function closeScreen() {
   setSheet(sheetH());
   for (const id of ['screen', 'scrim', 'sheetfade']) $(id).classList.remove('open');
   $('screen').setAttribute('aria-hidden', 'true');
+  $('screen').inert = true;
+  if (current?.name === 'place') resetSearch();
   document.querySelector('.wrap').inert = false;
   // Nothing to restore: the document never moved.
   document.documentElement.classList.remove('locked');
@@ -989,11 +1063,29 @@ function push(name, arg) {
 
 /** The in-app back control. Goes through history so it behaves identically to
  *  the system gesture -- one code path, one outcome. */
+let dismissing = false;
 function pop() {
-  if (current) history.back();
+  if (!current || dismissing) return;
+  dismissing = true;
+  history.back();
+}
+
+function handleDialogKeys(event, dismiss) {
+  if (event.key === 'Escape') { event.preventDefault(); dismiss(); return; }
+  if (event.key !== 'Tab') return;
+  const controls = [...event.currentTarget.querySelectorAll(
+    'button:enabled,input:enabled,a[href],summary,[tabindex="0"]')]
+    .filter((element) => element.getClientRects().length && !element.closest('[inert],[hidden]'));
+  if (!controls.length) return;
+  const index = controls.indexOf(document.activeElement);
+  const next = event.shiftKey ? (index <= 0 ? controls.length - 1 : index - 1)
+    : (index + 1) % controls.length;
+  event.preventDefault();
+  controls[next].focus();
 }
 
 window.addEventListener('popstate', (e) => {
+  dismissing = false;
   const want = e.state && e.state.yw;
   if (!want) { if (current) closeScreen(); return; }
   if (!current || current.name !== want) openScreen(want, e.state.arg);
@@ -1008,6 +1100,8 @@ window.addEventListener('popstate', (e) => {
 let searchTimer = null;
 let savedCities = [];
 let found = [];
+let searchRequest = 0;
+let searchMessage = '';
 
 const GEO_ICON = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/>'
   + '<circle cx="12" cy="12" r="8"/><path d="M12 1.5V4M12 20v2.5M1.5 12H4M20 12h2.5"/></svg>';
@@ -1040,6 +1134,7 @@ SCREENS.place = () => ({
            autocomplete="off" autocorrect="off" spellcheck="false"
            enterkeyhint="search" value="${esc(lastQuery)}"></label>
          <span class="sr" id="place-status" role="status"></span>
+         <div class="empty place-feedback" id="place-feedback" role="status"></div>
          <div id="plist">${placeList()}</div>`,
 });
 
@@ -1057,7 +1152,7 @@ function placeList() {
   if (lastQuery.trim().length >= 2) {
     out.push(`<h3>${t('found')}</h3>`);
     if (!found.length) {
-      out.push(`<div class="empty">${t('nothing')}</div>`);
+      out.push(`<div class="empty">${t(searchMessage || 'nothing')}</div>`);
     } else {
       out.push('<ul class="group">' + found.map((p, i) => {
         const sub = EN ? p.subtitle_en : p.subtitle;
@@ -1078,27 +1173,47 @@ function placeList() {
 function refreshPlaceList() {
   const list = $('plist');
   if (!list) return;
+  const active = list.contains(document.activeElement) ? document.activeElement : null;
+  const row = active?.closest('li')?.dataset;
   list.innerHTML = placeList();
+  if (active) {
+    const replacement = row?.slug ? list.querySelector(`[data-slug="${CSS.escape(row.slug)}"] button`)
+      : row?.find !== undefined ? list.querySelector(`[data-find="${CSS.escape(row.find)}"] button`)
+      : list.querySelector('.geolink');
+    (replacement || $('q'))?.focus({ preventScroll: true });
+  }
   $('place-status').textContent = lastQuery.trim().length < 2 ? ''
-    : found.length ? tf('foundCount', found.length) : t('nothing');
+    : found.length ? tf('foundCount', found.length) : t(searchMessage || 'nothing');
 }
 
-async function doSearch(q) {
+function resetSearch(q = '') {
+  clearTimeout(searchTimer);
   lastQuery = q;
-  if (q.trim().length < 2) { found = []; refreshPlaceList(); return; }
+  found = [];
+  searchMessage = q.trim().length >= 2 ? 'searching' : '';
+  return ++searchRequest;
+}
+
+async function doSearch(q, request) {
   try {
     const r = await fetch(`${BASE}api/search?q=${encodeURIComponent(q)}`);
-    const got = (await r.json()).results || [];
-    if (q !== lastQuery) return;
-    found = got;
-    refreshPlaceList();
-  } catch (e) { /* offline: leave the last results up */ }
+    if (!r.ok) throw new Error('City search failed');
+    const data = await r.json();
+    if (request !== searchRequest) return;
+    found = data.results || [];
+    searchMessage = '';
+  } catch (e) {
+    if (request !== searchRequest) return;
+    searchMessage = 'searchFailed';
+  }
+  refreshPlaceList();
 }
 
 async function loadCities() {
   try {
     const r = await fetch(`${BASE}api/cities`);
     savedCities = (await r.json()).cities || [];
+    if (current?.name === 'place' && lastQuery.trim().length < 2) refreshPlaceList();
   } catch (e) { /* ignore */ }
 }
 
@@ -1243,10 +1358,9 @@ function metricsBlock(day) {
  * before this existed. A loading state would be advertising a thing that may
  * not arrive, in place of a thing that already has.
  */
-const deeper = {};                   // "kazan|yandex|2026-08-07" -> Day, or null
-
-const deepKey = (source, date) =>
-  `${state.data && state.data.place && state.data.place.slug}|${source}|${date}`;
+const deeper = new Map();
+const DETAIL_TTL = 10 * 60 * 1000;
+const detailKey = (place, date) => `${placeQuery(place)}|${date}`;
 
 /** The set fields of an object. Merging the deep day over the shallow one has
  *  to skip its blanks, or a page that omits a value would *erase* one the main
@@ -1257,30 +1371,30 @@ function pickTruthy(obj) {
   return out;
 }
 
-async function fetchDeeper(source, date) {
-  const key = deepKey(source, date);
-  if (key in deeper) return;         // in flight, fetched, or known absent
-  deeper[key] = null;
+async function fetchDeeper(place, date, key) {
+  while (deeper.size >= 24) deeper.delete(deeper.keys().next().value);
+  const entry = { expires: Infinity, day: null };
+  deeper.set(key, entry);
   try {
     const r = await fetch(`${BASE}api/day?date=${encodeURIComponent(date)}`
-      + `&${placeQuery(state.place)}`);
-    // 204 means the server looked and there is no page for this day -- a GPS
-    // fix, or a date past the tenth. That is an answer, so it is remembered;
-    // asking again would be one wasted request per redraw.
-    if (r.status === 204) return;
-    if (!r.ok) { delete deeper[key]; return; }
-    const got = await r.json();
-    if (!got.day || !(got.day.hours || []).length) return;
-    deeper[key] = got.day;
-    // Only redraw if you are still looking at the day it was fetched for.
-    if (current && current.name === 'day' && current.arg === date) {
+      + `&${placeQuery(place)}`);
+    if (!r.ok) throw new Error('Day forecast failed');
+    const got = r.status === 204 ? null : (await r.json()).day;
+    if (deeper.get(key) !== entry) return;
+    entry.expires = Date.now() + DETAIL_TTL;
+    if (got?.date !== date || !got.hours?.length) return;
+    entry.day = got;
+    // Both the request and the redraw must still belong to the displayed
+    // forecast, even if the separate saved city preference was corrupted.
+    if (current?.name === 'day' && current.arg === date
+        && detailKey(state.data?.place, date) === key && pickSource(state.data) === 'yandex') {
       openScreen('day', date);
     }
   } catch (e) {
     // Offline, or the request failed. Forget it rather than remembering a
     // failure: the screen is complete without this, and the next time you
     // open the day you may well have signal.
-    delete deeper[key];
+    if (deeper.get(key) === entry) deeper.delete(key);
   }
 }
 
@@ -1320,8 +1434,14 @@ SCREENS.day = (date) => {
   // The per-day page, when this source has one and it has arrived. Eight
   // three-hourly columns with feels-like and gusts beat whatever slice of the
   // flat series happens to fall on this date, so it wins where it exists.
-  const deep = deeper[deepKey(active, date)];
-  if (active === 'yandex' && !deep) fetchDeeper(active, date);
+  const key = detailKey(d.place, date);
+  const entry = active === 'yandex' && deeper.get(key);
+  const fresh = entry && entry.expires > Date.now();
+  const deep = fresh ? entry.day : null;
+  if (active === 'yandex' && d.place && !fresh) {
+    deeper.delete(key);
+    fetchDeeper(d.place, date, key);
+  }
   const hours = (deep && deep.hours) || hoursOn(view.hourly, date, tz);
   const curve = hours.length >= 2
     ? hourlyBlock(hours, { title: t(deep ? 'threeHourly' : 'hourly'), step: deep ? 3 : 1,
@@ -1449,8 +1569,14 @@ function applyLang() {
   b.textContent = t('otherLang');
   b.lang = EN ? 'ru' : 'en';
   b.addEventListener('click', () => {
-    try { localStorage.setItem(LS.lang, EN ? 'ru' : 'en'); } catch (e) { /* blocked */ }
-    location.replace(location.pathname);
+    const url = new URL(location.href);
+    try {
+      localStorage.setItem(LS.lang, b.lang);
+      url.searchParams.delete('lang');
+    } catch {
+      url.searchParams.set('lang', b.lang);
+    }
+    location.replace(url);
   });
 }
 
@@ -1463,7 +1589,7 @@ function boot() {
   try { if ((state.data = get(LS.payload))) render(state.data); } catch (e) { /* ignore */ }
 
   loadCities();
-  load(state.place);
+  load();
 
   // A screen open at load time is a reload *while* it was open. The payload
   // has not arrived yet and the day it referred to may not exist any more, so
@@ -1508,7 +1634,7 @@ function boot() {
     updateHourEdges(strip);
   });
   window.addEventListener('resize', () => { fitCity(); if (current) goDetent(detent); });
-  $('btn-refresh').addEventListener('click', () => load(state.place));
+  $('btn-refresh').addEventListener('click', () => load());
 
   // One delegated listener on the screen shell, which never gets replaced --
   // everything inside it is rebuilt on every render.
@@ -1530,20 +1656,19 @@ function boot() {
     if (!li) return;
     if (li.dataset.find !== undefined) {
       const p = found[+li.dataset.find];
-      if (p) load({ slug: p.slug, name: p.name, lat: p.lat, lon: p.lon, adhoc: true });
+      if (p) selectPlace({ slug: p.slug, name: p.name, name_en: p.name_en,
+                           lat: p.lat, lon: p.lon, adhoc: true });
     } else if (li.dataset.slug) {
-      load({ slug: li.dataset.slug, adhoc: false });
-    } else { return; }
-    lastQuery = '';
-    found = [];
-    pop();
+      selectPlace({ slug: li.dataset.slug, adhoc: false });
+    }
   });
 
   $('screen').addEventListener('input', (e) => {
     if (e.target.id !== 'q') return;
-    clearTimeout(searchTimer);
     const v = e.target.value;
-    searchTimer = setTimeout(() => doSearch(v), 260);
+    const request = resetSearch(v);
+    refreshPlaceList();
+    if (searchMessage) searchTimer = setTimeout(() => doSearch(v.trim(), request), 260);
   });
   $('screen').addEventListener('focusin', (e) => {
     const body = $('screen-body');
@@ -1566,14 +1691,12 @@ function boot() {
     render(state.data);          // already in the payload: no refetch
   });
 
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && current) pop();
-  });
+  $('screen').addEventListener('keydown', (e) => handleDialogKeys(e, pop));
 
   // Fresh data enters this app when you open it. So: refetch on every return
   // to the foreground, because that is the only moment we get.
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') load(state.place);
+    if (document.visibilityState === 'visible') load();
   });
 
   // Keep the "обновлено N мин назад" line honest while the app sits open.
@@ -1607,8 +1730,8 @@ function boot() {
       if ($('dbg') || document.getElementById('dbg-js')) return;
       const s = document.createElement('script');
       s.id = 'dbg-js';
-      s.src = BASE + 'debug.js';
-      s.onload = () => s.remove();
+      s.src = BASE + 'debug.js?v=' + encodeURIComponent(window.YW_BUILD);
+      s.onerror = () => s.remove();
       document.head.appendChild(s);
     });
     document.querySelector('.foot').after(b);
