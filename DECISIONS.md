@@ -2855,8 +2855,10 @@ as soon as the text changes, and a delayed location permission callback is
 ignored once its picker or intent has changed. Preserve a searched town's
 coordinates near a registry city. Keep the existing nearby-city behavior for
 GPS. Use the displayed forecast's place for the day-detail URL and cache,
-with the same ten-minute freshness window as the server. Interpret the
-nowcast interval relative to its report time so midnight does not end rain.
+with the same ten-minute freshness window as the server. Read the cadence
+from the actual points before naming the day chart or joining rain markers.
+Interpret the nowcast interval relative to its report time so midnight does
+not end rain.
 
 Keep keyboard focus on the matching source, day or chart through a refresh.
 Expose sources as a named group of pressed buttons. Cycle focus inside the

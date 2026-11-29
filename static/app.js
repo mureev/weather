@@ -409,6 +409,17 @@ function rainMessage(view, data) {
   return '';
 }
 
+function hoursBetween(left, right) {
+  if (left.at != null && right.at != null) return (right.at - left.at) / 3600;
+  const start = hourOf(left.time), end = hourOf(right.time);
+  return start == null || end == null ? null : (end - start + 24) % 24;
+}
+
+function usesThreeHourCadence(hours) {
+  const gaps = hours.slice(1).map((hour, i) => hoursBetween(hours[i], hour));
+  return gaps.includes(3) && gaps.every((gap) => gap > 0 && gap % 3 === 0);
+}
+
 function precipitationRail(list, step) {
   const runs = [];
   for (const [i, hour] of list.entries()) {
@@ -416,9 +427,7 @@ function precipitationRail(list, step) {
     if (!kind) continue;
     const previous = list[i - 1];
     const last = runs.at(-1);
-    const adjacent = previous && (previous.at != null && hour.at != null
-      ? hour.at - previous.at === step * 3600
-      : (hourOf(hour.time) - hourOf(previous.time) + 24) % 24 === step);
+    const adjacent = previous && hoursBetween(previous, hour) === step;
     if (adjacent && last?.kind === kind && last.end === i) {
       last.end++;
     } else {
@@ -1431,9 +1440,8 @@ SCREENS.day = (date) => {
   // and leads with the hour-by-hour curve, which for any date but today is
   // the only one it can draw at all. Metrics come last everywhere: they are
   // what you go looking for, not what you glance at.
-  // The per-day page, when this source has one and it has arrived. Eight
-  // three-hourly columns with feels-like and gusts beat whatever slice of the
-  // flat series happens to fall on this date, so it wins where it exists.
+  // Prefer the per-day page when it has a series. Its spacing can vary by
+  // date, so both the caption and the rain intervals use the received times.
   const key = detailKey(d.place, date);
   const entry = active === 'yandex' && deeper.get(key);
   const fresh = entry && entry.expires > Date.now();
@@ -1443,8 +1451,9 @@ SCREENS.day = (date) => {
     fetchDeeper(d.place, date, key);
   }
   const hours = (deep && deep.hours) || hoursOn(view.hourly, date, tz);
+  const threeHourly = usesThreeHourCadence(hours);
   const curve = hours.length >= 2
-    ? hourlyBlock(hours, { title: t(deep ? 'threeHourly' : 'hourly'), step: deep ? 3 : 1,
+    ? hourlyBlock(hours, { title: t(threeHourly ? 'threeHourly' : 'hourly'), step: threeHourly ? 3 : 1,
                            markNow: date === cityToday() }) : '';
   const parts = partsBlock(day);
   const metrics = metricsBlock(deep ? { ...day, ...pickTruthy(deep) } : day);

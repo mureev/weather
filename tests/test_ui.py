@@ -1086,6 +1086,7 @@ class TestDayDetail:
         times = page.locator("#screen .hour .hh").all_inner_texts()
         assert len(times) == 8, f"expected eight columns, got {times}"
         assert times[0].strip() == "00:00"
+        assert page.locator("#screen .sheet-chart-title").inner_text() == "Прогноз каждые 3 часа"
 
     def test_it_asks_for_the_day_it_is_showing(self, page):
         asked = []
@@ -2173,6 +2174,21 @@ class TestEachAnswerBelongsToItsQuestion:
         with pg.expect_request("**/api/day?**") as request:
             pg.locator(".day[data-day]").first.click()
         assert parse_qs(urlparse(request.value.url).query)["city"] == ["moscow"]
+
+    def test_detailed_yandex_hourly_series_uses_its_actual_cadence(self, quiet):
+        ctx, pg = quiet
+        row = pg.locator(".day[data-day]").nth(4)
+        date = row.get_attribute("data-day")
+        ctx.route("**/api/day?**", lambda r: _json(r, {"day": {
+            "date": date,
+            "hours": [{"time": f"{date}T{h:02d}:00+03:00", "temp_c": 7, "icon": "rain"}
+                      for h in range(4)],
+        }}))
+        row.click()
+        pg.locator("#screen .hour .hh").get_by_text("01:00", exact=True).wait_for()
+        assert pg.locator("#screen .sheet-chart-title").inner_text() == "По часам"
+        assert pg.locator('#screen .wet-run[data-kind="rain"]').count() == 1
+        assert pg.locator('#screen .wet-run[data-kind="rain"]').get_attribute("data-end") == "4"
 
     def test_a_repeated_dismissal_stays_on_weather(self, quiet, server):
         _, pg = quiet
