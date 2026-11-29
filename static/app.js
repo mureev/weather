@@ -1421,7 +1421,7 @@ const A2G = ['<circle cx="12" cy="12" r="9.5"/><path d="M7.5 12h0M12 12h0M16.5 1
 SCREENS.install = () => ({
   title: t('a2hsSheet'),
   sub: t('a2hsIn'),
-  html: `<div class="install-intro"><img src="icons/icon-192.png?v=clouds" width="58" height="58" alt="">
+  html: `<div class="install-intro"><img src="icons/icon-192.png?v=sun" width="58" height="58" alt="">
     <p class="a2why">${t('a2hsWhy')}</p></div><ol class="group a2steps">${A2G.map((g, i) =>
     `<li><svg viewBox="0 0 24 24" aria-hidden="true">${g}</svg><span>${t('a2hsStep' + (i + 1))}`
     + '</span></li>').join('')}</ol><p class="screenfoot">${t('a2hsMissing')}</p>`,

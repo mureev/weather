@@ -347,11 +347,11 @@ async def manifest(lang: str | None = None):
         "theme_color": "#202633",
         "lang": "en" if lang == "en" else "ru",
         "icons": [
-            {"src": f"{BASE}/icons/icon-192.png?v=clouds", "sizes": "192x192",
+            {"src": f"{BASE}/icons/icon-192.png?v=sun", "sizes": "192x192",
              "type": "image/png", "purpose": "any"},
-            {"src": f"{BASE}/icons/icon-512.png?v=clouds", "sizes": "512x512",
+            {"src": f"{BASE}/icons/icon-512.png?v=sun", "sizes": "512x512",
              "type": "image/png", "purpose": "any"},
-            {"src": f"{BASE}/icons/icon-maskable.png?v=clouds", "sizes": "512x512",
+            {"src": f"{BASE}/icons/icon-maskable.png?v=sun", "sizes": "512x512",
              "type": "image/png", "purpose": "maskable"},
         ],
     }, media_type="application/manifest+json")

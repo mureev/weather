@@ -25,8 +25,8 @@
 <meta name="apple-mobile-web-app-title" content="Погода">
 <meta name="color-scheme" content="dark light">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=clouds">
-<link rel="icon" href="icons/icon-192.png?v=clouds">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=sun">
+<link rel="icon" href="icons/icon-192.png?v=sun">
 <style>
 /* ===========================================================================
    Layout priorities
@@ -164,7 +164,8 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
 }
 .screen{position:fixed;top:var(--sheet-top);left:0;right:0;bottom:0;z-index:60;
   display:flex;flex-direction:column;
-  border-radius:28px 28px 0 0;overflow:hidden;
+  border-radius:28px 28px 0 0;
+  --sheet-surface:color-mix(in srgb,var(--bg) 84%,var(--card));
   /* Flat `--bg`, not the sky gradient the push used, and both halves of that
      matter. A sheet is a surface lifted off the page rather than a second sky
      -- and its bottom row has to be exactly the colour the canvas paints below
@@ -172,6 +173,13 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
   background-color:var(--bg);
   box-shadow:0 -1px 0 color-mix(in srgb,var(--fg) 13%,transparent),
              0 -18px 60px rgba(7,13,25,.36)}
+/* The narrow lip belongs to the moving sheet and sits behind its header.
+   Keep it out of hit testing so the dimmed forecast still dismisses it. */
+.screen::before{content:'';position:absolute;
+  inset:-9px clamp(16px,4vw,48px) auto;height:36px;
+  border-radius:24px 24px 0 0;pointer-events:none;
+  background:color-mix(in srgb,var(--bg) 79%,var(--dim));
+  box-shadow:inset 0 1px 0 color-mix(in srgb,var(--fg) 12%,transparent)}
 /* **`visibility` is delayed on the way out and instant on the way in**, and
    writing it as one duration cost the whole first half of the entrance.
    `transition: visibility 460ms` does not fade anything -- visibility is a
@@ -198,8 +206,8 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
 .screen[data-detent="mid"] .body{overflow:hidden}
 .sheet-grab{position:absolute;z-index:3;top:0;left:50%;transform:translateX(-50%);
   width:72px;height:24px;display:grid;place-items:center;border-radius:9px}
-.sheet-grab::before{content:'';width:32px;height:4px;border-radius:3px;
-  background:var(--fg);opacity:.52}
+.sheet-grab::before{content:'';width:28px;height:3px;border-radius:3px;
+  background:var(--dim);opacity:.64}
 .sheet-grab:focus-visible{outline-offset:-4px}
 /* The dimming view. Its opacity is driven from JS so it tracks the drag rather
    than snapping at the ends -- that coupling is most of the illusion that the
@@ -230,10 +238,10 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
 }
 /* The header spans the sheet and anchors its title to the forecast column. */
 .navbar{flex:none;min-height:75px;display:flex;align-items:center;
-  padding:14px max(65px,calc((100% - var(--col))/2 + 48px)) 8px
+  padding:17px max(65px,calc((100% - var(--col))/2 + 48px)) 9px
           max(20px,env(safe-area-inset-left),calc((100% - var(--col))/2));
-  background:var(--bg);
-  border-bottom:1px solid color-mix(in srgb,var(--line) 45%,transparent);
+  background:var(--sheet-surface);border-radius:inherit;
+  box-shadow:inset 0 1px 0 color-mix(in srgb,var(--fg) 8%,transparent);
   position:relative}
 /* Trailing close, **not** a leading back chevron. Shipped wrong once; the rule
    is old and explicit -- a control's side encodes how the panel arrived. Slid
@@ -274,7 +282,7 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
   margin-block:auto;
   display:flex;align-items:center;justify-content:center;width:30px;height:30px;
   border-radius:50%;border:0;padding:0;
-  background:color-mix(in srgb,var(--fg) 12%,transparent)}
+  background:color-mix(in srgb,var(--fg) 9%,transparent)}
 /* The viewBox is the **ink**, which it was not before: the old path ran from 6
    to 18 of a 24-unit box, so a "15px" icon drew a 7.5pt mark inside a 30pt
    circle -- a quarter of its width, swimming in ring. `debug.js` measures this
@@ -284,7 +292,7 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
   stroke-width:2.1;stroke-linecap:round}
 .navbar .close::after{content:'';position:absolute;inset:-7px}
 .navbar .close:active{opacity:.55}
-.navbar .t{min-width:0;font-size:21px;font-weight:680;letter-spacing:-.024em;
+.navbar .t{min-width:0;font-size:22px;font-weight:670;letter-spacing:-.027em;
   line-height:1.12}
 /* Focused on open so VoiceOver starts at the title. */
 .navbar .t:focus{outline:none}
@@ -304,7 +312,8 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
 .screen .body{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;
   overscroll-behavior:contain;padding-top:12px;padding-bottom:0;
   padding-right:max(14px,env(safe-area-inset-right),calc((100% - var(--col))/2));
-  padding-left:max(14px,env(safe-area-inset-left),calc((100% - var(--col))/2))}
+  padding-left:max(14px,env(safe-area-inset-left),calc((100% - var(--col))/2));
+  background:linear-gradient(var(--sheet-surface),var(--bg) 40px)}
 .screen .body > :last-child{margin-bottom:0}
 
 
@@ -634,7 +643,7 @@ html.locked{overflow:hidden;overscroll-behavior:none}
 .a2hs .g{position:absolute;top:8.6cqw;left:1.7cqw;right:1.7cqw;display:grid;
   grid-template-columns:repeat(4,1fr);gap:2.6cqw 1.4cqw}
 .a2hs .g>*{aspect-ratio:1;border-radius:27%;background:#ffffff47}
-.a2hs .g b{background:#263347 url('icons/icon-192.png?v=clouds') center/cover}
+.a2hs .g b{background:#645774 url('icons/icon-192.png?v=sun') center/cover}
 .a2hs .tx{margin-left:calc(36.5cqw + 14px);padding:24px 16px 16px 0}
 /* Clears the × from the first line only, which is all it reaches. */
 .a2hs .tx::before{content:'';float:right;width:20px;height:20px}

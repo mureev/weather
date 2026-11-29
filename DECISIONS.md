@@ -2830,6 +2830,24 @@ require an extra gesture to reach the first forecast section or a required
 action. Remove the probe when a supported web API can control the effect or
 the native behaviour no longer needs testing.
 
+## 49. Give the sheet a layered edge and hand the forecast glyph to the launcher
+
+The forecast day, place search and install guide share a narrow inset lip
+behind the header. It moves with the sheet, leaves the existing touch targets
+in place and keeps the title on the same surface as the content. This is
+enough separation from the background without giving the title and the
+illustrated day card competing raised edges.
+
+The launch icon uses the same cloud contour and sun placement as the
+partly-cloudy forecast glyph, set against a warm-to-cool dusk gradient. The
+foreground fits the maskable safe area, so the regular and maskable 512 px
+icons can share the artwork. The install banner, guide and browser metadata
+point to newly versioned icon URLs together.
+
+**What would reverse it.** Simplify the sheet edge if it obscures the safe
+area or makes the resize handle harder to find. Revisit the launch palette
+if the two forms lose contrast at home-screen size.
+
 ## Traps that cost real time
 
 Kept because each was invisible until it wasn't.
