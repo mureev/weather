@@ -281,7 +281,9 @@ class TestRendersAtAll:
         assert page.locator(".hero .t").inner_text().endswith("°")
         assert page.locator(".hours .hour").count() >= 8
         assert page.locator(".day").count() >= 5
-        assert page.locator(".fact").count() % 3 == 0   # whole rows only
+        assert page.locator("#hero-facts dd").count() == 3
+        assert page.locator("#content > .outlook").evaluate("e => e === e.parentElement.lastElementChild")
+        assert page.locator("#content").get_by_role("heading", name="Подробности").count() == 0
 
     def test_only_the_real_current_hour_is_labelled_now(self, page):
         """The app used to call the first column "сейчас" whatever hour it
@@ -1739,7 +1741,7 @@ class TestLayoutDoesNotWrap:
         assert page.locator(".foot .line").bounding_box()["height"] < 30
 
     def test_no_fact_cell_wraps(self, page):
-        heights = page.locator(".fact .v").evaluate_all(
+        heights = page.locator("#hero-facts dd").evaluate_all(
             "els => els.map(e => Math.round(e.getBoundingClientRect().height))")
         assert len(set(heights)) == 1, f"a fact cell wrapped: {heights}"
 
@@ -2181,18 +2183,24 @@ class TestItWorksWithoutAFingerOrALargeScreen:
         ctx.close()
         assert over and not any(over.values()), f"sideways scroll at 320pt: {over}"
 
-    def test_a_calm_now_keeps_its_wind_cell(self, page):
-        """Gismeteo's calm «now» is «штиль» with no speed, and the Details
-        grid gated its wind cell on the speed, so the calm reading vanished."""
-        html = page.evaluate("""factsBlock({wind_ms: null, wind_dir: 'штиль',
-            humidity_pct: 70, pressure_mmhg: 750},
-            {sunrise: '07:30', sunset: '15:40'})""")
-        cells = re.findall(r'class="k">([^<]*)</div>\s*<div class="v">([^<]*)', html)
-        assert ("Ветер", "штиль") in cells, cells
-        windy = page.evaluate("""factsBlock({wind_ms: null, wind_dir: 'южный',
-            humidity_pct: 70, pressure_mmhg: 750},
-            {sunrise: '07:30', sunset: '15:40'})""")
-        assert "Ветер" not in windy, "a direction without a speed is not calm"
+    def test_the_hero_shows_calm_and_the_current_wind_direction(self, page):
+        wind = page.locator("#hero-facts > div").first
+        page.evaluate("""() => {
+          const c = state.data.sources[pickSource(state.data)].current;
+          Object.assign(c, {wind_ms: null, wind_dir: 'штиль'});
+          render(state.data);
+        }""")
+        assert wind.locator("dd").inner_text() == "штиль"
+        assert wind.locator("dt [aria-hidden]").count() == 0
+
+        page.evaluate("""() => {
+          const c = state.data.sources[pickSource(state.data)].current;
+          Object.assign(c, {wind_ms: 4, wind_dir: 'западный'});
+          render(state.data);
+        }""")
+        assert wind.locator("dd").inner_text() == "4 м/с"
+        assert wind.locator("dt [aria-hidden]").inner_text() == "· З"
+        assert "западный" in wind.aria_snapshot()
 
     def test_near_zero_is_zero_and_a_few_days_take_the_plural(self, page):
         assert page.evaluate("[fmtT(-0.4), fmtT(0.3), fmtT(-0.6)]") == \

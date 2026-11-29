@@ -243,10 +243,18 @@ function esc(s) {
 
 const num = (v) => (Math.round(v * 10) / 10).toString().replace('.', EN ? '.' : ',');
 const shortTime = (t) => (t || '').includes('T') ? t.slice(11, 16) : (t || '');
-const SHORT_DIR = { 'северный': 'С N', 'северо-восточный': 'СВ NE', 'восточный': 'В E',
-  'юго-восточный': 'ЮВ SE', 'южный': 'Ю S', 'юго-западный': 'ЮЗ SW',
-  'западный': 'З W', 'северо-западный': 'СЗ NW', 'штиль': 'штиль calm' };
-const shortDir = (d) => (SHORT_DIR[d] ? SHORT_DIR[d].split(' ')[EN] : d || '');
+const WIND_DIRECTIONS = {
+  'северный': ['С', 'N', 'north'],
+  'северо-восточный': ['СВ', 'NE', 'northeast'],
+  'восточный': ['В', 'E', 'east'],
+  'юго-восточный': ['ЮВ', 'SE', 'southeast'],
+  'южный': ['Ю', 'S', 'south'],
+  'юго-западный': ['ЮЗ', 'SW', 'southwest'],
+  'западный': ['З', 'W', 'west'],
+  'северо-западный': ['СЗ', 'NW', 'northwest'],
+};
+const shortDir = (d) => d === 'штиль' ? (EN ? 'calm' : d)
+  : WIND_DIRECTIONS[d]?.[EN] || d || '';
 
 /* --------------------------------------------------------------- rendering */
 
@@ -508,42 +516,6 @@ function dailyBlock(days) {
   return `<section class="card outlook"><h2 class="sr">${head}</h2>${rows}</section>`;
 }
 
-/* ---- the quiet strip -------------------------------------------------------
- * Wind, humidity and pressure had a third of the first screen in v1. Nobody
- * opens a weather app for the pressure. They live down here now, small, with
- * sunrise/sunset and UV alongside them.
- */
-function factsBlock(c, today) {
-  const cells = [];
-  const add = (k, v, raw) => { if (v) cells.push(
-    `<div class="fact"><div class="k">${esc(k)}</div>
-      <div class="v">${raw ? v : esc(v)}</div></div>`); };
-
-  // The direction rides along as a smaller suffix so the cell never wraps.
-  // A calm «now» has no speed at all -- Gismeteo writes «штиль» and a dash --
-  // and gating the cell on the speed dropped the one reading that says
-  // something, as `partsBlock` once did for the parts of a day.
-  add(t('wind'), c.wind_ms != null
-    ? `${num(c.wind_ms)} ${t('ms')}${c.wind_dir ? `<small>, ${esc(shortDir(c.wind_dir))}</small>` : ''}`
-    : c.wind_dir === 'штиль' ? esc(shortDir('штиль')) : null, true);
-  add(t('humidity'), c.humidity_pct != null ? Math.round(c.humidity_pct) + '%' : null);
-  add(t('pressure'), c.pressure_mmhg != null
-    ? Math.round(c.pressure_mmhg) + ' ' + t('mmHg') : null);
-  if (today) {
-    add(t('sunrise'), today.sunrise);
-    add(t('sunset'), today.sunset);
-    add(t('uv'), today.uv_index != null ? num(today.uv_index) : null);
-    add(t('water'), today.water_temp_c != null ? fmtT(today.water_temp_c) : null);
-  }
-  if (cells.length < 3) return '';
-  // Whole rows only. Seven cells in a three-column grid leaves two empty boxes
-  // staring at you, and the fix is to drop the least useful cell rather than
-  // to invent filler for it.
-  const whole = cells.slice(0, Math.floor(cells.length / 3) * 3);
-  return `<div class="card"><h2>${t('details')}</h2>
-    <div class="facts">${whole.join('')}</div></div>`;
-}
-
 function render(d) {
   if (!d || !d.sources) { renderError(d); return; }
   const active = pickSource(d);
@@ -554,9 +526,8 @@ function render(d) {
   if (!c) { renderError(d); return; }
 
   // The day whose date *is* today, not whichever day the source listed first.
-  // The hero's high/low and the sunrise below it are statements about today,
-  // and a source whose ten days begin tomorrow would otherwise have made them
-  // quietly about tomorrow instead. No `|| daily[0]`: that did it anyway.
+  // The hero's high/low belongs to today even if the source starts its
+  // ten-day list tomorrow.
   const today = dayOn(view, cityToday());
   const range = today && today.temp_max_c != null
     ? `<span class="hi">${fmtT(today.temp_max_c)}</span>`
@@ -564,8 +535,13 @@ function render(d) {
     : '';
   const feels = c.feels_like_c != null ? tf('feels', fmtT(c.feels_like_c)) : '';
   const rain = rainMessage(view, d);
+  const direction = WIND_DIRECTIONS[c.wind_dir];
+  const windLabel = direction
+    ? `${t('wind')}<span aria-hidden="true"> · ${direction[EN]}</span>
+        <span class="sr"> ${esc(EN ? direction[2] : c.wind_dir)}</span>`
+    : t('wind');
   const metrics = [
-    [t('wind'), c.wind_ms != null ? num(c.wind_ms) + ' ' + t('ms')
+    [windLabel, c.wind_ms != null ? num(c.wind_ms) + ' ' + t('ms')
       : c.wind_dir === 'штиль' ? shortDir(c.wind_dir) : '—'],
     [t('humidity'), c.humidity_pct != null ? Math.round(c.humidity_pct) + '%' : '—'],
     [t('pressure'), c.pressure_mmhg != null ? Math.round(c.pressure_mmhg) + ' ' + t('mmHg') : '—'],
@@ -582,8 +558,7 @@ function render(d) {
   $('content').innerHTML = sourceStrip(d, active)
     + hourlyBlock(view.hourly)
     + a2hsBlock()
-    + dailyBlock(view.daily)
-    + factsBlock(c, today);
+    + dailyBlock(view.daily);
   observeHours();
   // A city picked from search keeps the geocoder's spelling: the server only
   // learns its coordinates, and would transliterate «Париж» as Parizh.

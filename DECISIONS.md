@@ -2785,6 +2785,12 @@ precipitation share a mark. Keep the icon, temperature and time together at the
 scroll edges. In the daily list, let long condition text wrap within its column
 so that both temperatures remain readable at 320 CSS pixels.
 
+After checking the live screen, move the current wind direction under the
+speed and remove the extra card below the outlook. The card repeated the
+current wind speed, humidity and pressure. Today's detail screen already
+has the sunrise, sunset and UV index when that source provides them, while
+the current wind direction can differ from the day's forecast direction.
+
 **What would reverse it.** Replace the single illustration with weather-specific
 art when the scenes have been reviewed at the card's real crop in both modes.
 Revisit the rail if people still need a legend to tell when rain starts. Claims
