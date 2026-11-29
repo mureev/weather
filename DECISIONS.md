@@ -2796,10 +2796,11 @@ hourly symbols. Keep current temperatures on all source tabs so their
 estimates can be compared at a glance.
 
 An installed iPhone can apply its scroll-edge treatment beyond the reported
-safe area. Use one opaque, fixed strip to cover the affected area during
-scrolling and line up the initial forecast inset with it. The modal sheet
-respects the same clearance. Regular Safari keeps its own edge sampling and
-the native document scroll remains in place.
+safe area. An opaque strip turned that effect into a visible cut through the
+artwork on the phone. Feather the transition into the canvas around the safe
+area and align the initial forecast inset with the transparent end of the
+fade. The modal sheet respects the same clearance. Regular Safari keeps its
+own edge sampling and the native document scroll remains in place.
 
 **What would reverse it.** Replace the single illustration with weather-specific
 art when the scenes have been reviewed at the card's real crop in both modes.

@@ -91,8 +91,10 @@ html{background:var(--bg)}
     overscroll-behavior-y:none;
     scroll-padding-top:var(--content-top);
   }
-  /* The iOS scroll edge can soften text below the safe area. */
-  :root{--content-top:max(16px,calc(var(--safe-top) + min(var(--safe-top),24px)))}
+  :root{
+    --top-fade:calc(var(--safe-top) + min(var(--safe-top),16px));
+    --content-top:max(10px,var(--top-fade));
+  }
   html.dragging{transition:none}
 }
 
@@ -115,14 +117,18 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--faint);
    margin:0 0 12px;font-weight:600}
 
-/* Safari can sample the solid colour of a viewport-fixed edge. The installed
-   app extends the top strip to cover the measured spill of its scroll edge. */
+/* Safari samples the solid colour of a viewport-fixed edge. In the installed
+   app, let scrolling content fade into that colour around the safe area.
+   A solid extension below the safe area visibly bisected the artwork and rows. */
 .sky{position:fixed;inset:0;z-index:-1;background:var(--bg);pointer-events:none}
 .edge{position:fixed;left:0;right:0;height:10px;z-index:0;pointer-events:none}
 .edge-top{top:0;background-color:var(--sky1)}
 .edge-bot{bottom:0;background-color:var(--sky3)}
 @media (display-mode: standalone){
-  .edge-top{height:var(--content-top);z-index:40;pointer-events:auto}
+  .edge-top{z-index:40}
+  .edge-top::after{content:'';position:absolute;inset:0 0 auto;height:var(--top-fade);
+    background:linear-gradient(to bottom,var(--sky1) max(0px,calc(var(--safe-top) - 8px)),
+      transparent)}
 }
 
 .top{display:flex;align-items:center;min-height:50px}
