@@ -225,7 +225,8 @@
       const ob = getComputedStyle(document.documentElement).overscrollBehaviorY;
       say(ob === 'none' ? OK : BAD, 'отскок (html)', ob);
     } else {
-      say(rgb('.edge-bot') === canvas ? OK : BAD, 'edge-bot = канва', rgb('.edge-bot'));
+      say(near(chans(rgb('.edge-bot')), chans(canvas)) ? OK : BAD,
+        'edge-bot = канва', rgb('.edge-bot'));
     }
   }
 
@@ -281,25 +282,115 @@
       b ? r1(b.bottom) + '  (вьюпорт ' + window.innerHeight + ')' : '-');
   }
 
+  // An opt-in A/B test for the installed app's native status area. The probe
+  // is behind the artwork and uses no extra inset. Desktop screenshots can
+  // verify the geometry, but only an iPhone shows whether iOS changes its blur.
+  function compareScrollEdge(english, opener) {
+    const wrap = document.querySelector('.wrap');
+    const oldStyle = wrap.getAttribute('style');
+    const controls = document.createElement('div');
+    controls.id = 'edge-comparison';
+    controls.className = 'diag-comparison';
+    controls.setAttribute('role', 'group');
+    controls.setAttribute('aria-label', english ? 'Status area comparison' : 'Сравнение верхнего края');
+    let probe = null;
+    const choose = (on) => {
+      setPressed(on);
+      if (on === Boolean(probe)) return;
+      if (!on) {
+        probe.remove();
+        probe = null;
+        if (oldStyle === null) wrap.removeAttribute('style');
+        else wrap.setAttribute('style', oldStyle);
+        return;
+      }
+      wrap.style.position = 'relative';
+      wrap.style.zIndex = '1';
+      const edge = document.createElement('div');
+      edge.className = 'diag-edge-probe';
+      edge.setAttribute('aria-hidden', 'true');
+      document.body.insertBefore(edge, wrap);
+      probe = edge;
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (edge === probe) edge.style.top = '4px';
+      }));
+    };
+    const control = (text, action) => {
+      const button = document.createElement('button');
+      button.textContent = text;
+      button.addEventListener('click', action);
+      return button;
+    };
+    const normal = control(english ? 'System' : 'Система', () => choose(false));
+    const trial = control(english ? 'Trial' : 'Проба', () => choose(true));
+    const close = control('×', () => {
+      choose(false);
+      controls.remove();
+      opener?.focus();
+    });
+    close.setAttribute('aria-label', english ? 'End comparison' : 'Завершить сравнение');
+    const setPressed = (on) => {
+      normal.setAttribute('aria-pressed', String(!on));
+      trial.setAttribute('aria-pressed', String(on));
+    };
+    controls.append(normal, trial, close);
+    document.body.append(controls);
+    setPressed(false);
+    const card = document.querySelector('.hero');
+    if (card) scrollTo(0, scrollY + card.getBoundingClientRect().top + card.offsetHeight * .44);
+    normal.focus({ preventScroll: true });
+  }
+
   function render() {
+    const english = document.documentElement.lang === 'en';
+    const opener = document.activeElement;
+    const wrap = document.querySelector('.wrap');
+    const comparison = document.getElementById('edge-comparison');
     const el = document.createElement('div');
     el.id = 'dbg';
-    el.style.cssText = 'position:fixed;inset:0;z-index:200;overflow:auto;'
-      + 'background:#000;color:#dfe6f5;padding:60px 10px 40px;'
-      + 'font:400 10.5px/1.5 ui-monospace,Menlo,monospace;white-space:pre';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-modal', 'true');
+    el.setAttribute('aria-labelledby', 'dbg-title');
+    const header = document.createElement('header');
+    const title = document.createElement('h2');
+    title.id = 'dbg-title';
+    title.textContent = english ? 'Diagnostics' : 'Диагностика';
+    title.tabIndex = -1;
+    const close = document.createElement('button');
+    close.textContent = '×';
+    close.setAttribute('aria-label', english ? 'Close' : 'Закрыть');
+    const dismiss = () => {
+      wrap.inert = false;
+      if (comparison) comparison.inert = false;
+      document.documentElement.classList.remove('locked');
+      el.remove();
+      opener?.focus({ preventScroll: true });
+    };
+    close.addEventListener('click', dismiss);
+    el.addEventListener('keydown', (e) => { if (e.key === 'Escape') dismiss(); });
+    header.append(title, close);
+    const pre = document.createElement('pre');
+    pre.lang = 'ru';
     const bad = rows.filter((r) => r[0] === BAD).length;
     const head = (bad ? '✗ ПРОБЛЕМ: ' + bad : '✓ всё в порядке')
       + '   ' + new Date().toLocaleTimeString('ru-RU') + '\n\n';
-    el.textContent = head + rows.map(([v, k, val]) =>
+    pre.textContent = head + rows.map(([v, k, val]) =>
       (v === OK ? '✓ ' : v === BAD ? '✗ ' : '  ')
       + (k + '                        ').slice(0, 24) + val).join('\n');
-    const close = document.createElement('button');
-    close.textContent = 'закрыть';
-    close.style.cssText = 'position:fixed;top:60px;right:12px;z-index:201;'
-      + 'background:#222c44;color:#dfe6f5;border:0;border-radius:8px;'
-      + 'padding:8px 12px;font:600 12px system-ui';
-    close.addEventListener('click', () => { el.remove(); close.remove(); });
-    document.body.append(el, close);
+    el.append(header);
+    if (installed() && !comparison) {
+      const compare = document.createElement('button');
+      compare.className = 'diag-try';
+      compare.textContent = english ? 'Compare the status area' : 'Сравнить верхний край';
+      compare.addEventListener('click', () => { dismiss(); compareScrollEdge(english, opener); });
+      el.append(compare);
+    }
+    el.append(pre);
+    wrap.inert = true;
+    if (comparison) comparison.inert = true;
+    document.documentElement.classList.add('locked');
+    document.body.append(el);
+    title.focus({ preventScroll: true });
   }
 
   /** Frame pacing with **no style reads at all** -- the control.

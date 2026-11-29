@@ -2806,6 +2806,30 @@ art when the scenes have been reviewed at the card's real crop in both modes.
 Revisit the rail if people still need a legend to tell when rain starts. Claims
 about timing still require a recent nowcast or a date from the source.
 
+## 48. Clouds extends to the forecast and utility sheets
+
+The day opens with the range and the reported weather on a small crop of the
+shared artwork. The source tabs lead into the periods, curve and facts that
+source provides. Label the three-hour curve as such and join wet intervals only
+at the series' own cadence. The city sheet prioritises searching and marks the
+current selection. The install sheet uses the actual launch icon and expands
+if any required step would fall into the bottom fade.
+
+Give the sheet grabber a real control. A wheel movement can expand a sheet, and
+search focus gives the keyboard room. Remember a focused source by its key and
+the opener by the date when a re-render replaces their buttons. The updated
+launch artwork appears in the banner, guide, manifest and Apple touch icon.
+
+Keep the status-edge comparison in the on-demand diagnostics so the default
+installed experience always uses the system’s own rendering. The comparison
+uses the same scroll position for the two modes and puts the trial surface
+behind the forecast, with no layout inset.
+
+**What would reverse it.** Revisit sheet density if small screens routinely
+require an extra gesture to reach the first forecast section or a required
+action. Remove the probe when a supported web API can control the effect or
+the native behaviour no longer needs testing.
+
 ## Traps that cost real time
 
 Kept because each was invisible until it wasn't.

@@ -1069,22 +1069,24 @@ class TestTheLaunchIsOneContinuousColour:
 
 
 class TestTheInstallIcon:
-    ICONS = ("icon-512.png", "icon-192.png", "apple-touch-icon.png",
-             "icon-maskable.png")
-
-    def test_the_banner_and_install_icon_keep_the_same_palette(self, client_):
+    def test_the_banner_and_install_guide_use_the_install_icon(self, client_):
         Image = pytest.importorskip("PIL.Image", reason="pillow not installed")
         import io
 
         html = client_.get("/weather/index.html").text
-        banner = re.search(r"\.a2hs \.g b\{[^}]*\}", html).group(0)
-        for name in self.ICONS:
-            response = client_.get(f"/weather/icons/{name}")
-            assert response.status_code == 200, name
+        app = client_.get("/weather/app.js").text
+        manifest = client_.get("/weather/manifest.webmanifest").json()
+        icon192 = next(i["src"] for i in manifest["icons"] if i["sizes"] == "192x192")
+        relative = icon192.split("/weather/", 1)[1]
+        assert relative in re.search(r"\.a2hs \.g b\{[^}]*\}", html).group(0)
+        assert f'src="{relative}"' in app
+        apple = re.search(r'rel="apple-touch-icon" href="([^"]+)"', html).group(1)
+        icons = [(i["src"], int(i["sizes"].split("x")[0])) for i in manifest["icons"]]
+        for path, size in [*icons, (f"/weather/{apple}", 180)]:
+            response = client_.get(path)
+            assert response.status_code == 200, path
             im = Image.open(io.BytesIO(response.content)).convert("RGB")
-            assert im.width == im.height
-            corner = "#" + "".join(f"{v:02x}" for v in im.getpixel((im.width - 1, 0)))
-            assert f"linear-gradient({corner}," in banner
+            assert im.size == (size, size)
 
     def test_the_art_is_available_on_the_app_origin(self, client_):
         response = client_.get("/weather/clouds.avif")

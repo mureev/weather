@@ -25,8 +25,8 @@
 <meta name="apple-mobile-web-app-title" content="Погода">
 <meta name="color-scheme" content="dark light">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=clouds">
+<link rel="icon" href="icons/icon-192.png?v=clouds">
 <style>
 /* ===========================================================================
    Layout priorities
@@ -164,14 +164,14 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
 }
 .screen{position:fixed;top:var(--sheet-top);left:0;right:0;bottom:0;z-index:60;
   display:flex;flex-direction:column;
-  border-radius:22px 22px 0 0;overflow:hidden;
+  border-radius:28px 28px 0 0;overflow:hidden;
   /* Flat `--bg`, not the sky gradient the push used, and both halves of that
      matter. A sheet is a surface lifted off the page rather than a second sky
      -- and its bottom row has to be exactly the colour the canvas paints below
      the viewport, which a gradient cannot be asserted to be. There is a test. */
   background-color:var(--bg);
-  box-shadow:0 -.5px 0 color-mix(in srgb,var(--fg) 10%,transparent),
-             0 -20px 50px rgba(0,0,0,.55)}
+  box-shadow:0 -1px 0 color-mix(in srgb,var(--fg) 13%,transparent),
+             0 -18px 60px rgba(7,13,25,.36)}
 /* **`visibility` is delayed on the way out and instant on the way in**, and
    writing it as one duration cost the whole first half of the entrance.
    `transition: visibility 460ms` does not fade anything -- visibility is a
@@ -196,9 +196,11 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
    and it is why the grabber is honest -- at this size the whole surface is a
    handle. */
 .screen[data-detent="mid"] .body{overflow:hidden}
-.screen::before{content:'';position:absolute;top:7px;left:50%;margin-left:-18px;
-  width:36px;height:5px;border-radius:3px;z-index:3;
-  background:var(--fg);opacity:.28}
+.sheet-grab{position:absolute;z-index:3;top:0;left:50%;transform:translateX(-50%);
+  width:72px;height:24px;display:grid;place-items:center;border-radius:9px}
+.sheet-grab::before{content:'';width:32px;height:4px;border-radius:3px;
+  background:var(--fg);opacity:.52}
+.sheet-grab:focus-visible{outline-offset:-4px}
 /* The dimming view. Its opacity is driven from JS so it tracks the drag rather
    than snapping at the ends -- that coupling is most of the illusion that the
    sheet is a physical thing being moved. Tapping it dismisses, which is what
@@ -226,27 +228,12 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
 @media (prefers-reduced-motion: reduce){
   .screen,.screen.open{transition:none}
 }
-/* The bar spans the window; its *contents* do not. `calc((100% - var(--col))/2)`
-   is the gutter that would centre a column of `--col`, and `max()` discards it
-   below that width -- so one padding rule gives a full-bleed blurred bar on a
-   desktop and edge-to-edge chrome on a phone, with no extra element. */
-.navbar{flex:none;display:grid;grid-template-columns:1fr auto 1fr;
-  align-items:center;gap:8px;
-  /* No safe-area inset any more: the sheet starts below the status bar, so
-     spending 59pt here again would push the title into the middle of it.
-
-     The 22 is the grabber's room. */
-  padding-top:22px;padding-bottom:10px;
-  padding-right:max(10px,env(safe-area-inset-right),calc((100% - var(--col))/2));
-  padding-left:max(10px,env(safe-area-inset-left),calc((100% - var(--col))/2));
-  /* Opaque, unlike the push's translucent bar. Content scrolling under a
-     blurred bar is the right effect on a full screen and the wrong one on a
-     sheet, where the rounded top corners are the edge of an object and things
-     should not be visible sliding behind it. */
+/* The header spans the sheet and anchors its title to the forecast column. */
+.navbar{flex:none;min-height:75px;display:flex;align-items:center;
+  padding:14px max(65px,calc((100% - var(--col))/2 + 48px)) 8px
+          max(20px,env(safe-area-inset-left),calc((100% - var(--col))/2));
   background:var(--bg);
-  border-bottom:1px solid color-mix(in srgb,var(--line) 60%,transparent);
-  /* The close button is positioned against this rather than laid out by the
-     grid -- see below for why. */
+  border-bottom:1px solid color-mix(in srgb,var(--line) 45%,transparent);
   position:relative}
 /* Trailing close, **not** a leading back chevron. Shipped wrong once; the rule
    is old and explicit -- a control's side encodes how the panel arrived. Slid
@@ -295,13 +282,14 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
    iOS's is a little over a third. */
 .navbar .close svg{width:13px;height:13px;stroke:var(--dim);fill:none;
   stroke-width:2.1;stroke-linecap:round}
+.navbar .close::after{content:'';position:absolute;inset:-7px}
 .navbar .close:active{opacity:.55}
-.navbar .t{grid-column:2;font-size:16.5px;font-weight:600;text-align:center;
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-/* Focused on open so VoiceOver starts at the title; not a control, so no ring. */
+.navbar .t{min-width:0;font-size:21px;font-weight:680;letter-spacing:-.024em;
+  line-height:1.12}
+/* Focused on open so VoiceOver starts at the title. */
 .navbar .t:focus{outline:none}
-.navbar .t small{display:block;font-size:12px;font-weight:500;
-  color:var(--faint);letter-spacing:.02em}
+.navbar .t small{display:block;margin-top:4px;font-size:12px;font-weight:540;
+  color:var(--faint);letter-spacing:.01em}
 /* No bottom padding at all, and the last card carries no bottom margin, so the
    content runs to the edge of the display.
 
@@ -314,7 +302,7 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
    Scrollable content is allowed to pass under the home indicator -- only
    controls are not -- and this screen is a list of numbers. */
 .screen .body{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;
-  overscroll-behavior:contain;padding-top:2px;padding-bottom:0;
+  overscroll-behavior:contain;padding-top:12px;padding-bottom:0;
   padding-right:max(14px,env(safe-area-inset-right),calc((100% - var(--col))/2));
   padding-left:max(14px,env(safe-area-inset-left),calc((100% - var(--col))/2))}
 .screen .body > :last-child{margin-bottom:0}
@@ -326,47 +314,39 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
    same 59pt of nothing below it. DECISIONS.md §26. */
 .screenfoot{margin:22px 0 0;padding-bottom:30px;text-align:center;
   color:var(--faint);font-size:13px}
-.screen input{width:100%;padding:13px 16px;border-radius:14px;background:var(--card);
-  border:1px solid var(--line);color:var(--fg);font-size:17px;outline:none;
-  margin:10px 0 4px}
-.screen input:focus{border-color:var(--accent)}
-.screen h3{font-size:12px;text-transform:uppercase;letter-spacing:.08em;
-          color:var(--faint);margin:18px 17px 8px;font-weight:600}
+.search-field{display:flex;align-items:center;gap:10px;min-height:49px;
+  padding:0 14px;border-radius:15px;background:var(--card);
+  border:1px solid color-mix(in srgb,var(--line) 65%,transparent)}
+.search-field:focus-within{border-color:var(--accent)}
+.search-field svg{width:19px;height:19px;flex:none;color:var(--faint)}
+.search-field input{min-width:0;width:100%;padding:10px 0;border:0;background:none;
+  color:var(--fg);font:inherit;font-size:16px;outline:none}
+.search-field input::placeholder{color:var(--faint)}
+.screen h3{font-size:12px;letter-spacing:.025em;color:var(--faint);
+  margin:20px 3px 7px;font-weight:640}
 
-/* Not a cell. As a single-row group it sat directly under the search field at
-   the same width and the same corner radius, so the two read as a pair of
-   inputs rather than a field and an action. Stripping the box is the whole
-   fix: an accent-coloured line with an arrow is unmistakably a thing you do,
-   not a thing you pick from a list. */
-.geolink{display:flex;align-items:center;gap:9px;width:100%;
-  padding:13px 17px 3px;color:var(--accent);font-size:15.5px;font-weight:560}
-.geolink svg{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;
-             stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.geolink{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;
+  margin-top:7px;padding:6px 6px;color:var(--accent);font-size:15px;font-weight:630;
+  text-align:left}
+.geolink svg{width:20px;height:20px;flex:none;stroke:currentColor;fill:none;
+  stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
 .geolink:active{opacity:.55}
-.geolink .on{margin-left:auto;font-size:12.5px;font-weight:600;color:var(--faint);
-             text-transform:uppercase;letter-spacing:.06em}
+.geolink .on{margin-left:auto;font-size:12px;font-weight:600;color:var(--faint)}
 
-/* A grouped inset list, not a stack of separate pills. One rounded container,
-   hairline separators inset to the text -- the thing every iOS settings screen
-   does, because a row is part of a list rather than an object in its own
-   right. Individually rounded cells make seven cities look like seven
-   unrelated buttons. */
-.group{list-style:none;margin:0 0 2px;padding:0;background:var(--card);
-       border:1px solid var(--line);border-radius:16px;overflow:hidden}
-.group li{display:flex;align-items:center;gap:13px;padding:15px 16px;
-          font-size:17px;position:relative;cursor:pointer}
-.group li + li::before{content:"";position:absolute;left:16px;right:0;top:0;
-                       height:1px;background:var(--line)}
-.group li:active{background:var(--card2)}
-.group li.sel{color:var(--accent)}
-.group .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;
-           text-overflow:ellipsis;text-align:left;padding:0}
-.group .sub{color:var(--faint);font-size:14px;flex:none;max-width:44%;
-            white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.group svg{width:20px;height:20px;flex:none;stroke:var(--accent);fill:none;
-           stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.group{list-style:none;margin:0;padding:0}
+.group li{position:relative}
+.group li + li{border-top:1px solid color-mix(in srgb,var(--line) 65%,transparent)}
+.group .nm{display:flex;align-items:center;gap:12px;min-height:48px;width:100%;
+  padding:9px 5px;text-align:left;font-size:16px;font-weight:560;line-height:1.24}
+.group .nm:active{opacity:.58}
+.group .nm:focus-visible{outline-offset:-2px;border-radius:9px}
+.group li.sel .nm{color:var(--accent);font-weight:680}
+.group .nm > span:first-child{min-width:0;flex:1;overflow-wrap:anywhere}
+.group .sub{display:block;margin-top:3px;color:var(--faint);font-size:12.5px;font-weight:450}
+.group svg{width:19px;height:19px;flex:none;stroke:var(--accent);fill:none;
+  stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .group .tick{width:17px;height:17px}
-.empty{padding:22px 4px;text-align:center;color:var(--faint);font-size:15px}
+.empty{padding:20px 4px;color:var(--faint);font-size:15px}
 
 /* `overflow: hidden` on the scrolling element, and **not** `position: fixed`
    on `<body>`.
@@ -408,36 +388,45 @@ html.locked{overflow:hidden;overscroll-behavior:none}
  * way". So each source gets the layout it is actually good at, and the tab
  * strip is what changes the shape.
  */
-.dayhero{display:flex;align-items:center;gap:14px;padding:14px 4px 12px}
-.dayhero svg{width:62px;height:62px;flex:none}
-.dayhero .r{font-size:34px;font-weight:300;letter-spacing:-.03em;
-  font-variant-numeric:tabular-nums;line-height:1.05}
-.dayhero .r .lo{color:var(--dim)}
-.dayhero .c{font-size:15px;color:var(--dim);margin-top:2px;line-height:1.3}
+.dayhero{position:relative;isolation:isolate;overflow:hidden;min-height:128px;
+  padding:19px 16px 17px;border-radius:21px;background:var(--card);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--fg) 9%,transparent),
+    0 4px 0 color-mix(in srgb,var(--line) 60%,var(--bg))}
+.dayhero::before{content:'';position:absolute;inset:0;z-index:-1;
+  background:linear-gradient(90deg,var(--card) 37%,color-mix(in srgb,var(--card) 92%,transparent) 55%,
+    color-mix(in srgb,var(--card) 35%,transparent) 77%,transparent),
+    url('clouds.avif') 74% 49%/cover}
+.dayhero .r{width:max-content;max-width:100%;font-size:clamp(32px,9vw,42px);
+  font-weight:690;letter-spacing:-.065em;font-variant-numeric:tabular-nums;line-height:1.04}
+.dayhero .r .lo{color:var(--dim);font-size:.73em;font-weight:530;letter-spacing:-.04em}
+.dayhero .range-divider{color:var(--faint);font-size:.58em;font-weight:500;margin:0 .09em}
+.day-condition{display:flex;align-items:center;gap:6px;max-width:64%;margin-top:8px}
+.day-condition svg{width:26px;height:26px;flex:none}
+.dayhero .c{font-size:13.5px;color:var(--dim);line-height:1.22}
+.screen[data-screen="day"] .srcs{margin:12px 0 18px}
+.sheet-section{margin:0 0 16px;padding:0 3px}
+.sheet-section h2,.sheet-chart-title{margin:0 0 7px;font-size:12px;
+  font-weight:640;letter-spacing:.035em;text-transform:none}
+.sheet-chart-title{margin-left:3px}
+.screen .hour-step{top:79px}
+.sheet-section + .sheet-section{margin-top:19px}
 
-/* Parts of day: a row each, because they are a sequence through the day and a
-   grid of four boxes loses that ordering. */
-.part{display:flex;align-items:center;gap:11px;padding:11px 0}
-.part + .part{border-top:1px solid var(--line)}
-.part .n{width:62px;flex:none;font-size:15px;text-transform:capitalize}
-.part svg.wi{width:30px;height:30px;flex:none}
-.part .tt{width:52px;flex:none;text-align:right;font-size:20px;font-weight:520;
+/* A part of day is a line in the forecast, with its secondary facts beneath. */
+.part{display:grid;grid-template-columns:minmax(48px,.85fr) 26px 45px minmax(0,1.75fr);
+  align-items:center;gap:8px;padding:10px 0;min-height:54px}
+.part + .part{border-top:1px solid color-mix(in srgb,var(--line) 66%,transparent)}
+.part .n{font-size:13.5px;font-weight:620;text-transform:capitalize}
+.part svg.wi{width:26px;height:26px}
+.part .tt{text-align:center;font-size:18px;font-weight:610;
   font-variant-numeric:tabular-nums}
-.part .m{flex:1;min-width:0;font-size:12.5px;color:var(--faint);line-height:1.35}
-/* Wraps rather than truncating. «Облачно с прояснениями» does not fit and an
-   ellipsis in a four-row list is a worse answer than a second line -- the rows
-   are already unequal, since only some parts of the day carry a feels-like. */
-.part .m b{display:block;color:var(--dim);font-weight:500;font-size:13.5px}
+.part .m{min-width:0;font-size:12px;color:var(--faint);line-height:1.35;overflow-wrap:anywhere}
+.part .m b{display:block;color:var(--dim);font-weight:570;font-size:13px;line-height:1.3}
 
-/* The metrics table: label left, value right, one per line. A grid of tiles
-   was tried and is worse here -- fifteen tiles is a wall, and these are read
-   one at a time by someone looking for one of them. */
-.metric{display:flex;align-items:baseline;gap:10px;padding:9px 0;font-size:15px}
-.metric + .metric{border-top:1px solid var(--line)}
+.metric{display:flex;align-items:baseline;gap:10px;padding:10px 0;font-size:14px}
+.metric + .metric{border-top:1px solid color-mix(in srgb,var(--line) 60%,transparent)}
 .metric .k{color:var(--dim);flex:1;min-width:0}
-.metric .v{font-variant-numeric:tabular-nums;font-weight:520;text-align:right;
-  white-space:nowrap}
-.metric .v small{color:var(--faint);font-weight:400;margin-left:4px}
+.metric .v{font-variant-numeric:tabular-nums;font-weight:590;text-align:right}
+.metric .v small{color:var(--faint);font-size:.88em;margin-left:3px}
 
 /* Said out loud when a source has nothing for this day, instead of an empty
    card. An empty card is indistinguishable from a broken one. */
@@ -603,8 +592,29 @@ html.locked{overflow:hidden;overscroll-behavior:none}
 }
 .err{text-align:center;padding:26px 16px;color:var(--dim)}
 .foot .lang{font-size:13px;padding:8px 14px;margin:-6px 0 -8px}
-.build{text-align:center;margin-top:10px;font-size:10.5px;color:rgba(255,255,255,.5);
+.build{display:block;text-align:center;margin:4px auto 0;padding:7px 0;
+       font-size:10.5px;color:var(--faint);overflow-wrap:anywhere;
        font-variant-numeric:tabular-nums;letter-spacing:.04em}
+#dbg{position:fixed;inset:0;z-index:200;overflow:auto;padding:max(14px,var(--safe-top))
+  max(16px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom))
+  max(16px,env(safe-area-inset-left));background:var(--bg);color:var(--fg)}
+#dbg header{display:flex;align-items:center;justify-content:space-between;gap:12px;
+  position:sticky;top:0;z-index:1;min-height:48px;background:var(--bg)}
+#dbg h2{margin:0;color:var(--fg);font-size:22px;letter-spacing:-.02em;text-transform:none}
+#dbg h2:focus{outline:none}
+#dbg header button,.diag-comparison button{min-width:44px;min-height:44px;font-size:21px}
+#dbg pre{margin:12px 0 0;padding:14px 12px;border-radius:14px;background:var(--card);
+  font:11px/1.55 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.diag-try{min-height:44px;padding:0 14px;border-radius:11px;background:var(--card);
+  color:var(--accent);font-size:14px;font-weight:650}
+.diag-comparison{display:flex;position:fixed;z-index:70;right:14px;
+  bottom:max(12px,env(safe-area-inset-bottom));padding:3px;border:1px solid var(--line);
+  border-radius:13px;background:var(--bg);box-shadow:0 3px 20px #0005}
+.diag-comparison button{padding:0 10px;border-radius:9px;font-size:13px;font-weight:620}
+.diag-comparison button[aria-pressed="true"]{background:var(--card2);color:var(--accent)}
+.diag-edge-probe{position:fixed;z-index:0;top:5px;left:0;right:0;height:30px;
+  pointer-events:none;background:linear-gradient(90deg,var(--bg) 8px,transparent 8px,
+    transparent calc(100% - 8px),var(--bg) calc(100% - 8px))}
 /* ---- the home-screen banner (DECISIONS.md §35) ---------------------------
  * Yandex Weather's, redrawn in this palette: a phone cropped by the card's
  * bottom edge, the app's own icon on a dawn wallpaper, one call to action.
@@ -624,11 +634,7 @@ html.locked{overflow:hidden;overscroll-behavior:none}
 .a2hs .g{position:absolute;top:8.6cqw;left:1.7cqw;right:1.7cqw;display:grid;
   grid-template-columns:repeat(4,1fr);gap:2.6cqw 1.4cqw}
 .a2hs .g>*{aspect-ratio:1;border-radius:27%;background:#ffffff47}
-/* The icon as it is, warm glow and all, behind the glyph's sun (§44). */
-.a2hs .g b{display:grid;place-items:center;
-  background:radial-gradient(48% 48% at 38% 39%,#ffd69659,#ffd69600),
-             linear-gradient(#2a5ea8,#0d1630)}
-.a2hs .g svg{width:86%;height:86%}
+.a2hs .g b{background:#263347 url('icons/icon-192.png?v=clouds') center/cover}
 .a2hs .tx{margin-left:calc(36.5cqw + 14px);padding:24px 16px 16px 0}
 /* Clears the × from the first line only, which is all it reaches. */
 .a2hs .tx::before{content:'';float:right;width:20px;height:20px}
@@ -641,9 +647,16 @@ html.locked{overflow:hidden;overscroll-behavior:none}
 .a2hs .x{position:absolute;top:0;right:0;width:44px;height:44px;display:grid;
   place-items:center}
 .a2hs .x svg{width:12px;height:12px;stroke:#fff9;stroke-width:2;stroke-linecap:round}
-.a2why{margin:12px 4px 14px;color:var(--dim);font-size:15px;line-height:1.4}
-.a2steps li{cursor:auto;font-size:16px;line-height:1.35}
-.a2steps li:active{background:none}
+.install-intro{display:flex;align-items:center;gap:14px;padding:10px 5px 16px}
+.install-intro img{width:58px;height:58px;flex:none;border-radius:15px;
+  box-shadow:0 4px 9px #131d3350}
+.a2why{margin:0;color:var(--dim);font-size:14px;line-height:1.38}
+.a2steps li{display:grid;grid-template-columns:34px 1fr;gap:12px;align-items:center;
+  min-height:51px;padding:8px 5px;font-size:14px;line-height:1.3}
+.a2steps svg{box-sizing:border-box;width:34px;height:34px;padding:7px;
+  border-radius:10px;background:var(--card)}
+.a2steps b{font-weight:660}
+.screen[data-screen="install"] .screenfoot{text-align:left;margin:13px 5px 0}
 @media (prefers-color-scheme: light){
   .a2hs{background:radial-gradient(85% 120% at 78% 128%,#ffa77a8c,#fff0 72%),var(--glass)}
   .a2hs .go{color:#97380f;background:#e0703a24}
@@ -750,6 +763,8 @@ html.locked{overflow:hidden;overscroll-behavior:none}
 <div class="screen" id="screen" role="dialog" aria-modal="true" aria-hidden="true"
      aria-labelledby="screen-title">
   <div class="navbar">
+    <button class="sheet-grab" id="sheet-grab" aria-label="Развернуть панель"
+      aria-controls="screen-body" aria-expanded="false"></button>
     <!-- Order matters, and not for layout: the close button is *last* in the
          DOM so it is last in the tab and VoiceOver order, matching where it
          sits on screen. CSS positions it (see `.navbar .close`). -->

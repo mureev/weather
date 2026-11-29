@@ -988,8 +988,11 @@ class TestDayDetail:
         title = page.locator("#screen-title").inner_text()
         yandex = page.locator("#screen .metric .k").all_inner_texts()
 
-        page.click('#screen .src[data-src="gismeteo"]')
+        tab = page.locator('#screen .src[data-src="gismeteo"]')
+        tab.focus()
+        page.keyboard.press('Enter')
         page.wait_for_timeout(300)
+        assert tab.evaluate('e => e === document.activeElement')
         assert page.locator("#screen-title").inner_text() == title, \
             "switching source moved to a different day"
         assert page.evaluate("history.state.arg") == date
@@ -1000,6 +1003,9 @@ class TestDayDetail:
         assert "Долгота дня" in yandex
         assert set(yandex) != set(gismeteo), \
             "the two sources produced an identical table -- one is not being read"
+        page.keyboard.press('Escape')
+        page.wait_for_function("() => !document.querySelector('#screen').classList.contains('open')")
+        assert page.evaluate('document.activeElement.dataset.day') == date
 
     def test_a_date_is_labelled_the_same_whichever_source_is_open(self, page):
         """Found by looking at two screenshots of the same day side by side.
@@ -1517,6 +1523,17 @@ class TestTheInstalledAppsStatusBar:
             assert line is not None, f"the diagnostic printed no {label!r} line"
             assert line.startswith("✓"), f"the diagnostic says: {line}"
 
+        installed.get_by_role("button", name="Сравнить верхний край").click()
+        installed.get_by_role("button", name="Проба").click()
+        installed.wait_for_function("() => document.querySelector('.diag-edge-probe')?.style.top === '4px'")
+        probe = installed.locator(".diag-edge-probe")
+        assert probe.evaluate("e => getComputedStyle(e).pointerEvents") == "none"
+        assert installed.evaluate("document.elementFromPoint(30, 28).closest('.hero') !== null")
+        installed.get_by_role("button", name="Система").click()
+        assert probe.count() == 0
+        installed.get_by_role("button", name="Завершить сравнение").click()
+        assert installed.locator("#edge-comparison").count() == 0
+
 
 @pytest.fixture
 def light_page(browser, server):
@@ -1720,7 +1737,11 @@ class TestTheDayScreenSitsWhereTheForecastDoes:
             f"or there is no room left to show a day")
         assert bottom >= h - 1, f"the sheet ends at {bottom}, above the fold"
 
-        page.evaluate("goDetent('large')")
+        grab = page.locator("#sheet-grab")
+        assert grab.get_attribute("aria-expanded") == "false"
+        grab.focus()
+        page.keyboard.press("Enter")
+        assert grab.get_attribute("aria-expanded") == "true"
         page.wait_for_timeout(600)
         top, bottom, h = box()
         assert 30 <= top <= h * 0.16, (

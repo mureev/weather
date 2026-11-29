@@ -15,6 +15,12 @@ because a specific question came up once and will come up again.
 | `trim_fixtures.py` | Not a diagnostic: what every recorded page goes through before it is committed. Cuts a capture down to what the parsers and tests read — the rest is somebody else's site, which a public repository must not redistribute — and writes nothing if the parsers would read the trimmed page any differently. The `make fixtures*` targets run it; `--check` says whether a page still needs it. |
 | `phone.py` | **Reach for this before theorising about a phone-only layout bug.** Renders at the phone's real 393×852, applies the safe-area insets Chromium reports as zero and the stylesheet's rules for the installed app (`DECISIONS.md` §41), and pins the clock to the moment the fixtures were recorded — so the image is what the display shows rather than what a desktop window contains. `PHONE_LANG=en` shoots the English screen; `--readme` also writes the two pictures at the top of the README. It used to render a 393×793 view over a composited 59pt strip, faithfully reproducing a bug whose cause it had not found (`DECISIONS.md` §26). `python -m tools.phone` |
 
+In the installed app, tap the build identifier below the forecast to run the
+on-device report. **Compare the status area** takes you back to the same point
+in the illustration with a switch for the system and trial modes. Check the
+clarity of the art behind the clock and the status indicators before and after
+switching. Closing the comparison drops the trial surface.
+
 `gm-probe.sh` earned its keep: it proved Gismeteo blocks by **IP**, not by
 request shape, after two rounds of header and transport theorising. Every row
 flipped together when the egress IP changed — which is what "the variable you didn't

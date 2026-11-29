@@ -68,6 +68,7 @@ const STR = {
   previousHours: ['Предыдущие часы', 'Previous hours'],
   nextHours: ['Следующие часы', 'Next hours'],
   hourly: ['По часам', 'Hourly'],
+  threeHourly: ['Прогноз каждые 3 часа', 'Forecast every 3 hours'],
   details: ['Подробности', 'Details'],
   parts: ['По времени суток', 'Through the day'],
   feelsLike: ['ощущается как %1', 'feels like %1'],
@@ -82,11 +83,14 @@ const STR = {
   geoDenied: ['Доступ к геолокации запрещён. Разрешите его в настройках Safari.',
               'Location access is off. Allow it in Safari’s settings.'],
   geoFail: ['Не удалось определить местоположение.', 'Could not determine your location.'],
-  place: ['Место', 'Place'],
+  place: ['Местоположение', 'Location'],
+  expandSheet: ['Развернуть панель', 'Expand panel'],
+  collapseSheet: ['Свернуть панель', 'Collapse panel'],
   search: ['Найти город…', 'Find a city…'],
   myLoc: ['Моё местоположение', 'My location'],
   on: ['включено', 'on'],
   found: ['Найдено', 'Results'],
+  foundCount: ['Результатов: %1', 'Results: %1'],
   nothing: ['Ничего не найдено', 'Nothing found'],
   cities: ['Города', 'Cities'],
   wind: ['Ветер', 'Wind'],
@@ -366,7 +370,7 @@ function rainMessage(view, data) {
   return '';
 }
 
-function precipitationRail(list) {
+function precipitationRail(list, step) {
   const runs = [];
   for (const [i, hour] of list.entries()) {
     const kind = wetOf(hour);
@@ -374,7 +378,8 @@ function precipitationRail(list) {
     const previous = list[i - 1];
     const last = runs.at(-1);
     const adjacent = previous && (previous.at != null && hour.at != null
-      ? hour.at - previous.at === 3600 : (hourOf(hour.time) - hourOf(previous.time) + 24) % 24 === 1);
+      ? hour.at - previous.at === step * 3600
+      : (hourOf(hour.time) - hourOf(previous.time) + 24) % 24 === step);
     if (adjacent && last?.kind === kind && last.end === i) {
       last.end++;
     } else {
@@ -447,7 +452,7 @@ function hourlyBlock(hours, opts) {
   const pts = list.map((h, i) => [i * W + W / 2, y(h.temp_c)]);
   const line = pts.map((p) => `${p[0]},${p[1].toFixed(1)}`).join(' ');
   const area = `${pts[0][0]},${H} ${line} ${pts[pts.length - 1][0]},${H}`;
-  const rail = precipitationRail(list);
+  const rail = precipitationRail(list, o.step || 1);
   const svg = `<svg class="hcurve" width="${width}" height="${H}"
       viewBox="0 0 ${width} ${H}" preserveAspectRatio="none" aria-hidden="true">
     <polygon points="${area}" fill="var(--accent)" opacity=".08"/>
@@ -482,7 +487,7 @@ function hourlyBlock(hours, opts) {
   }).join('');
 
   return `<section class="card hourly${rail ? ' has-wet' : ''}">
-    <h2 class="sr">${esc(o.title || t('hourly'))}</h2>
+    <h2 class="${o.title ? 'sheet-chart-title' : 'sr'}">${esc(o.title || t('hourly'))}</h2>
     <button class="hour-step" type="button" data-hour-step="-1"
       aria-label="${t('previousHours')}" disabled>‹</button>
     <div class="hours" tabindex="0" aria-label="${t('hourly')}">
@@ -808,6 +813,8 @@ function goDetent(name) {
   if (name === 'closed') { history.back(); return; }
   detent = name;
   $('screen').dataset.detent = name;
+  $('sheet-grab').setAttribute('aria-expanded', String(name === 'large'));
+  $('sheet-grab').setAttribute('aria-label', t(name === 'large' ? 'collapseSheet' : 'expandSheet'));
   setSheet(detentY(name));
 }
 
@@ -907,12 +914,17 @@ function openScreen(name, arg) {
   // reading it is worse than one showing a stale number. A different screen
   // starts at the top, as arriving somewhere new should.
   const at = already && current.name === name ? body.scrollTop : 0;
+  const focusedSource = already && body.contains(document.activeElement)
+    ? document.activeElement.closest('.src')?.dataset.src : null;
   current = { name, arg };
+  $('screen').dataset.screen = name;
   $('screen-title').innerHTML = spec.title
     + (spec.sub ? `<small>${spec.sub}</small>` : '');
   body.innerHTML = spec.html;
   observeHours();
   body.scrollTop = at;
+  if (focusedSource) body.querySelector(`.src[data-src="${CSS.escape(focusedSource)}"]`)
+    ?.focus({ preventScroll: true });
   if (already) return true;
 
   opener = document.activeElement;
@@ -925,7 +937,11 @@ function openScreen(name, arg) {
   setSheet(sheetH());
   void $('screen').offsetHeight;
   dragging(false);
-  goDetent('mid');
+  const steps = body.querySelector('.a2steps');
+  const visibleAtMid = body.clientHeight - detentY('mid') - $('sheetfade').offsetHeight;
+  const needsRoom = steps && steps.getBoundingClientRect().bottom
+    - body.getBoundingClientRect().top > visibleAtMid;
+  goDetent(needsRoom ? 'large' : 'mid');
   document.querySelector('.wrap').inert = true;
   // Pin the page underneath -- `overflow: hidden` on the root, which changes
   // no geometry and therefore costs no reflow. It used to switch <body> to
@@ -944,7 +960,11 @@ function closeScreen() {
   document.querySelector('.wrap').inert = false;
   // Nothing to restore: the document never moved.
   document.documentElement.classList.remove('locked');
-  if (opener && opener.isConnected) opener.focus({ preventScroll: true });
+  const focus = opener?.isConnected ? opener : current?.name === 'day'
+    ? document.querySelector(`#content [data-day="${CSS.escape(current.arg)}"]`)
+      || document.querySelector('#content .src.sel')
+    : null;
+  focus?.focus({ preventScroll: true });
   current = null;
   // Emptied only after it has finished sliding out, or the screen goes blank
   // in front of you for the length of the animation.
@@ -991,7 +1011,7 @@ let found = [];
 
 const GEO_ICON = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/>'
   + '<circle cx="12" cy="12" r="8"/><path d="M12 1.5V4M12 20v2.5M1.5 12H4M20 12h2.5"/></svg>';
-const TICK = '<svg class="tick" viewBox="0 0 24 24"><path d="M4 12.5l5 5L20 6.5"/></svg>';
+const TICK = '<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg>';
 
 /* Read a CSS custom property back rather than restating its value here. A
  * constant written down in two languages diverges; this file has the scars.
@@ -1013,9 +1033,13 @@ let lastQuery = '';
  * closes the keyboard and drops the caret, once per keystroke. */
 SCREENS.place = () => ({
   title: t('place'),
-  html: `<input id="q" type="search" placeholder="${t('search')}"
+  html: `<label class="search-field"><svg viewBox="0 0 24 24" aria-hidden="true"
+           fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+           <circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 4 4"/></svg>
+         <input id="q" type="search" placeholder="${t('search')}" aria-label="${t('search')}"
            autocomplete="off" autocorrect="off" spellcheck="false"
-           enterkeyhint="search" value="${esc(lastQuery)}">
+           enterkeyhint="search" value="${esc(lastQuery)}"></label>
+         <span class="sr" id="place-status" role="status"></span>
          <div id="plist">${placeList()}</div>`,
 });
 
@@ -1035,23 +1059,28 @@ function placeList() {
     if (!found.length) {
       out.push(`<div class="empty">${t('nothing')}</div>`);
     } else {
-      out.push('<ul class="group">' + found.map((p, i) =>
-        `<li data-find="${i}"><button class="nm">${esc(placeName(p))}</button>
-          <span class="sub">${esc((EN ? p.subtitle_en : p.subtitle) || '')}</span></li>`).join('')
-        + '</ul>');
+      out.push('<ul class="group">' + found.map((p, i) => {
+        const sub = EN ? p.subtitle_en : p.subtitle;
+        return `<li data-find="${i}"><button class="nm"><span>${esc(placeName(p))}${
+          sub ? `<small class="sub">${esc(sub)}</small>` : ''}</span></button></li>`;
+      }).join('') + '</ul>');
     }
   } else {
     out.push(`<h3>${t('cities')}</h3><ul class="group">` + savedCities.map((c) =>
       `<li data-slug="${esc(c.slug)}" class="${c.slug === cur && !onGps ? 'sel' : ''}">
-        <button class="nm">${esc(placeName(c))}</button>
-        ${c.slug === cur && !onGps ? TICK : ''}</li>`).join('') + '</ul>');
+        <button class="nm"${c.slug === cur && !onGps ? ' aria-current="true"' : ''}>
+          <span>${esc(placeName(c))}</span>${c.slug === cur && !onGps ? TICK : ''}</button>
+      </li>`).join('') + '</ul>');
   }
   return out.join('');
 }
 
 function refreshPlaceList() {
   const list = $('plist');
-  if (list) list.innerHTML = placeList();
+  if (!list) return;
+  list.innerHTML = placeList();
+  $('place-status').textContent = lastQuery.trim().length < 2 ? ''
+    : found.length ? tf('foundCount', found.length) : t('nothing');
 }
 
 async function doSearch(q) {
@@ -1152,7 +1181,7 @@ function partsBlock(day) {
             .map((b) => b.replace(/ /g, '\u00a0')).join(' · '))}</div>
       </div>`;
     }).join('');
-  return `<div class="card"><h2>${t('parts')}</h2>${rows}</div>`;
+  return `<section class="sheet-section"><h2>${t('parts')}</h2>${rows}</section>`;
 }
 
 function metricsBlock(day) {
@@ -1197,7 +1226,7 @@ function metricsBlock(day) {
   if (day.daylight) add(t('daylight'), enValue('daylight', day.daylight));
   if (day.magnetic) add(t('magnetic'), enValue('magnetic', day.magnetic));
   if (!rows.length) return '';
-  return `<div class="card"><h2>${t('details')}</h2>${rows.join('')}</div>`;
+  return `<section class="sheet-section"><h2>${t('details')}</h2>${rows.join('')}</section>`;
 }
 
 /* ---- the deeper day, fetched when you open one -----------------------------
@@ -1268,18 +1297,18 @@ SCREENS.day = (date) => {
   const foot = () => `<p class="screenfoot">${esc(view ? en(view.label) : '')}`
     + `${d.fetched_at ? ' · ' + ago(d.fetched_at) : ''}</p>`;
 
-  let body = sourceStrip(d, active, date);
+  const tabs = sourceStrip(d, active, date);
   if (!day) {
-    body += `<div class="card nodata">${tf('dayNoData', esc(view ? en(view.label) : ''))}</div>`;
-    return { title: lab.a, sub: lab.b, html: body + foot() };
+    const empty = `<div class="card nodata">${tf('dayNoData', esc(view ? en(view.label) : ''))}</div>`;
+    return { title: lab.a, sub: lab.b, html: tabs + empty + foot() };
   }
 
   const range = day.temp_max_c != null
-    ? `<span class="hi">${fmtT(day.temp_max_c)}</span> / `
+    ? `<span class="hi">${fmtT(day.temp_max_c)}</span> <span class="range-divider">/</span> `
       + `<span class="lo">${fmtT(day.temp_min_c)}</span>` : '';
-  body += `<div class="dayhero">${icon(day.icon)}
-    <div><div class="r">${range}</div>
-      <div class="c">${esc(cond(day))}</div></div></div>`;
+  let body = `<div class="dayhero">${range ? `<div class="r">${range}</div>` : ''}
+    <div class="day-condition">${icon(day.icon)}<div class="c">${esc(cond(day))}</div></div>
+    </div>` + tabs;
 
   // Each source in the shape it is actually good at, ordered by how much of
   // the day each block answers at once. Four named parts summarise a day
@@ -1295,8 +1324,8 @@ SCREENS.day = (date) => {
   if (active === 'yandex' && !deep) fetchDeeper(active, date);
   const hours = (deep && deep.hours) || hoursOn(view.hourly, date, tz);
   const curve = hours.length >= 2
-    ? hourlyBlock(hours, { title: t('hourly'),
-                                 markNow: date === cityToday() }) : '';
+    ? hourlyBlock(hours, { title: t(deep ? 'threeHourly' : 'hourly'), step: deep ? 3 : 1,
+                           markNow: date === cityToday() }) : '';
   const parts = partsBlock(day);
   const metrics = metricsBlock(deep ? { ...day, ...pickTruthy(deep) } : day);
   body += [parts, curve, metrics].join('');
@@ -1322,15 +1351,16 @@ Object.assign(STR, {
   a2hsWhy: ['«Погода» откроется на\u00a0весь экран, без\u00a0панелей Safari, и\u00a0покажет'
     + ' последний прогноз даже без\u00a0интернета.',
   'It opens full screen, without Safari’s bars, and shows the last forecast even offline.'],
-  a2hsStep1: ['Нажмите <b>⋯</b> справа от адресной строки', 'Tap <b>⋯</b> next to the address bar'],
-  a2hsStep2: ['Выберите «Поделиться»', 'Tap <b>Share</b>'],
+  a2hsStep1: ['В компактном виде Safari откройте меню страницы у адресной строки',
+    'In Safari’s Compact layout, open the page menu by the address bar'],
+  a2hsStep2: ['Нажмите <b>«Поделиться»</b> в меню или на панели Safari',
+    'Tap <b>Share</b> in the menu or on the Safari toolbar'],
   a2hsStep3: ['Пролистайте вниз и\u00a0выберите «На\u00a0экран „Домой“»',
     'Scroll down and tap <b>Add to Home Screen</b>'],
-  // Not the switch's Russian name, which is unconfirmed; it is the only one there.
-  a2hsStep4: ['Оставьте переключатель включённым и\u00a0нажмите «Добавить»',
-    'Make sure <b>Open as Web App</b> is on, then tap <b>Add</b>'],
-  a2hsOld: ['До iOS\u00a026 кнопка «Поделиться»\u00a0— прямо на\u00a0панели\u00a0Safari.',
-    'Before iOS\u00a026, <b>Share</b> is right in Safari’s toolbar.'],
+  a2hsStep4: ['Включите <b>«Открыть как веб‑приложение»</b> и нажмите «Добавить»',
+    'Turn on <b>Open as Web App</b>, then tap <b>Add</b>'],
+  a2hsMissing: ['Если команды нет в списке, откройте «Редактировать действия».',
+    'If the action is missing, open Edit Actions.'],
 });
 LS.a2hs = 'yw.a2hs';
 let bip = null;                     // a held `beforeinstallprompt`: one tap installs
@@ -1355,7 +1385,7 @@ function a2hsBlock() {
     <div class="ph" aria-hidden="true"><svg class="st" viewBox="0 0 31 9"><path d="M0
       9h2V6.5H0zm3 0h2V5H3zm3 0h2V3H6zm3 0h2V1H9zm5-5a6.4 6.4 0 0 1 9 0L18.5 8.5z"/>
       <rect x="24" y="1.5" width="7" height="6" rx="1.8"/></svg><div class="g"><i></i><i></i>
-      <i></i><i></i><i></i><b>${icon('partly')}</b></div></div>
+      <i></i><i></i><i></i><b></b></div></div>
     <div class="tx"><p id="a2t">${t(bip ? 'a2hsApp' : 'a2hsTitle')}</p><button class="go"
       data-act="a2hs">${t(bip ? 'a2hsInstall' : 'a2hsHow')}</button></div>
     <button class="x" data-act="a2hs-no" aria-label="${t('a2hsNo')}"><svg viewBox="0 0 12 12"
@@ -1391,9 +1421,10 @@ const A2G = ['<circle cx="12" cy="12" r="9.5"/><path d="M7.5 12h0M12 12h0M16.5 1
 SCREENS.install = () => ({
   title: t('a2hsSheet'),
   sub: t('a2hsIn'),
-  html: `<p class="a2why">${t('a2hsWhy')}</p><ol class="group a2steps">${A2G.map((g, i) =>
+  html: `<div class="install-intro"><img src="icons/icon-192.png?v=clouds" width="58" height="58" alt="">
+    <p class="a2why">${t('a2hsWhy')}</p></div><ol class="group a2steps">${A2G.map((g, i) =>
     `<li><svg viewBox="0 0 24 24" aria-hidden="true">${g}</svg><span>${t('a2hsStep' + (i + 1))}`
-    + '</span></li>').join('')}</ol><p class="screenfoot">${t('a2hsOld')}</p>`,
+    + '</span></li>').join('')}</ol><p class="screenfoot">${t('a2hsMissing')}</p>`,
 });
 
 /* ------------------------------------------------------------------- boot */
@@ -1443,6 +1474,10 @@ function boot() {
 
   $('btn-place').addEventListener('click', () => push('place'));
   $('close').addEventListener('click', pop);
+  $('sheet-grab').addEventListener('click', () => goDetent(detent === 'mid' ? 'large' : 'mid'));
+  $('screen').addEventListener('wheel', (e) => {
+    if (detent === 'mid' && e.deltaY > Math.abs(e.deltaX)) goDetent('large');
+  }, { passive: true });
   // Tapping the dimmed page dismisses, the way iOS's dimming view does.
   $('scrim').addEventListener('click', pop);
   // Vertical only, and only while a sheet is up -- see the block above
@@ -1510,6 +1545,13 @@ function boot() {
     const v = e.target.value;
     searchTimer = setTimeout(() => doSearch(v), 260);
   });
+  $('screen').addEventListener('focusin', (e) => {
+    const body = $('screen-body');
+    if (detent === 'mid' && body.contains(e.target) && (e.target.id === 'q'
+        || body.scrollTop > 0 || e.target.getBoundingClientRect().bottom > innerHeight - 20)) {
+      goDetent('large');
+    }
+  });
 
   // The strip is rebuilt with the hero on every render, so the listener lives
   // on a container that never gets replaced.
@@ -1550,7 +1592,7 @@ function boot() {
   // Quiet enough to ignore, present enough to answer "is my change live?"
   // without opening a terminal.
   if (window.YW_BUILD && window.YW_BUILD !== 'dev') {
-    const b = document.createElement('div');
+    const b = document.createElement('button');
     b.className = 'build';
     b.textContent = window.YW_BUILD;
     // Tapping it loads the diagnostic. Deliberately the least discoverable
