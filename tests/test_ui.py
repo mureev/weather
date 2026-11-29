@@ -2199,7 +2199,7 @@ class TestItWorksWithoutAFingerOrALargeScreen:
           render(state.data);
         }""")
         assert wind.locator("dd").inner_text() == "4 м/с"
-        assert wind.locator("dt [aria-hidden]").inner_text() == "· З"
+        assert wind.locator("dt [aria-hidden]").inner_text().strip() == "· З"
         assert "западный" in wind.aria_snapshot()
 
     def test_near_zero_is_zero_and_a_few_days_take_the_plural(self, page):
