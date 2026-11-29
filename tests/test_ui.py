@@ -1384,24 +1384,19 @@ class TestTheInstalledAppsStatusBar:
         got = installed.evaluate(_CANVAS_AND_TOP)
         assert _near(_srgb(got["canvas"]), _srgb(got["top"]))
 
-    def test_the_top_edge_fades_scrolled_content_without_a_solid_cutoff(self, installed):
+    def test_the_art_scrolls_through_the_status_area_in_the_installed_app(self, installed):
         installed.add_style_tag(content=":root{--safe-top:59px}")
-        edge = installed.locator(".edge-top")
-        fade = edge.evaluate("""el => {
-          const fade = getComputedStyle(el, '::after');
-          return {height: parseFloat(fade.height), background: fade.backgroundImage};
-        }""")
-        assert edge.bounding_box()["height"] == 10
-        assert fade["height"] > 59
-        assert fade["background"].startswith("linear-gradient(")
-        assert "rgba(0, 0, 0, 0)" in fade["background"]
-        assert installed.locator(".hero").bounding_box()["y"] == fade["height"]
+        assert installed.locator(".edge-top").bounding_box() is None
+        assert installed.locator(".hero").bounding_box()["y"] == 59
 
-        after = installed.evaluate("""y => {
+        after = installed.evaluate("""() => {
           document.scrollingElement.scrollTop = 120;
-          return {scroll: scrollY, reachesCard: !!document.elementFromPoint(30, y - 2).closest('.hero')};
-        }""", fade["height"])
-        assert after == {"scroll": 120, "reachesCard": True}
+          const art = document.querySelector('.sky-art');
+          const box = art.getBoundingClientRect();
+          return {scroll: scrollY, top: box.top,
+                  reachesArt: !!document.elementFromPoint(30, 28).closest('.hero')};
+        }""")
+        assert after == {"scroll": 120, "top": -61, "reachesArt": True}
 
     def test_the_canvas_dims_with_the_sheet_and_comes_back(self, installed):
         """A sheet puts the scrim over the sky, so the sky under the clock is

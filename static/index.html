@@ -91,10 +91,6 @@ html{background:var(--bg)}
     overscroll-behavior-y:none;
     scroll-padding-top:var(--content-top);
   }
-  :root{
-    --top-fade:calc(var(--safe-top) + min(var(--safe-top),16px));
-    --content-top:max(10px,var(--top-fade));
-  }
   html.dragging{transition:none}
 }
 
@@ -118,17 +114,13 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
    margin:0 0 12px;font-weight:600}
 
 /* Safari samples the solid colour of a viewport-fixed edge. In the installed
-   app, let scrolling content fade into that colour around the safe area.
-   A solid extension below the safe area visibly bisected the artwork and rows. */
+   app, leave the top open so iOS can composite the artwork under its clock. */
 .sky{position:fixed;inset:0;z-index:-1;background:var(--bg);pointer-events:none}
 .edge{position:fixed;left:0;right:0;height:10px;z-index:0;pointer-events:none}
 .edge-top{top:0;background-color:var(--sky1)}
 .edge-bot{bottom:0;background-color:var(--sky3)}
 @media (display-mode: standalone){
-  .edge-top{z-index:40}
-  .edge-top::after{content:'';position:absolute;inset:0 0 auto;height:var(--top-fade);
-    background:linear-gradient(to bottom,var(--sky1) max(0px,calc(var(--safe-top) - 8px)),
-      transparent)}
+  .edge-top{display:none}
 }
 
 .top{display:flex;align-items:center;min-height:50px}
