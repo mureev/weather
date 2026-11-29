@@ -17,8 +17,8 @@
  */
 'use strict';
 
-// NOT bumped by hand. The server substitutes a hash of index.html + app.js +
-// sw.js when it serves this file, so any shell change invalidates every cache
+// NOT bumped by hand. The server hashes the shell and artwork when it
+// serves this file, so any shell change invalidates every cache
 // automatically. Over one afternoon the manual version of this was bumped
 // eight times; the ninth is the one you forget, and the symptom -- a redesign
 // invisible to installed devices but fine in a fresh browser -- is nasty to
@@ -34,6 +34,7 @@ const SCOPE = new URL(self.registration.scope).pathname;
 const PRECACHE = [
   SCOPE,
   SCOPE + 'app.js',
+  SCOPE + 'clouds.avif',
   SCOPE + 'config.js',
   SCOPE + 'manifest.webmanifest',
 ];

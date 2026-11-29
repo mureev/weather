@@ -1026,36 +1026,10 @@ class TestTheLaunchIsOneContinuousColour:
         manifest = client_.get("/weather/manifest.webmanifest").json()
         assert manifest["background_color"] == self._critical_colour(html)
 
-    def test_the_first_paint_matches_the_sky_it_becomes(self, client_):
-        """`--sky1` is the top of the gradient the app settles on. If the first
-        paint is a different colour there is a step change on load, which is
-        the flash this all exists to remove."""
-        import re
+    def test_the_first_paint_matches_the_default_canvas(self, client_):
         html = client_.get("/weather/index.html").text
-        dark = re.search(r":root\{--sky1:(#[0-9a-f]{6})", html).group(1)
+        dark = re.search(r"--bg:(#[0-9a-f]{6})", html).group(1)
         assert self._critical_colour(html) == dark
-
-    def test_light_mode_launches_on_the_same_colour(self, client_):
-        """One sky for both appearances (DECISIONS.md §40), so one first paint.
-
-        Light mode used to have a sky of its own and a first paint to match --
-        which the manifest could not: it carries one `background_color`, so a
-        light-mode launch went from a navy splash to a paler sky, the one step
-        §19 recorded as unfixable. It is fixed by there being nothing to
-        match. This fails if a light-scheme rule starts moving the sky again,
-        anywhere in the stylesheet, because then the step comes back."""
-        import re
-        html = client_.get("/weather/index.html").text
-        head = html.split("</style>", 1)[0]
-        assert "prefers-color-scheme" not in head, \
-            "the critical block has a light-mode colour again"
-        for m in re.finditer(r"@media \(prefers-color-scheme: ?light\)\{", html):
-            depth, i = 1, m.end()
-            while depth:
-                depth += {"{": 1, "}": -1}.get(html[i], 0)
-                i += 1
-            assert "--sky" not in html[m.end():i], \
-                "a light-scheme rule moves the sky; the launch steps again"
 
     def test_the_theme_colour_agrees_too(self, client_):
         html = client_.get("/weather/index.html").text
@@ -1068,7 +1042,9 @@ class TestTheLaunchIsOneContinuousColour:
         second or two, and it should look like the app."""
         html = client_.get("/weather/index.html").text
         assert 'class="boot"' in html
-        assert html.count("<i class=") >= 5
+        assert 'class="sky-art"' in html
+        for part in ("strip", "card", "card tall"):
+            assert f'<i class="{part}">' in html
 
     def test_the_skeleton_invents_no_data(self, client_):
         """Same rule as everywhere else here: never show a plausible number
@@ -1078,20 +1054,7 @@ class TestTheLaunchIsOneContinuousColour:
             "/weather/index.html").text, re.S).group(0)
         assert not re.search(r"[0-9]", boot)
 
-    def test_the_app_fades_in_rather_than_snapping(self, client_):
-        html = client_.get("/weather/index.html").text
-        assert "materialise" in html
-        assert "prefers-reduced-motion" in html
-
-    def test_the_fade_cannot_leave_the_page_blank(self, client_):
-        """`both` fill mode, and no JavaScript involved. A fade-in gated on a
-        script is a blank page for anyone whose script fails -- the classic way
-        to make a site worse while trying to make it feel faster."""
-        html = client_.get("/weather/index.html").text
-        assert "animation:materialise .22s ease-out both" in html
-        assert "to{opacity:1" in html
-
-    def test_the_fade_is_not_on_the_element_that_rerenders(self, client_):
+    def test_the_forecast_refresh_does_not_replay_an_animation(self, client_):
         """`#content` is replaced on every refresh; an animation there would
         replay every ten minutes, which is a tic rather than a transition."""
         import re
@@ -1105,72 +1068,29 @@ class TestTheLaunchIsOneContinuousColour:
         assert 'class="sr"' in html and "Загружаем" in html
 
 
-class TestTheIconAndTheAppAreOneDrawing:
-    """The home-screen icon is the forecast's own `i-partly` glyph on the clear
-    day's sky, rendered large and downscaled; then the app was redrawn from the
-    icon -- the glyphs took its cloud, the clear day its gradient, and the
-    install banner's drawing of it its glow (DECISIONS.md §44).
-
-    A PNG and a stylesheet cannot read each other, so as with the launch
-    colour above, this asserts they agree and says which one would have to
-    move. Recolour the glyph and the icon must be rendered again; render the
-    icon in another sky and the clear day goes with it.
-    """
-
+class TestTheInstallIcon:
     ICONS = ("icon-512.png", "icon-192.png", "apple-touch-icon.png",
              "icon-maskable.png")
 
-    @staticmethod
-    def _hex(rgb) -> str:
-        return "#" + "".join(f"{v:02x}" for v in rgb)
-
-    def _icons(self, client_):
+    def test_the_banner_and_install_icon_keep_the_same_palette(self, client_):
         Image = pytest.importorskip("PIL.Image", reason="pillow not installed")
         import io
-        for name in self.ICONS:
-            r = client_.get(f"/weather/icons/{name}")
-            assert r.status_code == 200, name
-            yield name, Image.open(io.BytesIO(r.content)).convert("RGB")
 
-    def test_the_icon_wears_the_glyphs_two_colours(self, client_):
-        """The two flat areas of the icon -- the cloud, then the sun -- are its
-        two commonest colours at every size, since a downscaled flat area keeps
-        its colour inside the edge. They are the symbol's two fills."""
         html = client_.get("/weather/index.html").text
-        glyph = re.search(r'<symbol id="i-partly".*?</symbol>', html).group(0)
-        want = set(re.findall(r'fill="(#[0-9a-f]{6})"', glyph))
-        assert len(want) == 2, f"i-partly is no longer a sun and a cloud: {want}"
-        for name, im in self._icons(client_):
-            top = sorted(im.getcolors(1 << 24), reverse=True)[:2]
-            got = {self._hex(c) for _, c in top}
-            assert got == want, (
-                f"{name} is drawn in {sorted(got)} and the glyph in "
-                f"{sorted(want)}: the icon and the forecast's glyph have parted")
-
-    def test_a_clear_day_is_the_icons_sky(self, client_):
-        """Down the icon's right edge, the side farthest from its glow, the
-        pixels are the gradient itself: its first colour in the top corner,
-        and 62% of the way down the colour the clear day's middle stop is
-        meant to be -- the point the icon's gradient passes on its way to the
-        launch colour. A row is one pixel of a gradient that spans the tile,
-        so that one is allowed a level either way for rounding. The banner's
-        drawing of the icon starts where both do."""
-        html = client_.get("/weather/index.html").text
-        sky1, sky2 = re.search(
-            r':root\[data-sky="clear-day"\]\s*\{--sky1:(#[0-9a-f]{6});'
-            r'--sky2:(#[0-9a-f]{6})', html).groups()
-        for name, im in self._icons(client_):
-            corner = self._hex(im.getpixel((im.width - 1, 0)))
-            assert corner == sky1, (
-                f"{name} begins at {corner}, the clear day at {sky1}")
-            mid = im.getpixel((im.width - 1, round(.62 * (im.height - 1))))
-            want = tuple(int(sky2[i:i + 2], 16) for i in (1, 3, 5))
-            assert all(abs(a - b) <= 1 for a, b in zip(mid, want, strict=True)), (
-                f"{name} is {self._hex(mid)} 62% of the way down, and the clear "
-                f"day's middle stop {sky2}: the icon's gradient has moved")
         banner = re.search(r"\.a2hs \.g b\{[^}]*\}", html).group(0)
-        assert f"linear-gradient({sky1}," in banner, \
-            "the banner draws the icon on a sky the icon no longer has"
+        for name in self.ICONS:
+            response = client_.get(f"/weather/icons/{name}")
+            assert response.status_code == 200, name
+            im = Image.open(io.BytesIO(response.content)).convert("RGB")
+            assert im.width == im.height
+            corner = "#" + "".join(f"{v:02x}" for v in im.getpixel((im.width - 1, 0)))
+            assert f"linear-gradient({corner}," in banner
+
+    def test_the_art_is_available_on_the_app_origin(self, client_):
+        response = client_.get("/weather/clouds.avif")
+        assert response.status_code == 200
+        assert response.headers["content-type"] == "image/avif"
+        assert response.headers["cache-control"] == "no-cache"
 
 
 class TestTwoLanguages:

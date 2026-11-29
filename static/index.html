@@ -5,22 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Погода</title>
 
-<!-- The first frame, and it is deliberately the first thing in the document.
-     Everything below this -- the manifest link, the icons, 30 kB of stylesheet
-     -- has to be parsed before the browser knows what colour the page is, and
-     until it does it paints its own default, which is white. That is the flash
-     between the splash disappearing and the app appearing.
-
-     One rule, so there is nothing to parse. The colour must equal `--sky1`'s
-     default further down *and* the manifest's `background_color`, so that the
-     launch screen, the first paint and the loaded app are one continuous
-     colour and the transition between them is invisible. Written in three
-     places because each is read by a different consumer at a different moment;
-     a test asserts all three agree.
-
-     One rule for both appearances: the sky is the same in light mode (§40),
-     so the manifest's single colour is right for both. -->
-<style>html{background:#0d1630}</style>
+<!-- Match the manifest's launch colour while the stylesheet is being parsed. -->
+<style>html{background:#202633}</style>
 
 <!-- ==========================================================================
      NO preconnect. NO dns-prefetch. NO preload. NO third-party anything.
@@ -32,7 +18,7 @@
      is that the phone talks to exactly one host.
      ========================================================================== -->
 
-<meta name="theme-color" content="#0d1630" id="theme-color">
+<meta name="theme-color" content="#202633" id="theme-color">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <!-- `black-translucent`: the sky runs under the clock, which is the point.
 
@@ -40,7 +26,7 @@
      display. It was not. The viewport measures the full 393x852 with this tag
      in place -- what had been shrinking it to 793 was `position: fixed` on
      `<body>`, applied as a scroll lock. See DECISIONS.md §26. -->
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Погода">
 <meta name="color-scheme" content="dark light">
 <link rel="manifest" href="manifest.webmanifest">
@@ -63,40 +49,16 @@
    =========================================================================== */
 
 :root{
-  /* `--sky3` is the foot of the sky. The dark sheets are the same colour, so a
-     sheet and the canvas below it cannot disagree (§26); in light mode `--bg`
-     is a light surface and `--sky3` does not move (§40). */
-  --sky3:#0a1020; --bg:var(--sky3);
-  --bg2:#141d33; --card:#161f38; --card2:#1b2542;
-  /* `--faint` is four levels lighter than it was (#8390b3) since the clear day
-     became the icon's brighter sky: a card's glass lets 14% of it through,
-     and the quietest heading on a card scrolled up into it fell to 4.66:1. */
-  --line:#26314f; --fg:#eef3ff; --dim:#8f9dbe; --faint:#8794b7;
-  --accent:#71a9ff; --warn:#ffb454; --bad:#ff6b6b;
-  /* A card is glass; the banner is a card with a picture under its glass. */
-  --glass:color-mix(in srgb,var(--card) 86%,transparent);
-  /* The one place the hourly column width is written down. app.js reads it
-     back to lay the curve out on the same grid. It lives on :root rather than
-     on .hours so it can be read *before* the strip exists -- the markup is
-     built as a string and inserted afterwards, so a value scoped to .hours
-     would resolve to nothing on first render and quietly fall back.
-     These two numbers disagreed once: 58px in CSS, 54px in JS. The curve
-     drifted 4px left per column and stopped 96px short of the last label. */
-  --hour-w:58px;
-  --hot:#ff9f5a; --cold:#5ec8ff;
-  /* What falls from the hourly curve (§43): the icons' blue for rain, and
-     snow nearly white. Light mode's pair is deeper, so that both still clear
-     3:1 on a white card -- a test holds them to it. */
-  --rain:#5aa2ff; --snow:#e8efff;
-  --r:20px;
-  /* How wide the content column is allowed to get. Written once because it
-     is needed in three places -- the forecast, the sheet's body and its nav
-     bar -- and the sheet was the one that forgot: on a desktop window the day
-     view sprawled edge to edge while the page behind stayed a neat column. */
-  --col:560px;
-  /* Written once and used twice: on the canvas (html) and on the visible sky
-     layer. They have to agree exactly or the seam is visible on a phone. */
-  --skygrad:linear-gradient(180deg,var(--sky1) 0%,var(--sky2) 62%,var(--sky3) 100%);
+  color-scheme:light dark;
+  --sky1:var(--bg); --sky3:var(--bg); --bg:#202633; --bg2:#37435b;
+  --card:#28303f; --card2:#303a4b; --glass:var(--card);
+  --line:#46516a; --fg:#faf2e4; --dim:#c3cbdf; --faint:#bcc5d9;
+  --accent:#c0ccec; --warn:#ffbf87; --bad:#ff9696;
+  --hot:#e3ad74; --cold:#95b6df; --rain:#96bbe9; --snow:#cce6ff;
+  --glyph-cloud:#bfcedf; --glyph-back:#7e96b3;
+  --glyph-warm:#dfa75b; --glyph-moon:#b9c9ef;
+  --visible-hours:4;
+  --r:20px; --col:430px;
   /* How long the sheet takes to arrive, and on what curve. Read back by
      app.js, which has to know when the animation is over to finish tidying
      up -- the same read-it-back rule as --hour-w. */
@@ -110,55 +72,20 @@
      as `--hour-w` and `--push-ms`. */
   --nav-inset:22px;
 }
-/* Light mode is the surfaces -- cards, sheets, the text on them -- and never
-   the sky (§40). `--dim`, `--faint` and `--cold` are as light as AA allows on
-   the surfaces they are drawn on; the dark `--cold` is 1.8:1 on white. */
-@media (prefers-color-scheme: light){
-  :root{ --bg:#eef2fa; --bg2:#e2e9f7; --card:#fff; --card2:#f4f7fd;
-         --line:#dce3f1; --fg:#0d1526; --dim:#52617f; --faint:#5f6c88;
-         --accent:#2563eb; --cold:#1767b8;
-         --rain:#2f74e0; --snow:#7489b4;
-         /* Opaque: white at 86% over navy is grey (#dcdde2), and the facts
-            grid's white cells read as tiles laid on it. */
-         --glass:var(--card) }
-  /* The sheet's strip is on the sheet, not on the sky: ink on a segmented
-     control. */
-  .screen .srcs{background:var(--bg2);border-color:var(--line)}
-  .screen .src{color:var(--dim)}
-  .screen .src b{color:var(--fg)}
-  .screen .src.sel{background:var(--card);color:var(--fg)}
-  .screen .src.sel b{color:var(--accent)}
-  /* The clouds are the icon's, drawn for a navy sky (§44), and on white they
-     all but vanish: #dfe7f7 is 1.2:1. Dimmed and given back their colour,
-     every glyph keeps its palette one step deeper -- that cloud #bcc7dd at
-     1.7:1, the sun an amber, the snow a grey -- and a hairline of shadow gives
-     each an edge, without a second set of eighteen symbols. */
-  .card svg.wi,.dayhero svg{
-    filter:brightness(.86) saturate(1.6) drop-shadow(0 0 .6px #1a2c5499)}
+@media (prefers-color-scheme:light){
+  :root{
+    --bg:#f7f2e9; --bg2:#e9e8ed;
+    --card:#fcf8f0; --card2:#f1ece5; --line:#d9d4d1;
+    --fg:#202a35; --dim:#545d6a; --faint:#545d6a; --accent:#4c5e83;
+    --warn:#8a4d1e; --bad:#a13e3e; --hot:#ad7738; --cold:#496e9a;
+    --rain:#496e9a; --snow:#526c92; --glyph-cloud:#657994;
+    --glyph-back:#aab8ca; --glyph-warm:#ad7738; --glyph-moon:#655c91;
+  }
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;padding:0}
 
-/* The canvas: what iOS paints into the notch, the home-indicator strip, the
-   overscroll bounce and, in Safari, the strips behind its own bars. Unset,
-   all of them are black.
-
-   It carries the sky's own gradient, fixed to the viewport, because one flat
-   colour cannot match a gradient at both ends: a `--sky1` canvas made a pale
-   band behind Safari's toolbar. `.sky` paints it too, in case
-   `background-attachment: fixed` misbehaves -- iOS has form. The
-   `background-color` shows wherever the gradient does not reach, so it is the
-   gradient's *last* stop: `--sky2`, its 62% stop, once laid a slice of mid-sky
-   along the bottom of the glass, unseen at night when the two agree. §26, and
-   a test over every palette. */
-html{
-  background-color:var(--sky3);
-  background-image:var(--skygrad);
-  background-attachment:fixed;
-  background-repeat:no-repeat;
-  background-size:100% 100%;
-  transition:background-color 1.2s ease;
-}
+html{background:var(--bg)}
 /* In the installed app the canvas is the top of the sky (§41): iOS tints the
    blur under its clock with it, and `--sky3` there was the "dark gradient on
    top". It darkens with the scrim (`--scrim`: eased as a number, as a colour
@@ -187,36 +114,7 @@ body{
           max(14px,env(safe-area-inset-left));
   -webkit-font-smoothing:antialiased;
 }
-/* ---- materialising out of the launch screen -----------------------------
- * The background is already continuous -- the startup image is the same
- * gradient the first frame paints -- so what remained was the *content*
- * arriving all at once, which reads as a jump even when no colour changed.
- *
- * A fifth of a second of fade turns the handover into the app resolving out
- * of its own launch screen. Deliberately on `.wrap` and not on `#content`:
- * `#content` has its innerHTML replaced on every render, so an animation
- * there would replay on each ten-minute refresh, which is a tic rather than a
- * transition.
- *
- * Nothing is hidden waiting for JavaScript. If the script never runs, this
- * still ends at opacity 1 -- a fade-in gated on a script is a blank page for
- * anyone whose script fails, which is the classic way to make a site worse
- * while trying to make it feel faster.
- *
- * **Opacity only. No transform.** The first version added a 4px rise, which
- * broke the place sheet: `.sheet` is a `position: fixed` descendant of
- * `.wrap`, and a transformed ancestor becomes the containing block for fixed
- * children, so for the 220 ms of the animation the sheet was positioned
- * against the wrapper instead of the viewport. Opacity creates a stacking
- * context, which is harmless; transform creates a containing block, which is
- * not. The browser tests caught it; the eye would not have, because it only
- * misbehaves if you open the sheet inside the first fifth of a second.
- */
-.wrap{max-width:var(--col);margin:0 auto;animation:materialise .22s ease-out both}
-@keyframes materialise{from{opacity:0}to{opacity:1}}
-@media (prefers-reduced-motion: reduce){
-  .wrap{animation:none}
-}
+.wrap{max-width:var(--col);margin:0 auto}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .card{background:var(--glass);
       border:1px solid var(--line);border-radius:var(--r);
@@ -224,15 +122,6 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--faint);
    margin:0 0 12px;font-weight:600}
 
-/* ---- the sky -------------------------------------------------------------
- * The hero has no card. That is the whole idea, borrowed from Apple Weather:
- * a box with four lines in it reads as *empty*, whereas the same four lines
- * floating on a sky read as *calm*. Same information, same pixels, opposite
- * feeling -- and it costs no extra data, which was the constraint.
- *
- * The backdrop shifts with the conditions and drifts slowly. Everything here
- * is CSS and inline SVG on this origin; no library, no third-party byte.
- */
 /* ---- what iOS 26 Safari actually samples ---------------------------------
  * Safari 26 stopped honouring <meta name="theme-color">. The tag still parses;
  * the value is ignored. Instead it derives the colour of the strip behind the
@@ -258,191 +147,21 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
  * Sources: benfrain.com/ios26-safari-theme-color-tab-tinting-with-fixed-position-elements,
  * jahir.dev/blog/safari-toolbar, nasedk.in/blog/ios26-safari-toolbar-colors
  */
+.sky{position:fixed;inset:0;z-index:-1;background:var(--bg);pointer-events:none}
 .edge{position:fixed;left:0;right:0;height:10px;z-index:0;pointer-events:none}
 .edge-top{top:0;background-color:var(--sky1)}
 .edge-bot{bottom:0;background-color:var(--sky3)}
 
-.sky{position:fixed;inset:-2px;z-index:-1;overflow:hidden;
-     height:calc(100dvh + 4px);
-     background:var(--skygrad);
-     transition:background 1.2s ease}
-/* The clear day is the app icon's own gradient -- #2a5ea8, and at 62% the
-   point that gradient passes on its way to the launch colour -- and the other
-   six are that sky in other weather: greyer, darker, or after dark (§44). */
-:root{--sky1:#0d1630;--sky2:#0a1020}
-:root[data-sky="clear-night"] {--sky1:#0c1741;--sky2:#0a1020}
-:root[data-sky="clear-day"]   {--sky1:#2a5ea8;--sky2:#18315e}
-:root[data-sky="cloudy-night"]{--sky1:#15213d;--sky2:#0a1020}
-:root[data-sky="cloudy-day"]  {--sky1:#31578b;--sky2:#192c4b}
-:root[data-sky="overcast"]    {--sky1:#25324a;--sky2:#141c2c}
-:root[data-sky="rain"]        {--sky1:#192d4d;--sky2:#0c172c}
-:root[data-sky="snow"]        {--sky1:#2b3857;--sky2:#161f32}
-/* **One sky for both appearances** (DECISIONS.md §40). Light mode had its own,
-   near-white by mid-screen, where the hero and the strip sit: 1.4 to 3.1:1.
-   So **nothing on the sky takes a palette colour** -- the palette follows the
-   appearance and the sky does not. The place, the hero, the strip and the
-   footer are white at fixed alphas (§11), chosen on the brightest sky. */
-/* ---- weather, moving ------------------------------------------------------
- * Every layer here is one `<i>` inside `#sky`, and every one of them animates
- * `transform` or `opacity` and nothing else -- those two are the only
- * properties the compositor can run without asking the main thread, and the
- * main thread on this page is busy drawing a temperature curve.
- *
- * **Two ways a loop can show its seam, and both had shipped.**
- *
- * 1. A pattern that repeats every P pixels may only be moved by a whole
- *    multiple of P, or the wrap is a jump. The rain was an angled
- *    `repeating-linear-gradient(104deg, ... 46px)`: 46px along the gradient's
- *    own axis, which is 46/cos14° = **190px measured vertically**, while the
- *    animation moved 14% of a 1198px layer = **168px**. Every 0.85 seconds the
- *    whole screen twitched 22 pixels sideways. Snow was worse -- 52px of a
- *    220px tile -- and got away with it only by being nine times slower.
- *
- *    So the slant is a **skew**, not a gradient angle. `skewX` leaves y alone,
- *    so the vertical period stays exactly `--tile`, which is also exactly what
- *    the keyframe travels. Seamless by construction rather than by tuning, and
- *    `--tile` may be changed to anything without re-deriving a trigonometric
- *    constant. (Order matters in the keyframe: skew *then* translate, so the
- *    translation happens in the skewed frame and the drops travel along their
- *    own streaks -- which is both correct and the only way rain looks right.)
- *
- * 2. A drift that runs `from -6% to 6%` linearly has to teleport home. Nothing
- *    forgives that on a 90-second cycle. Clouds and haze therefore run
- *    `alternate`, which has no wrap at all; at these speeds an oscillation is
- *    indistinguishable from weather milling about.
- *
- * The parameters are custom properties so a variant is a line, not a ruleset.
- */
-.sky i{position:absolute;display:block;pointer-events:none}
-
-/* Everything above lives inside this, and it exists for the mask.
- *
- * Rain drawn at full strength all the way down the screen is drawn *behind the
- * cards*, adding motion under text for no gain at all. Fading it out as the
- * gradient deepens towards its foot keeps the weather in the part of the
- * screen that is sky, which is also the only part anyone reads it from.
- *
- * The mask is on this wrapper and not on the layers themselves, and that is not
- * tidiness: a mask lives in its element's own coordinate system, so a mask on a
- * translating layer travels with it and the fade would slide down the screen
- * once a second.
- *
- * **The top fade is a measurement, not a taste.** `.edge-top` is ten points of
- * flat `--sky1` painted over the sky, so iOS 26 has an opaque element to sample
- * for the status-bar tint (§14). Anything this wrapper adds lands *under* those
- * ten points and *over* everything below them, so the sky brightens at exactly
- * y=10 and the phone shows a hard line there. Sampling the render proved it:
- * rgb(35,44,64) above, rgb(41,50,70) below, +6 per channel with no ramp. Small
- * on paper; on an OLED at night it is the first thing you see.
- *
- * So the mask holds **zero until 3%** -- 25pt, comfortably past the strip --
- * and only reaches full at 26%. At y=10 the sky is therefore untouched and
- * matches `.edge-top` exactly, and the ramp below is spread over 190pt, which
- * is far too gradual to read as an edge. Change the strip's height and this
- * number has to move with it; there is a test that samples the pixels. */
-.sky .fx{position:absolute;inset:0;overflow:hidden;
-  mask-image:linear-gradient(180deg,transparent 0 3%,#000 26% 64%,
-    rgba(0,0,0,.62) 86%,transparent 100%)}
-
-/* Overcast, and the one shape that cannot go wrong on a screen nobody here
-   can see: **a flat tint with no spatial structure whatsoever.** Its only
-   variable is opacity. A gradient blob has a bright part and a dim part and
-   therefore an edge somewhere, and placing that edge correctly on a device you
-   are not holding turns out to be beyond this harness -- two attempts, two
-   reports of a visible band across the top of the phone, and a render here
-   that looked right both times. Flat cannot band. */
-.sky .h{inset:0;background:rgba(255,255,255,var(--a));
-  animation:breathe var(--t) ease-in-out infinite alternate}
-.sky .h.thin {--a:.030;--t:15s;--o0:.35;--o1:.85}
-.sky .h      {--a:.045;--t:13s;--o0:.40;--o1:.95}
-.sky .h.thick{--a:.062;--t:11s;--o0:.50;--o1:1}
-
-/* precipitation. `--tile` is the vertical repeat and the travel, and they are
-   the same token twice on purpose -- see above. `--gap` is the horizontal
-   spacing, and the two layers of any shower are given gaps with no common
-   factor (26 and 41, not 20 and 40): tiled patterns at related spacings line
-   up into a plaid, which is what the first draft of this looked like. */
-.sky .p{inset:-55% -25% -12%;animation:fall var(--t) linear infinite}
-.sky .rain{--tile:40px;--gap:26px;--t:1.15s;--sk:-13deg;--a:.30;
-  background:radial-gradient(.6px 7px at 50% 30%,rgba(178,212,255,var(--a)),transparent);
-  background-size:var(--gap) var(--tile)}
-.sky .snow{--tile:46px;--gap:46px;--t:13s;--sk:-4deg;--a:.75;
-  background:radial-gradient(1.6px 1.6px at 28% 20%,rgba(255,255,255,var(--a)),transparent),
-             radial-gradient(1.2px 1.2px at 71% 64%,rgba(255,255,255,var(--a)),transparent);
-  background-size:var(--gap) var(--tile)}
-.sky .hail{--tile:30px;--gap:22px;--t:.7s;--sk:-7deg;--a:.6;
-  background:radial-gradient(1.4px 2.2px at 50% 40%,rgba(226,238,255,var(--a)),transparent);
-  background-size:var(--gap) var(--tile)}
-/* the weights: morosity through downpour, and the near layer that gives a
-   shower its depth. `close` is bigger, brighter and faster -- parallax is
-   mostly a speed difference and the eye supplies the rest. */
-.sky .thin {--a:.20;--t:1.9s;--gap:34px;--tile:34px}
-.sky .hard {--a:.42;--t:.8s;--gap:17px;--tile:34px}
-.sky .close{--a:.40;--t:.82s;--gap:41px;--tile:62px;
-  background:radial-gradient(.9px 11px at 50% 30%,rgba(196,222,255,var(--a)),transparent);
-  background-size:var(--gap) var(--tile)}
-.sky .fast {--t:8s;--gap:34px;--tile:34px;--a:.85}
-.sky .slow {--t:19s;--gap:62px;--tile:62px;--a:.6}
-
-/* fog: bands that drift *down* rather than across, breathing as they go.
-   Horizontal motion in horizontal bands is invisible, which is the sort of
-   thing that is obvious only once you have animated it. Soft stops rather
-   than hard ones -- fog with an edge is a venetian blind. */
-.sky .b{inset:-60% -10% -10%;--tile:88px;--t:34s;--o0:.5;--o1:1;
-  background:repeating-linear-gradient(180deg,
-    rgba(255,255,255,0) 0,rgba(255,255,255,.10) 26px,
-    rgba(255,255,255,0) 52px,rgba(255,255,255,0) var(--tile));
-  animation:fall var(--t) linear infinite,breathe 11s ease-in-out infinite alternate}
-
-/* the sun, and the moon, which is the same gradient with the warmth taken out */
-.sky .g{inset:-30% -30% auto;height:70%;
-  animation:breathe var(--t) ease-in-out infinite alternate}
-.sky .sun {--o0:.55;--o1:1;--t:12s;
-  background:radial-gradient(46% 52% at 62% 12%,rgba(255,232,180,.42),
-             rgba(255,214,150,.14) 45%,transparent 72%)}
-.sky .moon{--o0:.4;--o1:.75;--t:16s;
-  background:radial-gradient(34% 40% at 70% 14%,rgba(206,224,255,.26),transparent 70%)}
-
-/* After dark the drops are dimmer and colder. Only `clear`, `partly` and
-   `cloudy` carry the hour inside their icon -- rain at midnight is still
-   spelled `rain` -- so the flag comes from the envelope and lands here. */
-:root[data-night] .sky .rain {--a:.24}
-:root[data-night] .sky .close{--a:.32}
-:root[data-night] .sky .snow {--a:.62}
-:root[data-night] .sky .h    {--o1:.7}
-.sky .stars circle{animation:tw 4s ease-in-out infinite}
-@keyframes tw{0%,100%{opacity:.25}50%{opacity:.95}}
-@keyframes fall{from{transform:skewX(var(--sk,0deg)) translate3d(0,calc(var(--tile) * -1),0)}
-                to  {transform:skewX(var(--sk,0deg)) translate3d(0,0,0)}}
-@keyframes breathe{from{opacity:var(--o0,.45)}to{opacity:var(--o1,.8)}}
-@media (prefers-reduced-motion: reduce){
-  /* Stopped, not removed: the still frame of every one of these is a
-     legitimate picture of the weather, and a reader who asked for less motion
-     asked for less motion, not for a flat rectangle. */
-  .sky .fx i,.sky .fx .stars circle{animation:none}
-}
-
-/* ---- top bar -------------------------------------------------------------
- * One control, centred over the sky. v2 had a city name plus two boxed icon
- * buttons plus a scrolling row of city bubbles -- four affordances for a
- * choice made twice a month. A hamburger would have been an improvement but
- * still the wrong label: a menu icon promises a menu of things, and there is
- * only one thing in it. The place name IS the button.
- */
-.top{display:flex;justify-content:center;padding:14px 0 0;color:#fff}
-.placebtn{display:flex;align-items:center;gap:8px;min-width:0;padding:4px 6px;
-          max-width:100%}
-/* The line box is stated, so a long name shrunk to fit (`fitCity`) does not
-   pull the hero up by the difference: 43.5 is what 30px at 1.45 always was. */
-.placebtn h1{font-size:30px;font-weight:590;margin:0;letter-spacing:-.02em;
-             line-height:43.5px;
-             white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.placebtn svg{width:16px;height:16px;flex:none;stroke:rgba(255,255,255,.72);fill:none;
-              stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;
-              margin-top:4px}
-.placebtn:active{opacity:.6}
-/* Hidden by visibility: its slot balances the chevron, centring the name. */
-.placebtn .pin{width:15px;height:15px;stroke:none;fill:rgba(255,255,255,.85);margin-top:3px}
+.top{display:flex;align-items:center;min-height:50px}
+.placebtn{display:flex;align-items:center;gap:6px;min-width:0;max-width:100%;
+          min-height:44px;padding:0 5px}
+.placebtn h1{font-size:clamp(20px,6vw,27px);font-weight:690;margin:0;
+  letter-spacing:-.033em;line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.placebtn svg{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;
+  stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;opacity:.73}
+.placebtn:active{opacity:.68}
+.placebtn .pin{width:15px;height:15px;stroke:none;fill:currentColor}
+.placebtn .pin[style*="hidden"]{display:none}
 
 /* ---- the sheet -----------------------------------------------------------
  *
@@ -754,134 +473,102 @@ html.locked{overflow:hidden;overscroll-behavior:none}
 .nodata{padding:22px 6px;text-align:center;color:var(--faint);font-size:14.5px;
   line-height:1.5}
 
-/* ---- hero: no card, on the sky ------------------------------------------ */
-.hero{text-align:center;padding:2px 0 20px;color:#fff}
-.hero .ic{width:88px;height:88px;margin:2px auto -8px;position:relative}
-.hero .ic svg{display:block;width:100%;height:100%}
-/* The icon's light (§44). The home-screen icon is this glyph on this sky with
-   a warm glow behind its sun; here the same glow sits behind the same sun, and
-   a cool one behind the moon. Fitted to the icon's pixels, not chosen: .35 at
-   the sun, falling in a straight line to nothing 18 of the glyph's 32 units
-   away, so 112% of the box. Twice that was drawn too, and it lit the sky
-   around the glyph rather than the sun in it. The icon has no moon to measure;
-   the moon's is the sun's at .62, which is how much fainter the sky's own moon
-   glow is than its sun glow (.26 to .42).
+/* The art is decorative. The wash carries the reading over its upper-left
+   highlights, and the footer has its own contrast across the whole picture. */
+.hero{position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;
+  min-height:clamp(398px,118vw,482px);padding:8px 17px 15px;border-radius:36px;
+  background:#a4bab8;color:#192635;
+  box-shadow:inset 0 0 0 1px #f1edf469,0 6px 0 #737e98,0 13px 15px #26354e34,
+    0 17px 21px #39445e20}
+.hero::before{content:'';position:absolute;inset:0;pointer-events:none;z-index:-1;
+  background:radial-gradient(ellipse at 8% 18%,#e9e9deaf 0%,#d9ddee38 39%,transparent 64%),
+    linear-gradient(0deg,#172235ef,#222c43d9 14%,#323b5552 26%,transparent 40%)}
+.sky-art{position:absolute;inset:0;width:100%;height:100%;z-index:-2;object-fit:cover;
+  object-position:51% center;pointer-events:none}
+#reading{padding:24px 0 18px 5px}
+.hero .t{font-size:clamp(55px,17vw,79px);font-weight:710;letter-spacing:-.075em;
+  font-variant-numeric:tabular-nums;line-height:.98}
+.hero .feels{margin-top:6px;font-size:14px}
+.hero-rain{display:flex;align-items:center;gap:7px;margin-top:14px;font-size:15px;font-weight:630}
+.hero-rain svg{width:16px;height:16px;flex:none;fill:currentColor}
+.hero-facts{margin:auto 0 0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);
+  text-align:center;color:#fff9ec;border-top:1px solid #ece8f266;padding:10px 0 2px}
+.hero-facts[hidden]{display:none}
+.hero-facts div{display:flex;flex-direction:column;align-items:center;min-height:49px}
+.hero-facts dt{font-size:11px;color:#f0ebf2}
+.hero-facts dd{order:-1;margin:0 0 3px;font-size:clamp(15px,4.6vw,21px);font-weight:705;
+  line-height:1.17;letter-spacing:-.023em;white-space:nowrap;font-variant-numeric:tabular-nums}
+@media (prefers-color-scheme:dark){
+  .hero{box-shadow:inset 0 0 0 1px #f1edf469,0 6px 0 #65718d,0 13px 15px #11182bd0}
+}
 
-   Keyed off the glyph (`data-i`), not the sky: the sky's fallback for a
-   condition nobody recognised is a cloudy night, and a question mark is not
-   lit. Centred on the body that gives the light -- the middle of the glyph
-   when it is clear, up and to the left where a cloud hides most of it, the
-   whole moon behind a crescent. Static, unlike the sky behind it, since the
-   icon does not breathe; and under everything, no target for a finger. */
-.hero .ic::before{content:none;position:absolute;z-index:-1;pointer-events:none;
-  width:112%;height:112%;left:-6%;top:-6%;
-  background:radial-gradient(closest-side,rgb(var(--lit) / .35),rgb(var(--lit) / 0))}
-.hero .ic:is([data-i^=clear],[data-i^=partly],[data-i^=cloudy])::before{
-  content:'';--lit:255 214 150}
-.hero .ic[data-i$=-night]::before{--lit:206 224 255;opacity:.62}
-.hero .ic:is([data-i^=partly],[data-i^=cloudy])::before{left:-20%;top:-18.5%}
-.hero .ic[data-i=clear-night]::before{left:-11.5%;top:.5%}
-.hero .t{font-size:96px;font-weight:180;letter-spacing:-.055em;line-height:1;
-         font-variant-numeric:tabular-nums;margin-left:-.06em}
-.hero .cond{font-size:21px;font-weight:480;margin:4px 0 0;color:rgba(255,255,255,.82)}
-.hero .sub{font-size:19px;margin-top:2px;font-variant-numeric:tabular-nums}
-.hero .sub .hi{font-weight:560}
-.hero .sub .lo{color:rgba(255,255,255,.72)}
-.hero .feels{font-size:15px;color:rgba(255,255,255,.68);margin-top:3px}
+.srcs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:19px 1px 12px}
+.src{position:relative;min-width:0;min-height:44px;padding:4px 3px;
+  font-size:clamp(12px,3.55vw,15px);color:var(--dim);letter-spacing:-.012em;
+  text-align:center;line-height:1.3}
+.src.sel{color:var(--fg);font-weight:690}
+.src.sel::after{content:'';position:absolute;inset:auto 12px 0;height:2px;
+  border-radius:2px;background:var(--accent)}
+.src b{display:block;font-size:11px;font-weight:550;color:var(--dim);
+  font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.src[disabled]{opacity:.68}
 
-/* ---- source strip --------------------------------------------------------
- * This sits on the sky, and the sky changes colour with the weather. So the
- * selected pill cannot be a fixed colour: --card2 read clearly against a deep
- * night sky and all but disappeared against a pale overcast one, which meant
- * "which source am I looking at" was answerable only on some days.
- *
- * Fixed-alpha white over whatever is behind it holds its contrast on every
- * sky, in both colour schemes -- the same reason iOS builds segmented controls
- * out of translucency rather than palette colours. The text is pinned light
- * for the same reason: this strip never sits on a card, always on sky.
- */
-.srcs{display:flex;gap:3px;margin:6px 0 0;padding:4px;border-radius:15px;
-      background:rgba(8,14,30,.30);border:1px solid rgba(255,255,255,.10);
-      backdrop-filter:blur(12px)}
-.src{flex:1;padding:8px 4px;border-radius:11px;font-size:12.5px;font-weight:560;
-     color:rgba(255,255,255,.60);text-align:center;line-height:1.3;min-width:0}
-.src.sel{background:rgba(255,255,255,.17);color:#fff;
-         box-shadow:0 1px 3px rgba(0,0,0,.26)}
-.src[disabled]{opacity:.55}
-.src b{display:block;font-size:14px;font-weight:640;
-       color:rgba(255,255,255,.72);
-       font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;
-       text-overflow:ellipsis}
-/* One shade lighter since the clear day became the icon's sky (§44): the old
-   #9cc6ff read 4.6:1 on the pill there, a margin of nothing. */
-.src.sel b{color:#a6d0ff}
-
-/* ---- the summary line, at the head of the hourly card ------------------- */
-.nowcast{display:flex;gap:10px;align-items:flex-start;font-size:15px;
-  color:var(--dim);padding-bottom:14px;margin-bottom:12px;
-  border-bottom:1px solid var(--line);line-height:1.4}
-.nowcast svg{width:18px;height:18px;flex:none;margin-top:1px;opacity:.8}
-
-/* ---- hourly curve -------------------------------------------------------
- * `overflow: auto hidden`, and the second word is load-bearing. Setting only
- * `overflow-x: auto` does not leave the other axis alone: the spec says that
- * when one axis is not `visible`, a `visible` on the other computes to `auto`.
- * So the strip quietly became vertically scrollable, and it only took *two
- * pixels* of overflow for that to be noticeable -- a drag down the curve
- * scrolled the widget instead of the screen behind it.
- *
- * The two pixels are fixed below as well, at their source. This is the
- * structural half: a strip that scrolls sideways must never acquire a second
- * scroll axis because somebody changed a font size.
- */
-.hours{overflow:auto hidden;scrollbar-width:none;margin:0 -16px;padding:0 16px;
-       overscroll-behavior-x:contain}
+.card.hourly,.card.outlook{border:0;border-radius:0;background:none;backdrop-filter:none}
+.card.hourly{padding:0 18px 4px;position:relative}
+.hours{overflow:auto hidden;scrollbar-width:none;overscroll-behavior-x:contain;scroll-snap-type:x mandatory}
 .hours::-webkit-scrollbar{display:none}
-.hstrip{display:flex;position:relative}
-.hcurve{position:absolute;left:0;top:0;pointer-events:none}
-.hour{flex:none;width:var(--hour-w);text-align:center;position:relative;z-index:1}
-.hour .gz{height:72px;position:relative}
-.hour .hv{position:absolute;left:0;right:0;text-align:center;font-size:15px;
-          font-weight:600;font-variant-numeric:tabular-nums}
-.hour svg.wi{width:26px;height:26px;margin:2px 0 3px;display:block;
-             margin-left:auto;margin-right:auto}
-.hour .hh{color:var(--faint);font-size:13px;font-variant-numeric:tabular-nums}
-/* The chance of rain where a source gives one, else millimetres. Always-
-   present and mostly empty would be a row of noise. The row keeps
-   its height either way so the strip does not jump as the forecast changes. */
-/* `line-height` stated, not inherited. The body's 1.45 over 11.5px is a
-   16.7px line box in a 15px-high element -- 2px of overflow, invisible on the
-   page and quite visible under a finger, because it was enough to make the
-   whole strip a scroll container. */
-.hour .hp{height:15px;line-height:15px;font-size:11.5px;font-weight:600;
-          color:var(--cold);font-variant-numeric:tabular-nums}
-.hour.now .hh{color:var(--accent);font-weight:650}
+.hstrip{display:flex;position:relative;width:calc(var(--hours) * 100% / var(--visible-hours))}
+.hcurve{position:absolute;left:0;top:58px;width:100%;pointer-events:none}
+.hour{flex:none;width:calc(100% / var(--hours));text-align:center;min-width:0;scroll-snap-align:start}
+.hour[data-partial]{visibility:hidden}
+.hour .wi{width:36px;height:36px;margin:0 auto;display:block}
+.hour .hv{font-size:16px;font-weight:620;line-height:22px;letter-spacing:-.035em;
+  font-variant-numeric:tabular-nums}
+.hour .hh{margin-top:52px;color:var(--dim);font-size:12px;font-variant-numeric:tabular-nums}
+.hourly.has-wet .hh{margin-top:68px}
+.hour.now .hh{color:var(--accent);font-weight:690}
+.hour[data-wet]:not([data-wet=""]) .hh,.hour .hp{color:var(--rain)}
+.hour .hp{font-size:10.5px;line-height:15px;min-height:15px;font-variant-numeric:tabular-nums}
+.hour-step{position:absolute;top:55px;width:32px;height:44px;z-index:1;padding:0;
+  color:var(--dim);font-size:22px;line-height:1}
+.hour-step[data-hour-step="-1"]{left:-14px}
+.hour-step[data-hour-step="1"]{right:-14px}
+.hour-step:disabled{visibility:hidden}
+.hour-step:focus-visible{outline-offset:-3px}
+.wet-run{position:absolute;top:106px;height:17px;pointer-events:none;color:var(--rain);
+  left:calc(var(--wet-start) * 100% / var(--hours) + 4px);
+  width:calc(var(--wet-hours) * 100% / var(--hours) - 8px)}
+.wet-run[data-kind="snow"],.wet-run[data-kind="hail"]{color:var(--snow)}
+.wet-run::after{content:'';position:absolute;top:8px;left:0;right:0;border-top:1.5px solid;
+  border-radius:2px}
+.wet-run[data-kind="snow"]::after,.wet-run[data-kind="hail"]::after{border-top-style:dotted}
+.wet-run[data-kind="mix"]::after{border-top-style:dashed}
+.wet-run span{position:absolute;left:var(--lead,0px);top:1px;visibility:hidden}
+.wet-run svg{display:block;width:14px;height:14px;fill:currentColor}
+.wet-run[data-mark] span{visibility:visible}
+.wet-run[data-mark]::after{left:calc(var(--lead,0px) + 18px)}
 
-/* ---- daily with range bars ---------------------------------------------- */
-.day{display:flex;align-items:center;gap:10px;padding:9px 0;width:100%;
-     text-align:left}
-.day + .day{border-top:1px solid var(--line)}
-.day:active{opacity:.55}
-/* The chevron says the row goes somewhere. Small and faint: it is an
-   affordance, not a decoration, and ten of them in a column at full contrast
-   would be a stripe down the side of the card. */
-.day svg.go{width:15px;height:15px;flex:none;stroke:var(--faint);fill:none;
-            stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;
-            opacity:.65;margin-left:-2px}
-.day .d{width:82px;flex:none;font-size:16px;line-height:1.15}
-.day .d small{display:block;color:var(--faint);font-size:12.5px}
-.day svg.wi{width:28px;height:28px;flex:none}
-.day .lo,.day .hi{font-size:16px;font-variant-numeric:tabular-nums;flex:none;
-                  width:40px;text-align:right}
-.day .lo{color:var(--dim)}
-.bar{flex:1;height:5px;border-radius:99px;background:var(--line);position:relative;
-     min-width:40px;margin:0 3px}
-.bar i{position:absolute;top:0;bottom:0;border-radius:99px;
-       background:linear-gradient(90deg,var(--cold),var(--hot))}
-.bar u{position:absolute;top:50%;width:7px;height:7px;border-radius:50%;
-       background:var(--fg);transform:translate(-50%,-50%);
-       box-shadow:0 0 0 2px var(--card)}
-
+.card.outlook{padding:0 11px}
+.day{display:grid;grid-template-columns:65px 32px minmax(0,1fr) auto 14px;
+  align-items:center;gap:8px;min-height:58px;padding:8px 0;width:100%;text-align:left;
+  border-top:1px solid var(--line)}
+.day:active{background:var(--bg2)}
+.day .d{font-size:14px;font-weight:650;line-height:1.2}
+.day .d small{display:block;color:var(--dim);font-size:11px;font-weight:400;margin-top:2px}
+.day svg.wi{width:100%;height:32px}
+.day-cond{font-size:13px;overflow-wrap:anywhere}
+.day .range{display:flex;align-items:center;gap:7px;white-space:nowrap;
+  font-weight:620;font-size:14px;font-variant-numeric:tabular-nums}
+.day .lo{color:var(--dim);font-weight:500}
+.day svg.go{width:100%;height:14px;stroke:var(--dim);fill:none;
+  stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+@media (max-width:350px){
+  .day{grid-template-columns:53px 29px minmax(0,1fr) auto 12px;gap:4px}
+}
+@media (forced-colors:active){
+  .hero,.hero-facts,.hero-facts dt{color:CanvasText;background:Canvas}
+  .sky-art,.hero::before{display:none}
+}
 /* ---- the quiet strip: what v1 put at the top ---------------------------- */
 .facts{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;
        background:var(--line);border-radius:14px;overflow:hidden}
@@ -895,7 +582,6 @@ html.locked{overflow:hidden;overscroll-behavior:none}
 .fact .v small{font-size:13.5px;font-weight:500;color:var(--faint);
                letter-spacing:0}
 @media (max-width:359px){
-  .day{gap:6px} .day .d{width:60px} .bar{min-width:16px}
   .facts{grid-template-columns:repeat(3,minmax(0,1fr))}
   .fact{padding:12px 8px} .fact .k{letter-spacing:0} .fact .v{font-size:15px}
 }
@@ -906,14 +592,14 @@ html.locked{overflow:hidden;overscroll-behavior:none}
    orphaned "Обновить" on its own line. Two explicit rows instead: the badge
    only when there is one, then one line that always fits. */
 .foot{display:flex;flex-direction:column;align-items:center;gap:9px;
-      margin:20px 0 4px;color:rgba(255,255,255,.62);font-size:13.5px}
+      margin:20px 0 4px;color:var(--dim);font-size:13.5px}
 .foot .line{display:flex;align-items:center;gap:9px;white-space:nowrap}
 .foot .sep{opacity:.45}
 .foot .line button{padding:11px 8px;margin:-11px -8px}
 /* The tap box reaches 11px up and the gap is 9: clear of a shown badge (§46). */
 .badge:not(.ok)+.line{margin-top:3px}
 /* On the sky, so not `--accent`: light mode's is a blue for white surfaces. */
-#btn-refresh{color:#a6d0ff}
+#btn-refresh{color:var(--accent)}
 #stamp:empty+.sep{display:none}
 .badge{padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:600;
        border:1px solid}
@@ -950,9 +636,6 @@ html.locked{overflow:hidden;overscroll-behavior:none}
           rgba(255,255,255,.10) 100%);
         background-size:200% 100%;
         animation:sheen 1.6s ease-in-out infinite}
-.boot .ic{width:84px;height:84px;border-radius:50%;margin:6px auto 14px}
-.boot .t{width:184px;height:76px;margin:0 auto 14px;border-radius:18px}
-.boot .c{width:150px;height:20px;margin:0 auto 26px}
 .boot .strip{height:56px;border-radius:16px;margin:0 0 10px}
 .boot .card{height:150px;border-radius:var(--r);margin:0 0 10px}
 .boot .card.tall{height:300px}
@@ -1019,58 +702,63 @@ html.locked{overflow:hidden;overscroll-behavior:none}
      require loading their stylesheet -- i.e. a third-party subresource. -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
  <defs>
-  <symbol id="i-clear" viewBox="0 0 32 32"><circle cx="16" cy="16" r="6.5" fill="#ffc94d"/><g stroke="#ffc94d" stroke-width="2.2" stroke-linecap="round"><path d="M16 3v3.5M16 25.5V29M3 16h3.5M25.5 16H29M6.8 6.8l2.5 2.5M22.7 22.7l2.5 2.5M25.2 6.8l-2.5 2.5M9.3 22.7l-2.5 2.5"/></g></symbol>
-  <symbol id="i-clear-night" viewBox="0 0 32 32"><path d="M23.5 20.4A9.2 9.2 0 0 1 12.1 8.7a9.6 9.6 0 1 0 11.4 11.7z" fill="#e8f0ff"/></symbol>
-  <symbol id="i-partly" viewBox="0 0 32 32"><circle cx="11.5" cy="12" r="5" fill="#ffc94d"/><path d="M23 27H12a5.4 5.4 0 0 1-.5-10.8A7 7 0 0 1 24.6 18a4.6 4.6 0 0 1-1.6 9z" fill="#dfe7f7"/></symbol>
-  <symbol id="i-partly-night" viewBox="0 0 32 32"><path d="M17.8 13.6a6 6 0 0 1-7.4-7.6 6.3 6.3 0 1 0 7.4 7.6z" fill="#e8f0ff"/><path d="M23 27H12a5.4 5.4 0 0 1-.5-10.8A7 7 0 0 1 24.6 18a4.6 4.6 0 0 1-1.6 9z" fill="#bec9e1"/></symbol>
-  <symbol id="i-cloudy" viewBox="0 0 32 32"><circle cx="10.5" cy="11" r="4.2" fill="#ffc94d"/><path d="M23 27H12a5.4 5.4 0 0 1-.5-10.8A7 7 0 0 1 24.6 18a4.6 4.6 0 0 1-1.6 9z" fill="#d7e0f2"/></symbol>
-  <!-- Broken cloud after dark. Without it the night rows of the day screen
-       drew a sun at three in the morning, because `cloudy` is «облачно с
-       прояснениями» and its glyph is the sun peering through the gap. -->
-  <symbol id="i-cloudy-night" viewBox="0 0 32 32"><path d="M16.4 12.8a5.6 5.6 0 0 1-6.9-7.1 5.9 5.9 0 1 0 6.9 7.1z" fill="#e8f0ff"/><path d="M23 27H12a5.4 5.4 0 0 1-.5-10.8A7 7 0 0 1 24.6 18a4.6 4.6 0 0 1-1.6 9z" fill="#bec9e1"/></symbol>
-  <symbol id="i-overcast" viewBox="0 0 32 32"><path d="M22 14.5a6.5 6.5 0 0 0-12.4-1.8A5 5 0 0 0 10 22.6h12a4 4 0 0 0 0-8.1z" fill="#b3bed4"/><path d="M24 25H11a4.6 4.6 0 0 1 .3-9.2A6.6 6.6 0 0 1 24 17a4 4 0 0 1 0 8z" fill="#d7e0f2"/></symbol>
-  <symbol id="i-fog" viewBox="0 0 32 32"><path d="M23 20H12a5.4 5.4 0 0 1-.5-10.8A7 7 0 0 1 24.6 11a4.6 4.6 0 0 1-1.6 9z" fill="#ced8eb"/><g stroke="#b3bed4" stroke-width="2.1" stroke-linecap="round"><path d="M7 24h18M9 28h14"/></g></symbol>
-  <symbol id="i-drizzle" viewBox="0 0 32 32"><path d="M23 19H12a5.4 5.4 0 0 1-.5-10.8A7 7 0 0 1 24.6 10a4.6 4.6 0 0 1-1.6 9z" fill="#d7e0f2"/><g stroke="#6ea8ff" stroke-width="2" stroke-linecap="round"><path d="M13 23v2M18 23v2M23 23v2"/></g></symbol>
-  <symbol id="i-rain-light" viewBox="0 0 32 32"><path d="M23 19H12a5.4 5.4 0 0 1-.5-10.8A7 7 0 0 1 24.6 10a4.6 4.6 0 0 1-1.6 9z" fill="#d7e0f2"/><g stroke="#6ea8ff" stroke-width="2.1" stroke-linecap="round"><path d="M14 22.5l-1.5 4M21 22.5l-1.5 4"/></g></symbol>
-  <symbol id="i-rain" viewBox="0 0 32 32"><path d="M23 19H12a5.4 5.4 0 0 1-.5-10.8A7 7 0 0 1 24.6 10a4.6 4.6 0 0 1-1.6 9z" fill="#c7d2e7"/><g stroke="#4f92ff" stroke-width="2.2" stroke-linecap="round"><path d="M12.5 22l-1.8 5M18 22l-1.8 5M23.5 22l-1.8 5"/></g></symbol>
-  <symbol id="i-rain-heavy" viewBox="0 0 32 32"><path d="M23 18H12a5.4 5.4 0 0 1-.5-10.8A7 7 0 0 1 24.6 9a4.6 4.6 0 0 1-1.6 9z" fill="#a9b6d0"/><g stroke="#3b82f6" stroke-width="2.5" stroke-linecap="round"><path d="M11.5 21l-2.2 7M16.5 21l-2.2 7M21.5 21l-2.2 7M26 21l-2.2 7"/></g></symbol>
-  <symbol id="i-snow-light" viewBox="0 0 32 32"><path d="M23 19H12a5.4 5.4 0 0 1-.5-10.8A7 7 0 0 1 24.6 10a4.6 4.6 0 0 1-1.6 9z" fill="#d7e0f2"/><g fill="#eaf0ff"><circle cx="13.5" cy="24.5" r="1.7"/><circle cx="20.5" cy="24.5" r="1.7"/></g></symbol>
-  <symbol id="i-snow" viewBox="0 0 32 32"><path d="M23 19H12a5.4 5.4 0 0 1-.5-10.8A7 7 0 0 1 24.6 10a4.6 4.6 0 0 1-1.6 9z" fill="#c7d2e7"/><g fill="#fff"><circle cx="12.5" cy="24" r="1.8"/><circle cx="18" cy="26" r="1.8"/><circle cx="23.5" cy="24" r="1.8"/></g></symbol>
-  <symbol id="i-snow-heavy" viewBox="0 0 32 32"><path d="M23 18H12a5.4 5.4 0 0 1-.5-10.8A7 7 0 0 1 24.6 9a4.6 4.6 0 0 1-1.6 9z" fill="#a9b6d0"/><g fill="#fff"><circle cx="11.5" cy="23" r="1.9"/><circle cx="16.5" cy="26" r="1.9"/><circle cx="21.5" cy="23" r="1.9"/><circle cx="26" cy="26" r="1.9"/></g></symbol>
-  <symbol id="i-sleet" viewBox="0 0 32 32"><path d="M23 19H12a5.4 5.4 0 0 1-.5-10.8A7 7 0 0 1 24.6 10a4.6 4.6 0 0 1-1.6 9z" fill="#c7d2e7"/><path d="M13 22.5l-1.8 5" stroke="#4f92ff" stroke-width="2.2" stroke-linecap="round"/><circle cx="20" cy="25" r="1.9" fill="#fff"/></symbol>
-  <symbol id="i-thunder" viewBox="0 0 32 32"><path d="M23 18H12a5.4 5.4 0 0 1-.5-10.8A7 7 0 0 1 24.6 9a4.6 4.6 0 0 1-1.6 9z" fill="#9caac5"/><path d="M17.5 19l-5 8h4l-1.5 6 6.5-9h-4z" fill="#ffc94d"/></symbol>
-  <symbol id="i-hail" viewBox="0 0 32 32"><path d="M23 19H12a5.4 5.4 0 0 1-.5-10.8A7 7 0 0 1 24.6 10a4.6 4.6 0 0 1-1.6 9z" fill="#c7d2e7"/><g fill="#d9eaff"><circle cx="13" cy="24.5" r="2"/><circle cx="19" cy="26" r="2"/><circle cx="24" cy="24.5" r="2"/></g></symbol>
-  <symbol id="i-unknown" viewBox="0 0 32 32"><circle cx="16" cy="16" r="9" fill="none" stroke="#93a2c4" stroke-width="2"/><path d="M16 21v.01M13.5 13.5a2.5 2.5 0 1 1 3 2.4V18" fill="none" stroke="#93a2c4" stroke-width="2" stroke-linecap="round"/></symbol>
-  <symbol id="i-umbrella" viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 1 9 9H3a9 9 0 0 1 9-9zM12 12v7a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <path id="cloud-glyph" d="M8.7 23.5C5.28 23.5 2.5 20.76 2.5 17.37s2.72-6.13 6.08-6.13c.56 0 1.11.07 1.64.22C11.66 8.04 15.04 5.9 19.1 5.9c5.22 0 9.5 4.18 9.5 9.34 0 4.61-3.71 8.26-8.32 8.26Z"/>
+  <path id="moon-glyph" d="M23.5 20.4A9.2 9.2 0 0 1 12.1 8.7a9.6 9.6 0 1 0 11.4 11.7Z"/>
+  <path id="drop-glyph" d="M12 2.8c-2.4 3.5-6.2 7.3-6.2 11.1a6.2 6.2 0 0 0 12.4 0c0-3.8-3.8-7.6-6.2-11.1Z"/>
+  <path id="flake-glyph" d="M12 5v14M6 8.5l12 7m0-7-12 7" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/>
+  <symbol id="i-clear" viewBox="0 0 32 32"><circle cx="16" cy="16" r="7.6" fill="var(--glyph-warm)"/><path d="M16 2.9v2.45m0 21.3v2.45M2.9 16h2.45m21.3 0h2.45M6.75 6.75l1.73 1.73m15.04 15.04 1.73 1.73m0-18.5-1.73 1.73M8.48 23.52l-1.73 1.73" stroke="var(--glyph-warm)" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-clear-night" viewBox="0 0 32 32"><use href="#moon-glyph" fill="var(--glyph-moon)"/></symbol>
+  <symbol id="i-partly" viewBox="0 0 32 32"><circle cx="10.75" cy="11" r="7" fill="var(--glyph-warm)"/><use href="#cloud-glyph" transform="translate(3.2 6.2) scale(.86)" fill="var(--glyph-cloud)"/></symbol>
+  <symbol id="i-partly-night" viewBox="0 0 32 32"><use href="#moon-glyph" transform="translate(1 -3) scale(.75)" fill="var(--glyph-moon)"/><use href="#cloud-glyph" transform="translate(3.2 6.2) scale(.86)" fill="var(--glyph-cloud)"/></symbol>
+  <symbol id="i-cloudy" viewBox="0 0 32 32"><circle cx="10" cy="11" r="5" fill="var(--glyph-warm)"/><use href="#cloud-glyph" transform="translate(3.2 6.2) scale(.86)" fill="var(--glyph-cloud)"/></symbol>
+  <symbol id="i-cloudy-night" viewBox="0 0 32 32"><use href="#moon-glyph" transform="translate(1 -2) scale(.65)" fill="var(--glyph-moon)"/><use href="#cloud-glyph" transform="translate(3.2 6.2) scale(.86)" fill="var(--glyph-cloud)"/></symbol>
+  <symbol id="i-overcast" viewBox="0 0 32 32"><use href="#cloud-glyph" transform="translate(9.1 0) scale(.73)" fill="var(--glyph-back)"/><use href="#cloud-glyph" transform="translate(.6 6.9) scale(.86)" fill="var(--glyph-cloud)"/></symbol>
+  <symbol id="i-fog" viewBox="0 0 32 32"><use href="#cloud-glyph" transform="translate(2.45 .25) scale(.85)" fill="var(--glyph-cloud)"/><path d="M9 24h14M12 28h12" fill="none" stroke="var(--rain)" stroke-width="1.65" stroke-linecap="round"/></symbol>
+  <symbol id="i-drizzle" viewBox="0 0 32 32"><use href="#cloud-glyph" transform="translate(2.45 .25) scale(.85)" fill="var(--glyph-cloud)"/><path d="m13 24.6-1.5 2m8-2-1.5 2" fill="none" stroke="var(--rain)" stroke-width="1.65" stroke-linecap="round"/></symbol>
+  <symbol id="i-rain-light" viewBox="0 0 32 32"><use href="#cloud-glyph" transform="translate(2.45 .25) scale(.85)" fill="var(--glyph-cloud)"/><path d="m12.5 24.6-2.25 3.1m10.5-3.1-2.25 3.1" fill="none" stroke="var(--rain)" stroke-width="1.65" stroke-linecap="round"/></symbol>
+  <symbol id="i-rain" viewBox="0 0 32 32"><use href="#cloud-glyph" transform="translate(2.45 .25) scale(.85)" fill="var(--glyph-cloud)"/><path d="m10.9 24.6-2.25 3.1m8.5-3.1-2.25 3.1m8.5-3.1-2.25 3.1" fill="none" stroke="var(--rain)" stroke-width="1.65" stroke-linecap="round"/></symbol>
+  <symbol id="i-rain-heavy" viewBox="0 0 32 32"><use href="#cloud-glyph" transform="translate(2.45 .25) scale(.85)" fill="var(--glyph-cloud)"/><path d="m10.3 23.7-3.1 4.8m8.6-4.8-3.1 4.8m8.6-4.8-3.1 4.8m8.6-4.8-3.1 4.8" fill="none" stroke="var(--rain)" stroke-width="1.65" stroke-linecap="round"/></symbol>
+  <symbol id="i-snow-light" viewBox="0 0 32 32"><use href="#cloud-glyph" transform="translate(2.45 .25) scale(.85)" fill="var(--glyph-cloud)"/><g fill="var(--snow)"><circle cx="13" cy="26" r="1.45"/><circle cx="20" cy="26" r="1.45"/></g></symbol>
+  <symbol id="i-snow" viewBox="0 0 32 32"><use href="#cloud-glyph" transform="translate(2.45 .25) scale(.85)" fill="var(--glyph-cloud)"/><g fill="var(--snow)"><circle cx="10" cy="26" r="1.45"/><circle cx="16" cy="26" r="1.45"/><circle cx="22" cy="26" r="1.45"/></g></symbol>
+  <symbol id="i-snow-heavy" viewBox="0 0 32 32"><use href="#cloud-glyph" transform="translate(2.45 .25) scale(.85)" fill="var(--glyph-cloud)"/><g fill="var(--snow)"><circle cx="10" cy="26" r="1.45"/><circle cx="16" cy="26" r="1.45"/><circle cx="22" cy="26" r="1.45"/><circle cx="13" cy="29" r="1.45"/><circle cx="19" cy="29" r="1.45"/></g></symbol>
+  <symbol id="i-sleet" viewBox="0 0 32 32"><use href="#cloud-glyph" transform="translate(2.45 .25) scale(.85)" fill="var(--glyph-cloud)"/><path d="m12 24.5-2.25 3.1" fill="none" stroke="var(--rain)" stroke-width="1.65" stroke-linecap="round"/><g fill="var(--snow)"><circle cx="18" cy="27" r="1.45"/><circle cx="23" cy="26" r="1.45"/></g></symbol>
+  <symbol id="i-thunder" viewBox="0 0 32 32"><use href="#cloud-glyph" transform="translate(2.45 .25) scale(.85)" fill="var(--glyph-cloud)"/><path d="M16 22.7h4.1l-2.8 3.1h2l-5.6 5.1.95-3.8h-1.9Z" fill="var(--glyph-warm)"/></symbol>
+  <symbol id="i-hail" viewBox="0 0 32 32"><use href="#cloud-glyph" transform="translate(2.45 .25) scale(.85)" fill="var(--glyph-cloud)"/><path d="m11 24 2 2-2 2-2-2Zm6 2 2 2-2 2-2-2Zm6-2 2 2-2 2-2-2Z" fill="var(--snow)"/></symbol>
+  <symbol id="i-unknown" viewBox="0 0 32 32"><circle cx="16" cy="16" r="9" fill="none" stroke="var(--dim)" stroke-width="2"/><path d="M16 21v.01M13.5 13.5a2.5 2.5 0 1 1 3 2.4V18" fill="none" stroke="var(--dim)" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-rail-rain" viewBox="0 0 24 24"><use href="#drop-glyph"/></symbol>
+  <symbol id="i-rail-snow" viewBox="0 0 24 24"><use href="#flake-glyph"/></symbol>
+  <symbol id="i-rail-mix" viewBox="0 0 24 24"><use href="#drop-glyph" transform="translate(-2 4) scale(.67)"/><use href="#flake-glyph" transform="translate(9 2) scale(.65)"/></symbol>
+  <symbol id="i-rail-hail" viewBox="0 0 24 24"><path d="m12 4 7 8-7 8-7-8Z"/></symbol>
  </defs>
 </svg>
 
-<div class="sky" id="sky" aria-hidden="true">
-  <div class="fx" id="fx"></div></div>
-<!-- The two strips iOS 26 Safari actually reads. See .edge in the stylesheet:
-     they are invisible (each is the colour of the sky directly behind it) and
-     exist solely to be sampled. -->
+<div class="sky" aria-hidden="true"></div>
 <div class="edge edge-top" aria-hidden="true"></div>
 <div class="edge edge-bot" aria-hidden="true"></div>
 
 <div class="wrap">
 
-  <div class="top">
-    <button class="placebtn" id="btn-place" aria-haspopup="dialog">
-      <svg class="pin" id="pin" viewBox="0 0 24 24" style="visibility:hidden"
-        aria-label="по геолокации"><path d="M3 11l18-8-8 18-2-8-8-2z"/></svg>
-      <h1 id="city">…</h1>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
-    </button>
-  </div>
+  <section class="hero" aria-labelledby="city">
+    <img class="sky-art" src="clouds.avif" alt="" width="1100" height="1100" decoding="async">
+    <div class="top">
+      <button class="placebtn" id="btn-place" aria-haspopup="dialog">
+        <svg class="pin" id="pin" viewBox="0 0 24 24" style="visibility:hidden"
+          aria-label="по геолокации"><path d="M3 11l18-8-8 18-2-8-8-2z"/></svg>
+        <h1 id="city">…</h1>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+      </button>
+    </div>
 
-  <div id="content">
+    <div id="reading"></div>
+    <dl class="hero-facts" id="hero-facts" hidden></dl>
+  </section>
+
+  <main id="content">
     <div class="boot" aria-hidden="true">
-      <i class="ic"></i><i class="t"></i><i class="c"></i>
       <i class="strip"></i><i class="card"></i><i class="card tall"></i>
     </div>
     <p class="sr">Загружаем погоду…</p>
-  </div>
+  </main>
 
   <!-- Below the weather, on request. It began above it on the reasoning that a
        degraded reading you have to scroll to find is one you will not find --

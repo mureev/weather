@@ -59,6 +59,14 @@ const STR = {
   minAgo: ['%1 мин назад · %2', '%1 min ago · %2'],
   hAgo: ['%1 ч назад · %2', '%1 h ago · %2'],
   noData: ['нет данных', 'no data'],
+  rainNow: ['Сейчас дождь', 'Raining now'],
+  rainFrom: ['Дождь с %1', 'Rain from %1'],
+  rainTomorrow: ['Завтра дождь с %1', 'Rain tomorrow from %1'],
+  rainPossible: ['Возможен дождь с %1', 'Rain possible from %1'],
+  rainPossibleNow: ['Возможен дождь', 'Rain possible'],
+  rainPossibleTomorrow: ['Завтра возможен дождь с %1', 'Rain possible tomorrow from %1'],
+  previousHours: ['Предыдущие часы', 'Previous hours'],
+  nextHours: ['Следующие часы', 'Next hours'],
   hourly: ['По часам', 'Hourly'],
   details: ['Подробности', 'Details'],
   parts: ['По времени суток', 'Through the day'],
@@ -128,20 +136,6 @@ const RU_EN = { 'Яндекс': 'Yandex', 'утро': 'morning', 'день': 'af
   'Ни один источник не отвечает, кэш пуст': 'No source is answering, and nothing is cached',
   'Слишком много запросов — попробуйте через минуту': 'Too many requests — try again in a minute' };
 const en = (v) => (EN && v && RU_EN[v]) || v;
-const PRECIP = { 'слабый дождь': 'Light rain', 'небольшой дождь': 'Light rain', 'дождь': 'Rain',
-  'сильный дождь': 'Heavy rain', 'ливень': 'Downpour', 'морось': 'Drizzle',
-  'слабый снег': 'Light snow', 'небольшой снег': 'Light snow', 'снег': 'Snow',
-  'сильный снег': 'Heavy snow', 'мокрый снег': 'Sleet', 'дождь со снегом': 'Rain and snow',
-  'град': 'Hail', 'гроза': 'Thunderstorm' };
-/** Yandex's nowcast, in English when it has a known shape; else nothing. */
-function nowcastText(s) {
-  if (!EN || !s) return s;
-  const x = s.replace(/\u2060/g, '').trim();
-  if (/^Сегодня осадков не ожидается$/i.test(x)) return 'No precipitation expected today';
-  const m = /^(.+?) с (\d\d?:\d\d) до (\d\d?:\d\d)$/.exec(x);
-  const what = m && PRECIP[m[1].toLowerCase()];
-  return what ? `${what}, ${m[2]}–${m[3]}` : null;
-}
 // The day's length and the magnetic field, as a source words them.
 const MAG = { 'слабая буря': 'Minor storm', 'умеренная буря': 'Moderate storm',
   'сильная буря': 'Strong storm', 'очень сильная буря': 'Severe storm' };
@@ -254,122 +248,6 @@ const SHORT_DIR = { 'северный': 'С N', 'северо-восточный
   'западный': 'З W', 'северо-западный': 'СЗ NW', 'штиль': 'штиль calm' };
 const shortDir = (d) => (SHORT_DIR[d] ? SHORT_DIR[d].split(' ')[EN] : d || '');
 
-/* ---- the sky ---------------------------------------------------------------
- * The hero sits on this rather than in a card. A box with four lines in it
- * reads as empty; the same four lines on a sky read as calm. Costs no extra
- * data, which was the constraint.
- *
- * Two mappings, and keeping them separate is the point. `SKY_OF` collapses
- * eighteen icons into seven **colours**, because a palette wants to be coarse
- * -- drizzle and a downpour are the same shade of grey and pretending
- * otherwise makes the app flicker between near-identical blues on every
- * refresh. `FX_OF` keeps all eighteen, because the *motion* is where the
- * difference lives: drizzle is thin and slow, a downpour is dense and fast,
- * and reading which one it is from across the room without focusing on a
- * number is the entire trick.
- *
- * Redrawn only when the effect actually changes -- a star field rebuilt on
- * every 10-minute refresh would flicker for no reason.
- */
-const SKY_OF = {
-  'clear': 'clear-day', 'clear-night': 'clear-night',
-  'partly': 'cloudy-day', 'partly-night': 'cloudy-night',
-  'cloudy': 'cloudy-day', 'cloudy-night': 'cloudy-night',
-  'overcast': 'overcast', 'fog': 'overcast',
-  'drizzle': 'rain', 'rain-light': 'rain', 'rain': 'rain',
-  'rain-heavy': 'rain', 'thunder': 'rain', 'hail': 'rain',
-  'snow-light': 'snow', 'snow': 'snow', 'snow-heavy': 'snow', 'sleet': 'snow',
-};
-
-/* Which layers each sky is built from, back to front.
- *
- * **There used to be a cloud layer here and it is gone, twice reported and
- * twice mis-fixed.** It was a handful of radial gradients -- soft light blobs
- * meant to read as cloud with a parallax behind them. On a desk they looked
- * fine. On the phone, in standalone mode with the sky running the full 852pt,
- * they read as a spotlight left on: a bright patch high on the screen with a
- * visible edge above it, worse than the plain gradient it replaced.
- *
- * The second attempt spread them over the whole box and cleared the top few
- * per cent so nothing crossed the status bar. That produced a *different*
- * edge, in a different place, and the person looking at the actual device said
- * plainly that it was worse than before. Two goes is enough: a localised bright
- * shape on a gradient is a hard thing to place blind, and the harness here
- * renders it correctly, which means the harness cannot referee it.
- *
- * What replaces it has **no spatial structure at all** -- a flat tint whose
- * only variable is opacity, breathing over ten seconds or so. It cannot make
- * an edge anywhere, because it is the same everywhere. That is a smaller idea
- * than parallax cloud and it is the one that survives contact with a device
- * nobody here can see.
- *
- * `*` used to mark a layer that differed after dark. Nothing left needs it:
- * the drops carry their own night colour and a flat tint has nothing to vary.
- */
-const FX_OF = {
-  'clear':        ['g sun'],
-  'clear-night':  ['g moon', 'stars'],
-  'partly':       ['h thin'],
-  'partly-night': ['stars', 'h thin'],
-  'cloudy':       ['h'],
-  'cloudy-night': ['h'],
-  'overcast':     ['h thick'],
-  'fog':          ['b'],
-  'drizzle':      ['p rain thin'],
-  'rain-light':   ['p rain thin', 'p rain close'],
-  'rain':         ['p rain', 'p rain close'],
-  'rain-heavy':   ['p rain hard', 'p rain close'],
-  'thunder':      ['p rain hard', 'p rain close'],
-  'hail':         ['p hail'],
-  'sleet':        ['p rain thin', 'p snow slow'],
-  'snow-light':   ['p snow slow'],
-  'snow':         ['p snow', 'p snow fast'],
-  'snow-heavy':   ['p snow', 'p snow fast'],
-};
-
-let skyNow = null;
-let fxNow = null;
-
-/** Deterministic star field. One that jumps around between renders is worse
- *  than no star field. */
-function starField() {
-  let s = '';
-  for (let i = 0; i < 60; i++) {
-    s += `<circle cx="${((i * 37.7) % 100).toFixed(2)}%"
-      cy="${((i * 61.3) % 62).toFixed(2)}%"
-      r="${(0.5 + ((i * 13) % 7) / 9).toFixed(2)}" fill="#fff"
-      style="animation-delay:${((i * 7) % 40) / 10}s"/>`;
-  }
-  return `<svg class="stars" width="100%" height="100%">${s}</svg>`;
-}
-
-function setSky(iconKey, night) {
-  const kind = SKY_OF[iconKey] || 'cloudy-night';
-  if (kind !== skyNow) {
-    skyNow = kind;
-    document.documentElement.dataset.sky = kind;  // <html> paints the canvas
-    // Keep the status bar, the app-switcher card and the notch fill matching
-    // the top of the gradient. One source of truth: whatever CSS resolved
-    // `--sky1` to.
-    setThemeColor(getComputedStyle(document.documentElement)
-      .getPropertyValue('--sky1').trim());
-  }
-
-  // The night flag is the server's, from solar position -- not `hour > 20`.
-  // Only clear/partly/cloudy carry it in the icon itself; rain at midnight is
-  // still spelled `rain`, so without this the drops would be lit for noon.
-  const fx = (FX_OF[iconKey] ? iconKey : 'cloudy-night') + (night ? '/n' : '');
-  if (fx === fxNow) return;
-  fxNow = fx;
-  // On the root, not on the layers: the drops are the only thing that changes
-  // after dark now, and one attribute the stylesheet keys off beats a class
-  // threaded through a lookup table.
-  document.documentElement.toggleAttribute('data-night', !!night);
-  $('fx').innerHTML = (FX_OF[iconKey] || FX_OF['cloudy-night'])
-    .map((l) => (l === 'stars' ? starField() : `<i class="${l}"></i>`))
-    .join('');
-}
-
 /* --------------------------------------------------------------- rendering */
 
 function chooseSource(key) {
@@ -432,81 +310,113 @@ function cityHour() {
   }
 }
 
-function hourWidth() {
-  // From :root, so it resolves before the strip has been inserted.
-  const raw = getComputedStyle(document.documentElement)
-    .getPropertyValue('--hour-w').trim();
-  const w = parseFloat(raw);
-  return w > 0 ? w : 58;
-}
-
-/* ---- rain under the curve ------------------------------------------------
- * Whether it will rain in the next couple of hours is the question the hours
- * get opened for most, and it had the smallest voice on the card: a figure in
- * the 11.5px row under the times, and on Yandex -- whose strip has icons and
- * no numbers -- two drops inside a 26px cloud. Now it falls from the line:
- * streaks under the curve where an hour is wet, dots where it snows, both for
- * sleet. The icons and the sky already draw rain and snow that way, so nothing
- * new has to be learnt. Density is how hard and opacity is how sure; a dry
- * hour draws nothing, and a dry day is the card it always was (§43).
- */
 const WET = {
-  'drizzle': 'r1', 'rain-light': 'r1', 'rain': 'r2', 'rain-heavy': 'r3',
-  'thunder': 'r3', 'hail': 'r3', 'sleet': 'm2',
-  'snow-light': 's1', 'snow': 's2', 'snow-heavy': 's3',
+  drizzle: 'rain', 'rain-light': 'rain', rain: 'rain', 'rain-heavy': 'rain',
+  thunder: 'rain', hail: 'hail', sleet: 'mix',
+  'snow-light': 'snow', snow: 'snow', 'snow-heavy': 'snow',
 };
 
-/** What falls in an hour, if anything: a pattern -- rain, snow or both, and
- *  how hard -- and how sure the source is. The icon has to be enough on its
- *  own, because on Yandex it is all there is; millimetres outrank it where a
- *  source gives them, and a probability alone is a maybe, drawn lightest. */
-function wetOf(h) {
-  const mm = h.precip_mm, p = h.precip_prob;
-  let w = WET[h.icon];
-  if (!w && (mm >= 0.1 || p >= 40)) w = h.temp_c > 0 ? 'r1' : 's1';
-  if (w && mm >= 0.1) w = w[0] + (mm < 0.5 ? 1 : mm < 1.5 ? 2 : 3);
-  return w && { pat: w, sure: p != null ? p / 100 : 1 };
+function wetOf(hour) {
+  return WET[hour.icon] || (hour.precip_mm >= 0.1 || hour.precip_prob >= 40
+    ? (hour.temp_c > 0 ? 'rain' : 'snow') : '');
 }
 
-let rainSeq = 0;
-function rainUnder(list, pts, W, TOP, H) {
-  const wet = list.map(wetOf);
-  if (!wet.some(Boolean)) return ['', ''];
-  // Its own ids per drawing: the day sheet's curve and the forecast's are in
-  // the document at once, and each clips to its own line.
-  const id = 'rn' + (++rainSeq), width = list.length * W;
-  const L = (a, b, c, d) => `M${a} ${b}L${c} ${d}`;
-  // Snow is paths, not <circle>: the curve's points are the only circles in the
-  // chart, and the test for one point per column counts them.
-  const dot = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
-  const pat = (k, w, h, body) =>
-    `<pattern id="${id}${k}" patternUnits="userSpaceOnUse" width="${w}" height="${h}">${body}</pattern>`;
-  const streak = (d, sw) =>
-    `<path d="${d}" style="stroke:var(--rain)" stroke-width="${sw}" stroke-linecap="round"/>`;
-  const flake = (d) => `<path d="${d}" style="fill:var(--snow)"/>`;
-  const defs = pat('r1', 15, 15, streak(L(11.4, 1.8, 9.7, 6.6) + L(3.8, 9.3, 2.1, 14.1), 1.5))
-    + pat('r2', 11, 12, streak(L(8.6, 1.4, 6.8, 6.4) + L(3, 7, 1.3, 11.3), 1.5))
-    + pat('r3', 8, 10, streak(L(6.2, .8, 4.4, 5.8) + L(2.2, 5, .6, 9.4), 1.55))
-    + [[1, 14, 1.3], [2, 10, 1.45], [3, 7.6, 1.55]].map(([n, s, r]) =>
-      pat('s' + n, s, s, flake(dot(s / 4, s / 4, r) + dot(s * .75, s * .75, r)))
-      + pat('m' + n, s, s, streak(L(s * .78, s * .06, s * .78 - 1.7, s * .06 + 4.7), 1.45)
-        + flake(dot(s * .26, s * .72, r)))).join('')
-    // Starts a few pixels under the line, so the stroke stays clean -- and
-    // never less than 12px above the floor. The band under the curve is 8px at
-    // the strip's coldest hour, and rain that comes with a cold front comes
-    // exactly then; there the streaks run on behind the line instead.
-    + `<clipPath id="${id}c"><polygon points="${pts[0][0]},${H} ${pts.map(([x, y]) =>
-      `${x},${Math.min(y + 3.5, H - 12).toFixed(1)}`).join(' ')} ${pts[pts.length - 1][0]},${H}"/></clipPath>
-      <linearGradient id="${id}f" gradientUnits="userSpaceOnUse" x1="0" y1="${TOP}" x2="0" y2="${H}">
-        <stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity=".5"/></linearGradient>
-      <mask id="${id}k" maskUnits="userSpaceOnUse" x="0" y="0" width="${width}" height="${H}">
-        <rect width="${width}" height="${H}" fill="url(#${id}f)"/></mask>`;
-  const cols = wet.map((w, i) => w ? `<rect x="${i * W}" width="${W}" height="${H}"
-      fill="url(#${id}${w.pat})" opacity="${(.4 + .6 * w.sure).toFixed(2)}"/>` : '').join('');
-  return [defs, `<g class="rain" clip-path="url(#${id}c)" mask="url(#${id}k)">${cols}</g>`];
+function rainMessage(view, data) {
+  const now = Date.now();
+  const fetched = Date.parse(data.fetched_at);
+  const age = now - fetched;
+  const fresh = age >= 0 && age < 3600000;
+  // A cached report can still contain dated future hours. A text nowcast
+  // has no date, so use it only for a recent report from the city's today.
+  const tz = data.place?.tz || undefined;
+  const localDate = (time) => new Date(time).toLocaleDateString('en-CA', { timeZone: tz });
+  const today = localDate(now);
+  const first = /^(.+?) с (\d{1,2}:\d\d) до (\d{1,2}:\d\d)$/i.exec(
+    (view.nowcast || '').replace(/\u2060/g, '').trim());
+  if (first && /дождь|морось|ливень/i.test(first[1]) && !/снег/i.test(first[1])
+      && fresh && localDate(fetched) === today) {
+    const minutes = (time) => time.split(':').reduce((h, m) => +h * 60 + +m);
+    const localTime = new Date(now).toLocaleTimeString('en-GB',
+      { timeZone: tz, hour: '2-digit', minute: '2-digit' });
+    if (minutes(localTime) < minutes(first[3])) {
+      return minutes(localTime) >= minutes(first[2])
+        ? t('rainNow') : tf('rainFrom', first[2]);
+    }
+  }
+  const hour = (view.hourly || []).find((h) => h.at != null && h.at * 1000 + 3600000 > now
+    && h.at * 1000 < now + 86400000 && wetOf(h) === 'rain');
+  if (hour) {
+    const possible = WET[hour.icon] !== 'rain' && !(hour.precip_mm >= 0.1);
+    if (hour.at * 1000 <= now) return t(possible ? 'rainPossibleNow' : 'rainNow');
+    const tomorrow = localDate(hour.at * 1000) !== today;
+    const label = possible
+      ? (tomorrow ? 'rainPossibleTomorrow' : 'rainPossible')
+      : (tomorrow ? 'rainTomorrow' : 'rainFrom');
+    return tf(label, shortTime(hour.time));
+  }
+  if (fresh && WET[view.current.icon] === 'rain') return t('rainNow');
+  return '';
 }
 
-function hourlyBlock(hours, nowcast, opts) {
+function precipitationRail(list) {
+  const runs = [];
+  for (const [i, hour] of list.entries()) {
+    const kind = wetOf(hour);
+    if (!kind) continue;
+    const previous = list[i - 1];
+    const last = runs.at(-1);
+    const adjacent = previous && (previous.at != null && hour.at != null
+      ? hour.at - previous.at === 3600 : (hourOf(hour.time) - hourOf(previous.time) + 24) % 24 === 1);
+    if (adjacent && last?.kind === kind && last.end === i) {
+      last.end++;
+    } else {
+      runs.push({ kind, start: i, end: i + 1 });
+    }
+  }
+  return runs.map(({ kind, start, end }) =>
+    `<div class="wet-run" data-kind="${kind}" data-start="${start}" data-end="${end}"
+      style="--wet-start:${start};--wet-hours:${end - start}" aria-hidden="true">
+      <span>${icon('rail-' + kind)}</span></div>`).join('');
+}
+
+function updateHourEdges(strip) {
+  const left = strip.scrollLeft;
+  const right = left + strip.clientWidth;
+  const grid = strip.firstElementChild;
+  const width = grid.querySelector('.hour').getBoundingClientRect().width;
+  const first = Math.ceil((left - 1) / width);
+  const last = Math.floor((right + 1) / width);
+  for (const [i, hour] of grid.querySelectorAll('.hour').entries()) {
+    hour.toggleAttribute('data-partial', i < first || i >= last);
+  }
+  for (const run of grid.querySelectorAll('.wet-run')) {
+    const visible = Math.min(right, run.offsetLeft + run.offsetWidth) - Math.max(left, run.offsetLeft);
+    run.toggleAttribute('data-mark', visible >= 26);
+    run.style.setProperty('--lead', Math.max(0, left - run.offsetLeft) + 'px');
+  }
+  const back = strip.parentElement.querySelector('[data-hour-step="-1"]');
+  const next = strip.parentElement.querySelector('[data-hour-step="1"]');
+  const focused = document.activeElement;
+  back.disabled = left <= 1;
+  next.disabled = strip.scrollWidth - right <= 1;
+  if (focused === back && back.disabled && !next.disabled) next.focus({ preventScroll: true });
+  if (focused === next && next.disabled && !back.disabled) back.focus({ preventScroll: true });
+}
+
+const hourObserver = new ResizeObserver((entries) => {
+  for (const { target: strip } of entries) {
+    if (strip.isConnected && strip.clientWidth) updateHourEdges(strip);
+  }
+});
+
+function observeHours() {
+  hourObserver.disconnect();
+  for (const strip of document.querySelectorAll('.hourly .hours')) {
+    hourObserver.observe(strip);
+  }
+}
+
+function hourlyBlock(hours, opts) {
   // `markNow` is false on a day-detail screen for any day but today. Without
   // it the strip labels 14:00 next Thursday "сейчас", because the only test
   // was that the hour number matched -- the same class of mistake as comparing
@@ -514,19 +424,10 @@ function hourlyBlock(hours, nowcast, opts) {
   // to stop happening on the server.
   const o = opts || {};
   const markNow = o.markNow !== false;
-  const said = nowcastText(nowcast);
-  const summary = said
-    ? `<div class="nowcast">${icon('umbrella')}<span>${esc(said)}</span></div>` : '';
   const list = (hours || []).slice(0, o.limit || 24).filter((h) => h.temp_c != null);
-  if (list.length < 2) {
-    return summary ? `<div class="card">${summary}</div>` : '';
-  }
+  if (list.length < 2) return '';
 
-  // Column width comes from the stylesheet (--hour-w) rather than being
-  // restated here. The two disagreed once -- 58px there, 54px here -- and the
-  // symptom was not what a wrong constant usually looks like: the curve
-  // drifted 4px left per column and simply stopped short of the last labels.
-  const W = hourWidth(), TOP = 24, BOT = 64, H = 72;
+  const W = 100, TOP = 9, BOT = 43, H = 50;
   // 6° of band at least, centred: fitted, a 1° step filled all 40px and ran
   // through the next label, and a flat day lay on the floor.
   const temps = list.map((h) => h.temp_c);
@@ -538,36 +439,14 @@ function hourlyBlock(hours, nowcast, opts) {
   const pts = list.map((h, i) => [i * W + W / 2, y(h.temp_c)]);
   const line = pts.map((p) => `${p[0]},${p[1].toFixed(1)}`).join(' ');
   const area = `${pts[0][0]},${H} ${line} ${pts[pts.length - 1][0]},${H}`;
-  const [rainDefs, rain] = rainUnder(list, pts, W, TOP, H);
-
+  const rail = precipitationRail(list);
   const svg = `<svg class="hcurve" width="${width}" height="${H}"
-      viewBox="0 0 ${width} ${H}" aria-hidden="true">
-    <defs>
-      <!-- userSpaceOnUse, not the objectBoundingBox default. A bounding box
-           has zero height when every hour is the same temperature, and a
-           gradient over a zero-height box makes the element vanish entirely --
-           so a flat forecast would render no line at all. This also makes the
-           colour absolute: the same temperature is the same colour at both
-           ends of the curve.
-           The colours are the stylesheet's, by var() rather than restated:
-           they were copies of --hot, --cold and --accent, so the light
-           scheme's deeper blue reached the bars and never the curve. -->
-      <linearGradient id="tgrad" gradientUnits="userSpaceOnUse"
-                      x1="0" y1="${TOP}" x2="0" y2="${BOT}">
-        <stop offset="0" style="stop-color:var(--hot)"/>
-        <stop offset="1" style="stop-color:var(--cold)"/>
-      </linearGradient>
-      <linearGradient id="tfill" gradientUnits="userSpaceOnUse"
-                      x1="0" y1="${TOP}" x2="0" y2="${H}">
-        <stop offset="0" style="stop-color:var(--accent)" stop-opacity=".22"/>
-        <stop offset="1" style="stop-color:var(--accent)" stop-opacity="0"/>
-      </linearGradient>${rainDefs}
-    </defs>
-    <polygon points="${area}" fill="url(#tfill)"/>${rain}
-    <polyline points="${line}" fill="none" stroke="url(#tgrad)" stroke-width="2.2"
-              stroke-linejoin="round" stroke-linecap="round"/>
-    ${pts.map((p) => `<circle cx="${p[0]}" cy="${p[1].toFixed(1)}" r="2.4"
-        fill="var(--card)" stroke="url(#tgrad)" stroke-width="1.6"/>`).join('')}
+      viewBox="0 0 ${width} ${H}" preserveAspectRatio="none" aria-hidden="true">
+    <polygon points="${area}" fill="var(--accent)" opacity=".08"/>
+    <polyline points="${line}" fill="none" stroke="var(--accent)" stroke-width="2"
+      vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/>
+    ${pts.map(([x, y]) => `<circle cx="${x}" cy="${y.toFixed(1)}" r="2.5"
+      fill="var(--bg)" stroke="var(--accent)" stroke-width="1.6" vector-effect="non-scaling-stroke"/>`).join('')}
   </svg>`;
 
   // "сейчас" only when it is. The first column is not automatically now: a
@@ -585,59 +464,40 @@ function hourlyBlock(hours, nowcast, opts) {
   const cols = list.map((h, i) => {
     const isNow = markNow && (h.at != null ? i === atNow
       : nowHour !== null && hourOf(h.time) === nowHour);
-    return `<div class="hour${isNow ? ' now' : ''}">
-      <div class="gz"><span class="hv" style="top:${(y(h.temp_c) - 20).toFixed(1)}px"
-        >${fmtT(h.temp_c)}</span></div>
-      ${icon(h.icon, 'wi')}
+    return `<div class="hour${isNow ? ' now' : ''}" data-wet="${wetOf(h)}">
+      ${icon(h.icon, 'wi')}<span class="sr">${esc(cond(h))}</span>
+      <div class="hv">${fmtT(h.temp_c)}</div>
       <div class="hh">${esc(isNow ? t('now') : shortTime(h.time))}</div>
       <div class="hp">${h.precip_prob ? Math.round(h.precip_prob) + '%'
         : h.precip_mm ? esc(num(h.precip_mm)) + ' ' + t('mm') : ''}</div>
     </div>`;
   }).join('');
 
-  return `<div class="card">${summary}<h2>${esc(o.title || t('hourly'))}</h2>
-    <div class="hours"><div class="hstrip" style="width:${width}px">
-      ${svg}${cols}
-    </div></div></div>`;
+  return `<section class="card hourly${rail ? ' has-wet' : ''}">
+    <h2 class="sr">${esc(o.title || t('hourly'))}</h2>
+    <button class="hour-step" type="button" data-hour-step="-1"
+      aria-label="${t('previousHours')}" disabled>‹</button>
+    <div class="hours" tabindex="0" aria-label="${t('hourly')}">
+      <div class="hstrip" style="--hours:${list.length}">
+        ${svg}${cols}${rail}
+      </div>
+    </div>
+    <button class="hour-step" type="button" data-hour-step="1"
+      aria-label="${t('nextHours')}">›</button>
+    </section>`;
 }
 
-/* ---- the ten-day list ------------------------------------------------------
- * Each row's bar shows where that day's low-to-high sits inside the whole
- * period's range. That is the comparison you are actually making when you scan
- * a forecast -- "is Thursday the cold one" -- and a bar answers it without
- * arithmetic. Today's row carries a dot at the current temperature.
- */
-function dailyBlock(days, nowTemp) {
+function dailyBlock(days) {
   const list = (days || []).filter((d) => d.temp_max_c != null);
   if (!list.length) return '';
-  const today = cityToday();
-
-  const lows = list.map((d) => d.temp_min_c).filter((v) => v != null);
-  const highs = list.map((d) => d.temp_max_c);
-  const wmin = Math.min(...lows, ...highs);
-  const wmax = Math.max(...lows, ...highs);
-  const span = (wmax - wmin) || 1;
-  const pct = (t) => ((t - wmin) / span) * 100;
-
-  const rows = list.map((d, i) => {
-    const l = d.temp_min_c != null ? pct(d.temp_min_c) : 0;
-    const r = pct(d.temp_max_c);
-    // The dot marks where the current reading falls inside today's range,
-    // so it belongs on the row that *is* today -- not on the first row. Two
-    // of the three sources sometimes start their list on a different day.
-    const dot = (d.date === today && nowTemp != null
-                 && nowTemp >= wmin && nowTemp <= wmax)
-      ? `<u style="left:${pct(nowTemp).toFixed(1)}%"></u>` : '';
+  const rows = list.map((d) => {
     const lab = dayLabel(d.date);
-    // A real <button>, not a div with a click handler: it is a control that
-    // opens a screen, and the keyboard, the screen reader and the tap
-    // highlight all follow from saying so.
     return `<button class="day" data-day="${esc(d.date)}">
       <div class="d">${esc(lab.a)}<small>${esc(lab.b)}</small></div>
       ${icon(d.icon, 'wi')}
-      <span class="lo">${fmtT(d.temp_min_c)}</span>
-      <div class="bar"><i style="left:${l.toFixed(1)}%;width:${Math.max(r - l, 3).toFixed(1)}%"></i>${dot}</div>
-      <span class="hi">${fmtT(d.temp_max_c)}</span>
+      <span class="day-cond">${esc(cond(d))}</span>
+      <span class="range"><span class="hi">${fmtT(d.temp_max_c)}</span>
+        <span class="lo">${fmtT(d.temp_min_c)}</span></span>
       <svg class="go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
     </button>`;
   }).join('');
@@ -645,7 +505,7 @@ function dailyBlock(days, nowTemp) {
   const n = list.length;                // 1..16: no source gives 21 days
   const head = EN ? `${n}-day forecast`
     : `Прогноз на ${n} ${n < 2 ? 'день' : n < 5 ? 'дня' : 'дней'}`;
-  return `<div class="card"><h2>${head}</h2>${rows}</div>`;
+  return `<section class="card outlook"><h2 class="sr">${head}</h2>${rows}</section>`;
 }
 
 /* ---- the quiet strip -------------------------------------------------------
@@ -702,27 +562,29 @@ function render(d) {
     ? `<span class="hi">${fmtT(today.temp_max_c)}</span>`
       + ` / <span class="lo">${fmtT(today.temp_min_c)}</span>`
     : '';
-  const feels = c.feels_like_c != null && Math.round(c.feels_like_c) !== Math.round(c.temp_c)
-    ? tf('feelsLike', fmtT(c.feels_like_c)) : '';
-
-  setSky(c.icon, !!d.night);
-
-  // `data-i` names the glyph for the stylesheet, which lights a sun or a moon
-  // the way the home-screen icon is lit (§44).
-  const hero = `<div class="hero">
-    <div class="ic" data-i="${esc(c.icon || '')}">${icon(c.icon)}</div>
-    <div class="t">${fmtT(c.temp_c)}</div>
-    <div class="cond">${esc(cond(c))}</div>
-    ${range ? `<div class="sub">${range}</div>` : ''}
+  const feels = c.feels_like_c != null ? tf('feels', fmtT(c.feels_like_c)) : '';
+  const rain = rainMessage(view, d);
+  const metrics = [
+    [t('wind'), c.wind_ms != null ? num(c.wind_ms) + ' ' + t('ms')
+      : c.wind_dir === 'штиль' ? shortDir(c.wind_dir) : '—'],
+    [t('humidity'), c.humidity_pct != null ? Math.round(c.humidity_pct) + '%' : '—'],
+    [t('pressure'), c.pressure_mmhg != null ? Math.round(c.pressure_mmhg) + ' ' + t('mmHg') : '—'],
+  ];
+  $('reading').innerHTML = `<div class="t">${fmtT(c.temp_c).replace(/^\+/, '')}</div>
+    <div class="cond sr">${esc(cond(c))}</div>
+    ${range ? `<div class="sub sr">${range}</div>` : ''}
     ${feels ? `<div class="feels">${feels}</div>` : ''}
-  </div>${sourceStrip(d, active)}`;
+    ${rain ? `<div class="hero-rain">${icon('rail-rain')}<span>${esc(rain)}</span></div>` : ''}`;
+  $('hero-facts').innerHTML = metrics.map(([label, value]) =>
+    `<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`).join('');
+  $('hero-facts').hidden = false;
 
-  $('content').innerHTML = hero
-    + hourlyBlock(view.hourly, view.nowcast)
-    // Under the hourly card, never above the hero: the temperature stays first.
+  $('content').innerHTML = sourceStrip(d, active)
+    + hourlyBlock(view.hourly)
     + a2hsBlock()
-    + dailyBlock(view.daily, c.temp_c)
+    + dailyBlock(view.daily)
     + factsBlock(c, today);
+  observeHours();
   // A city picked from search keeps the geocoder's spelling: the server only
   // learns its coordinates, and would transliterate «Париж» as Parizh.
   $('city').textContent = EN && state.place && state.place.adhoc && state.place.name_en
@@ -749,11 +611,14 @@ function fitCity() {
   const over = h.scrollWidth / h.clientWidth;
   if (over > 1) {
     const full = parseFloat(getComputedStyle(h).fontSize);
-    h.style.fontSize = Math.max(full * 2 / 3, Math.floor(full / over)) + 'px';
+    h.style.fontSize = Math.max(full * 2 / 3, Math.floor(full * (h.clientWidth - 4) / h.scrollWidth)) + 'px';
   }
 }
 
 function renderError(d) {
+  $('reading').textContent = '';
+  $('hero-facts').hidden = true;
+  observeHours();
   // No reason here: «Что не так» below carries it, and the card repeated it.
   $('content').innerHTML = `<div class="card err">
     <p>${t('noWeather')}</p></div>`;
@@ -1071,6 +936,7 @@ function openScreen(name, arg) {
   $('screen-title').innerHTML = spec.title
     + (spec.sub ? `<small>${spec.sub}</small>` : '');
   body.innerHTML = spec.html;
+  observeHours();
   body.scrollTop = at;
   if (already) return true;
 
@@ -1107,7 +973,11 @@ function closeScreen() {
   current = null;
   // Emptied only after it has finished sliding out, or the screen goes blank
   // in front of you for the length of the animation.
-  setTimeout(() => { if (!current) $('screen-body').innerHTML = ''; }, pushMs());
+  setTimeout(() => {
+    if (current) return;
+    $('screen-body').innerHTML = '';
+    observeHours();
+  }, pushMs());
 }
 
 function push(name, arg) {
@@ -1157,8 +1027,7 @@ function cssVar(name) {
 }
 
 function setThemeColor(c) {
-  const meta = document.getElementById('theme-color');
-  if (meta && c) meta.setAttribute('content', c);
+  document.getElementById('theme-color').content = c;
 }
 
 let lastQuery = '';
@@ -1451,7 +1320,7 @@ SCREENS.day = (date) => {
   if (active === 'yandex' && !deep) fetchDeeper(active, date);
   const hours = (deep && deep.hours) || hoursOn(view.hourly, date, tz);
   const curve = hours.length >= 2
-    ? hourlyBlock(hours, null, { title: t('hourly'),
+    ? hourlyBlock(hours, { title: t('hourly'),
                                  markNow: date === cityToday() }) : '';
   const parts = partsBlock(day);
   const metrics = metricsBlock(deep ? { ...day, ...pickTruthy(deep) } : day);
@@ -1612,6 +1481,22 @@ function boot() {
   // Rotating the phone changes the sheet's height, and every detent is a
   // fraction of it. Without this the sheet keeps yesterday's offset and sits
   // at no detent at all.
+  const appearance = matchMedia('(prefers-color-scheme: light)');
+  const syncThemeColor = () => setThemeColor(cssVar('--bg'));
+  appearance.addEventListener('change', syncThemeColor);
+  syncThemeColor();
+  document.addEventListener('scroll', (e) => {
+    if (e.target.classList?.contains('hours')) updateHourEdges(e.target);
+  }, { capture: true, passive: true });
+  document.addEventListener('click', (e) => {
+    const button = e.target.closest('[data-hour-step]');
+    if (!button || button.disabled) return;
+    const strip = button.parentElement.querySelector('.hours');
+    const width = strip.querySelector('.hour').getBoundingClientRect().width;
+    const col = Math.round(strip.scrollLeft / width) + Number(button.dataset.hourStep) * Math.round(strip.clientWidth / width);
+    strip.scrollLeft = col * width;
+    updateHourEdges(strip);
+  });
   window.addEventListener('resize', () => { fitCity(); if (current) goDetent(detent); });
   $('btn-refresh').addEventListener('click', () => load(state.place));
 

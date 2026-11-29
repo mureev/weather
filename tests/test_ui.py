@@ -46,7 +46,6 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import ClassVar
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -56,20 +55,8 @@ from app.sun import zone
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# Read out of `app.js` rather than restated here. A copy of a table is a table
-# that disagrees with the original the first time someone adds a condition.
-FX_TABLE = set(re.findall(
-    r"^\s*'([a-z-]+)':\s*\[", (ROOT / "static" / "app.js").read_text(
-        encoding="utf-8").split("const FX_OF")[1].split("};")[0], re.M))
-
-# The conditions the sky rains or snows for: any whose layers include a `p`
-# (precipitation) one. Read from the sky's table rather than from the curve's,
-# so the test for rain under the curve checks the curve against the sky -- a
-# new wet condition added to one and not the other fails, in either direction.
-FALLING = {k for k, layers in re.findall(
-    r"'([a-z-]+)':\s*\[([^\]]*)\]", (ROOT / "static" / "app.js").read_text(
-        encoding="utf-8").split("const FX_OF")[1].split("};")[0])
-    if "'p " in layers}
+WET_ICONS = {"drizzle", "rain-light", "rain", "rain-heavy", "thunder",
+             "hail", "sleet", "snow-light", "snow", "snow-heavy"}
 
 # Imported lazily rather than with `importorskip` at module scope, so these
 # tests are always *collected* even where they cannot run. Collection count is
@@ -333,12 +320,14 @@ class TestRendersAtAll:
               return {fs: parseFloat(getComputedStyle(h).fontSize),
                       cut: h.scrollWidth - h.clientWidth,
                       top: document.querySelector('.hero').getBoundingClientRect().top}; })()""")
+        # Exercise the minimum supported width where the long name needs to shrink.
+        page.set_viewport_size({"width": 320, "height": 852})
         short = look()
         page.evaluate("state.data.place.name = 'Петропавловск-Камчатский';"
                       " render(state.data); 0")
         long = look()
-        assert short["fs"] == 30 and short["cut"] <= 0
-        assert 20 <= long["fs"] < 30, f"the long name is {long['fs']}px"
+        assert short["fs"] >= 20 and short["cut"] <= 0
+        assert short["fs"] * 2 / 3 <= long["fs"] <= short["fs"]
         assert long["cut"] <= 0, "the long name is still cut off"
         assert long["top"] == short["top"], "the hero moved with the font"
 
@@ -379,12 +368,34 @@ class TestRendersAtAll:
         box = page.locator(".hcurve polyline").bounding_box()
         assert box and box["width"] > 100, "the line disappeared on a flat series"
 
-    def test_day_rows_have_range_bars(self, page):
-        assert page.locator(".day .bar i").count() == page.locator(".day").count()
-        if not _fixtures_share_a_day():
-            pytest.skip(MIXED)
-        # Today's row carries a dot at the current temperature.
-        assert page.locator(".day .bar u").count() == 1
+    def test_day_rows_keep_both_temperatures(self, page):
+        rows = page.locator(".day")
+        assert rows.count() >= 5
+        assert rows.locator(".range .hi").count() == rows.count()
+        assert rows.locator(".range .lo").count() == rows.count()
+
+    @pytest.mark.parametrize("query", ["ru", "en"])
+    def test_long_day_conditions_fit_at_320px(self, browser, server, query):
+        ctx = browser.new_context(viewport={"width": 320, "height": 800})
+        pg = _pin(ctx.new_page())
+        pg.goto(f"{server}?lang={query}", wait_until="networkidle")
+        pg.wait_for_selector(".hero .t")
+        pg.evaluate("""() => {
+          const view = state.data.sources[document.querySelector('.src.sel').dataset.src];
+          Object.assign(view.daily[0], {icon:'thunder', condition:'Сильный дождь с грозой',
+            temp_max_c: -25, temp_min_c: -33});
+          render(state.data);
+        }""")
+        first = pg.locator(".day").first
+        assert first.locator(".day-cond").inner_text() == (
+            "Thunderstorm" if query == "en" else "Сильный дождь с грозой")
+        assert first.locator(".day-cond").evaluate(
+            "e => e.scrollWidth <= e.clientWidth + 1")
+        assert first.locator(".range").inner_text().split() == ["−25°", "−33°"]
+        assert pg.evaluate("document.documentElement.scrollWidth === innerWidth")
+        first.click()
+        pg.wait_for_selector(".screen.open")
+        ctx.close()
 
     def test_both_halves_of_the_harness_agree_what_day_it_is(self, page):
         """A test of the pins, not of the app -- and it belongs here because
@@ -418,7 +429,7 @@ class TestRendersAtAll:
 def _draw(page, hours):
     """An hourly card drawn from hand-made hours, in place of the forecast."""
     page.evaluate("(hs) => { document.getElementById('content').innerHTML ="
-                  " hourlyBlock(hs, null); }", hours)
+                  " hourlyBlock(hs); observeHours(); }", hours)
 
 
 def _hour(time, temp_c, icon, mm=None, prob=None):
@@ -426,159 +437,87 @@ def _hour(time, temp_c, icon, mm=None, prob=None):
             "precip_mm": mm, "precip_prob": prob}
 
 
-# Each streaked column, read off the drawing: the pattern it is filled with --
-# its tile's area, and whether it draws rain, snow or both -- and its opacity.
-_WET_COLUMNS = """() => [...document.querySelectorAll('#content .hcurve .rain rect')]
-  .map(r => { const p = document.getElementById(
-                r.getAttribute('fill').match(/#([^)]+)/)[1]);
-              return {x: +r.getAttribute('x'), op: +r.getAttribute('opacity'),
-                      tile: p.width.baseVal.value * p.height.baseVal.value,
-                      rain: p.innerHTML.includes('--rain'),
-                      snow: p.innerHTML.includes('--snow')}; })"""
-
-
-class TestRainFallsFromTheCurve:
-    """Whether it will rain in the next couple of hours is what the hours get
-    opened for, and it used to be the quietest thing on the card: a figure in
-    the 11.5px row under the times, and on Yandex, whose strip has icons and no
-    numbers, two drops inside a 26px cloud. Now it falls from the line --
-    streaks where it rains, dots where it snows -- with density for how hard
-    and opacity for how sure (DECISIONS.md §43)."""
-
-    def test_the_hours_that_rain_are_the_hours_that_carry_rain(self, page):
-        """Checked on all three recordings, because each says "wet" its own
-        way: Yandex with icons alone, Gismeteo in millimetres, Open-Meteo with
-        a probability. A streak is matched to the column under it by where it
-        is drawn, not by its index, so one that slides off its hour fails too.
-
-        A recording is not required to be wet. It used to be, per source, and
-        the October one caught Yandex on a dry morning: the test refused to
-        run, as if the weather were a defect in the fixture. A dry recording is
-        checked the other way -- nothing drawn, which is the promise below on
-        real markup -- and the icon-only path keeps its own hand-made hours in
-        `test_snow_is_dots_sleet_is_both_and_rain_is_streaks`. What would check
-        nothing at all is every recording dry, and that is still refused.
-        """
-        wet = []
-        for src in ("yandex", "gismeteo", "openmeteo"):
-            tab = page.locator(f'.src[data-src="{src}"]')
-            if tab.is_disabled():
-                continue
-            tab.click()
-            hours = page.evaluate(
-                "(s) => JSON.parse(localStorage.getItem('yw.payload'))"
-                ".sources[s].hourly", src)
+class TestPrecipitationRail:
+    def test_the_marked_hours_agree_with_each_source(self, page):
+        found_wet = False
+        for source in page.locator("#srcs .src:not([disabled])").all():
+            key = source.get_attribute("data-src")
+            source.click()
+            hours = page.evaluate("(key) => state.data.sources[key].hourly", key)
             shown = [h for h in hours[:24] if h.get("temp_c") is not None]
-            want = {i for i, h in enumerate(shown)
-                    if h.get("icon") in FALLING
-                    or (h.get("precip_mm") or 0) >= 0.1
-                    or (h.get("precip_prob") or 0) >= 40}
-            got = page.evaluate("""() => {
-              const mid = (e) => { const b = e.getBoundingClientRect();
-                                   return b.x + b.width / 2; };
-              const cols = [...document.querySelectorAll('#content .hour')].map(mid);
-              return [...document.querySelectorAll('#content .hcurve .rain rect')]
-                .map(r => cols.findIndex(c => Math.abs(c - mid(r)) < 1)); }""")
-            if want:
-                wet.append(src)
-            assert -1 not in got, f"{src}: a streak sits between two columns"
-            assert sorted(got) == sorted(want), (
-                f"{src}: rain drawn under columns {sorted(got)}, "
-                f"but the wet hours are {sorted(want)}")
-        assert wet, "no recording has a wet hour; the streaks matched nothing"
+            if len(shown) < 2:
+                continue
+            want = {i for i, h in enumerate(shown) if h.get("icon") in WET_ICONS
+                    or (h.get("precip_mm") or 0) >= 0.1 or (h.get("precip_prob") or 0) >= 40}
+            runs = page.locator("#content .wet-run").evaluate_all(
+                "els => els.map(e => [+e.dataset.start, +e.dataset.end])")
+            got = [i for start, end in runs for i in range(start, end)]
+            assert got == sorted(want), key
+            found_wet |= bool(want)
+        assert found_wet, "none of the recorded forecasts has precipitation"
 
-    def test_a_dry_day_is_the_card_it_always_was(self, page):
-        """The owner's condition for having this at all: nothing changes when
-        nothing falls. Open-Meteo puts 10-35% on hours that stay dry, and a
-        trace of 0.05 mm is not rain anyone would dress for."""
+    def test_dry_hours_leave_the_rail_empty(self, page):
         _draw(page, [_hour("12:00", 16, "clear", 0, 10),
                      _hour("13:00", 17, "partly", 0.05, 35),
                      _hour("14:00", 18, "cloudy", 0, 30),
-                     _hour("15:00", 18, "overcast", None, None)])
-        drawn = page.evaluate(
-            "document.querySelectorAll('#content .hcurve .rain,"
-            " #content .hcurve pattern, #content .hcurve clipPath').length")
-        assert drawn == 0, "a dry day grew rain markup"
+                     _hour("15:00", 18, "overcast")])
+        assert page.locator(".wet-run").count() == 0
 
-    def test_snow_is_dots_sleet_is_both_and_rain_is_streaks(self, page):
-        """The icons draw rain as slanted strokes and snow as dots, and so
-        does the sky. Snow drawn as rain says the wrong thing about what to
-        wear, and an hour with no icon but millimetres below freezing is snow.
-        """
+    def test_rain_joins_adjacent_hours_but_keeps_other_precipitation_distinct(self, page):
         _draw(page, [_hour("09:00", -3, "snow"), _hour("10:00", 0, "sleet"),
-                     _hour("11:00", 2, "rain"), _hour("12:00", -4, "overcast", 0.6)])
-        cols = page.evaluate(_WET_COLUMNS)
-        assert [(c["rain"], c["snow"]) for c in cols] == [
-            (False, True), (True, True), (True, False), (False, True)]
+                     _hour("11:00", 2, "rain"), _hour("12:00", 2, "rain-heavy"),
+                     _hour("14:00", 4, "rain"), _hour("15:00", -4, "overcast", 0.6),
+                     _hour("16:00", 1, "hail")])
+        runs = page.locator(".wet-run").evaluate_all(
+            "els => els.map(e => [e.dataset.kind, +e.dataset.start, +e.dataset.end])")
+        assert runs == [["snow", 0, 1], ["mix", 1, 2], ["rain", 2, 4],
+                        ["rain", 4, 5], ["snow", 5, 6], ["hail", 6, 7]]
 
-    def test_harder_is_denser_and_less_sure_is_fainter(self, page):
-        """Millimetres where the source gives them, the icon's word where it
-        does not -- Yandex never does -- and its probability, where it has one,
-        as opacity. The numbers in the row underneath become a shape before
-        they are read."""
-        _draw(page, [_hour("10:00", 12, "rain", 0.2, 90),
-                     _hour("11:00", 12, "rain", 1.0, 90),
-                     _hour("12:00", 12, "rain", 3.0, 90),
-                     _hour("13:00", 12, "rain", 3.0, 45),
-                     _hour("14:00", 12, "rain-light"),
-                     _hour("15:00", 12, "rain-heavy")])
-        light, moderate, heavy, maybe, icon_light, icon_heavy = page.evaluate(
-            _WET_COLUMNS)
-        assert light["tile"] > moderate["tile"] > heavy["tile"]
-        assert maybe["tile"] == heavy["tile"] and maybe["op"] < heavy["op"]
-        assert icon_light["tile"] > icon_heavy["tile"]
-        assert icon_light["op"] == icon_heavy["op"] == 1, \
-            "an icon is a forecast, not a maybe"
+    def test_the_drop_stays_with_a_rain_interval_after_scrolling(self, page):
+        _draw(page, [_hour(f"{10 + i}:00", 12 - i, "rain" if 2 <= i < 7 else "clear")
+                     for i in range(8)])
+        run = page.locator(".wet-run")
+        page.wait_for_function("document.querySelector('.wet-run').hasAttribute('data-mark')")
+        before = run.locator("span").bounding_box()
+        page.locator('[data-hour-step="1"]').click()
+        page.wait_for_function("parseFloat(document.querySelector('.wet-run').style.getPropertyValue('--lead')) > 100")
+        after = run.locator("span").bounding_box()
+        strip = page.locator(".hours").bounding_box()
+        assert after["x"] < before["x"]
+        assert abs(after["x"] - strip["x"]) < 2
+        assert after["width"] >= 14
+        assert after["y"] >= page.locator(".hcurve").bounding_box()["y"] + 47
 
-    def test_rain_at_the_coldest_hour_still_has_room_to_fall(self, page):
-        """The band under the curve is 8px tall at the strip's coldest hour,
-        and rain that comes with a cold front comes exactly then -- the
-        temperature falls as it arrives. A draft drew that hour as a 3.5px
-        sliver; the streaks keep 12px above the floor whatever the line does.
-        """
-        _draw(page, [_hour("13:00", 17, "partly"), _hour("14:00", 17, "cloudy"),
-                     _hour("15:00", 15, "rain-light", 0.4),
-                     _hour("16:00", 12, "rain-heavy", 2.8),
-                     _hour("17:00", 11, "rain", 1.2),
-                     _hour("18:00", 10, "rain-light", 0.3)])
-        w = page.evaluate("hourWidth()")      # read back, not restated
-        h = float(page.locator("#content .hcurve").get_attribute("height"))
-        pts = [tuple(map(float, p.split(","))) for p in page.locator(
-            "#content .hcurve clipPath polygon").get_attribute("points").split()]
-        coldest = next(y for x, y in pts if abs(x - (5 * w + w / 2)) < 0.5 and y < h)
-        assert h - coldest >= 12, f"{h - coldest:.1f}px of rain at the coldest hour"
-
-    def test_each_curve_clips_to_its_own_line(self, page):
-        """The forecast and an open day each draw a curve, and both are in the
-        document at once. With shared ids, the day's rain would be clipped to
-        the forecast's line -- or vanish with it."""
-        page.evaluate("(hs) => { document.getElementById('content').innerHTML ="
-                      " hourlyBlock(hs, null) + hourlyBlock(hs.slice().reverse(),"
-                      " null); }",
-                      [_hour("10:00", 9, "rain"), _hour("11:00", 15, "clear"),
-                       _hour("12:00", 11, "snow-light", 0.2)])
-        homes = page.evaluate("""() => [...document.querySelectorAll('.hcurve .rain')]
-          .map(g => { const id = g.getAttribute('clip-path').match(/#([^)]+)/)[1];
-                      return document.getElementById(id).closest('svg')
-                             === g.closest('svg'); })""")
-        assert homes == [True, True]
-
-    def test_what_falls_reads_on_the_card_in_both_schemes(self, page, light_page):
-        """Non-text contrast, 3:1 against the card (WCAG 1.4.11). The snow
-        that reads on a navy card is near-white, and near-white on the light
-        scheme's white card would be 1.1:1 -- which is why light mode has a
-        pair of its own."""
+    def test_the_rail_reads_against_the_canvas_in_both_schemes(self, page, light_page):
         for pg in (page, light_page):
-            got = pg.evaluate("""() => { const d = document.createElement('i');
-              document.body.append(d);
-              const read = (v) => { d.style.color = `var(${v})`;
-                                    return getComputedStyle(d).color; };
-              const out = {rain: read('--rain'), snow: read('--snow'),
-                           card: read('--card')};
-              d.remove(); return out; }""")
-            for mark in ("rain", "snow"):
-                ratio = _contrast(got[mark], got["card"])
-                assert ratio >= 3, f"{mark} is {ratio:.2f}:1 on {got['card']}"
+            for token in ("--rain", "--snow"):
+                fg, bg = pg.evaluate("""token => {
+                  const el = document.createElement('span');
+                  el.style.color = `var(${token})`;
+                  document.body.append(el);
+                  const fg = getComputedStyle(el).color;
+                  el.remove();
+                  return [fg, getComputedStyle(document.documentElement).backgroundColor];
+                }""", token)
+                assert _contrast(fg, bg) >= 3
+
+    def test_rain_timing_uses_the_city_day_and_ignores_stale_text(self, page):
+        cases = page.evaluate("""() => {
+          const view = {current:{icon:'clear'}, nowcast:'Дождь с 16:00 до 17:30'};
+          const data = {fetched_at:'2026-11-15T14:00:00Z', place:{tz:'Europe/Moscow'}};
+          const now = Date.now;
+          try {
+            Date.now = () => new Date('2026-11-15T14:15:00Z').valueOf();
+            const inProgress = rainMessage(view, data);
+            Date.now = () => new Date('2026-11-15T20:45:00Z').valueOf();
+            const stale = rainMessage(view, data);
+            view.hourly = [{at: Date.parse('2026-11-15T21:00:00Z') / 1000,
+                            time:'2026-11-16T00:00', icon:'rain', temp_c:8}];
+            const tomorrow = rainMessage(view, data);
+            return [inProgress, stale, tomorrow];
+          } finally { Date.now = now; }
+        }""")
+        assert cases == ["Сейчас дождь", "", "Завтра дождь с 00:00"]
 
 
 class TestPrivacy:
@@ -920,7 +859,7 @@ class TestThePushedScreen:
         text = page.locator("#dbg").inner_text()
         assert not errors, f"the diagnostic threw: {errors}"
         for section in ("сборка", "display-mode", "холостой ход", "открытие:",
-                        "закрытие:", "верх экрана", "слоёв неба", "маска .fx",
+                        "закрытие:", "верх экрана", "rect .sky-art", "арт загружен",
                         "кто сверху", "круг", "зазор справа"):
             assert section in text, (
                 f"the diagnostic printed no {section!r} line -- it stopped "
@@ -1205,197 +1144,19 @@ class TestDayDetail:
         assert all(s.startswith(date) for s in stamps)
 
 
-class TestSky:
-    def test_the_sky_reflects_the_condition(self, page):
-        assert page.evaluate("document.documentElement.dataset.sky")
-
-    def test_the_star_field_actually_renders(self, page):
-        """It did not, for a while: the loop appended to the wrong variable and
-        the 60 stars it built were discarded. Invisible in a screenshot of a
-        dark background."""
-        page.evaluate("skyNow=null; setSky('clear-night'); 0")
-        page.wait_for_timeout(300)
-        assert page.locator("#sky .stars circle").count() == 60
-
-    # Every icon the back end can emit, which is what `setSky` is handed. The
-    # night forms are the three `sun.nightify` produces; the rest keep one
-    # spelling round the clock, which is exactly why the night flag has to
-    # arrive beside the icon rather than inside it.
-    EVERY_ICON: ClassVar[list[str]] = [
-        "clear", "clear-night", "partly", "partly-night", "cloudy",
-        "cloudy-night", "overcast", "fog", "drizzle", "rain-light", "rain",
-        "rain-heavy", "thunder", "hail", "sleet", "snow-light", "snow",
-        "snow-heavy"]
-
-    @pytest.mark.parametrize("icon", EVERY_ICON)
-    def test_every_condition_has_a_sky_of_its_own(self, page, icon):
-        """No icon may fall through to the default.
-
-        The old mapping collapsed eighteen conditions into seven, so drizzle
-        and a downpour drew the same rain and a thunderstorm drew rain as well.
-        The point of the second table is that the motion carries the intensity;
-        an icon that quietly lands on `cloudy-night` has lost that and looks
-        like a bug in the forecast rather than a gap in a lookup.
-        """
-        got = page.evaluate(
-            "(k) => { fxNow=null; setSky(k, false);"
-            " return [...document.querySelectorAll('#fx > *')]"
-            "   .map(e => e.getAttribute('class')); }", icon)
-        assert got, f"{icon} renders an empty sky"
-        assert icon in FX_TABLE, f"{icon} is not in FX_OF"
-
-    def test_the_intensities_are_told_apart(self, page):
-        """Drizzle, rain and a downpour have to differ in the thing a glance
-        picks up -- how fast and how dense -- not merely in the caption."""
-        seen = {}
-        for icon in ("drizzle", "rain", "rain-heavy"):
-            seen[icon] = page.evaluate(
-                "(k) => { fxNow=null; setSky(k, false);"
-                " const e = document.querySelector('#fx .p');"
-                " const s = getComputedStyle(e);"
-                " return [s.animationDuration, s.backgroundSize]; }", icon)
-        assert len({tuple(v) for v in seen.values()}) == 3, seen
-
-    def test_night_changes_the_weather_and_not_only_the_palette(self, page):
-        """Rain at midnight is still spelled `rain`, so without the envelope's
-        night flag the drops stay lit for noon.
-
-        Asserted on the drops, which are what the flag now reaches: it lands as
-        `data-night` on the root and the stylesheet keys off it. The cloud layer
-        this used to read is gone -- see `FX_OF`.
-        """
-        look = ("(n) => { fxNow=null; setSky('rain', n);"
-                " return getComputedStyle(document.querySelector('#fx .rain'))"
-                "   .backgroundImage; }")
-        day, night = page.evaluate(look, False), page.evaluate(look, True)
-        assert day != night, f"the drops look the same at midnight: {day}"
-        assert page.evaluate("document.documentElement.hasAttribute('data-night')")
-
-    @pytest.mark.parametrize("icon", ["overcast", "cloudy", "rain", "fog", "clear"])
-    def test_no_seam_where_the_status_bar_strip_ends(self, page, icon):
-        """The band across the top of the phone, reported twice, asserted in
-        pixels because two rounds of reasoning about it were both wrong.
-
-        `.edge-top` is ten points of flat `--sky1` painted over the sky so iOS
-        has an opaque element to sample for the status-bar tint. Every sky
-        effect lives *under* those ten points and *over* everything below, so
-        anything that brightens the sky brightens it starting at exactly y=10
-        and the phone draws a hard line there. Measured on the render at the
-        time: rgb(35,44,64) above, rgb(41,50,70) below, six per channel with no
-        ramp between them -- small on paper, and the first thing the eye finds
-        on an OLED at night.
-
-        Neither the DOM nor the computed styles show this; the elements are all
-        exactly where they should be. Only the pixels show it, so the pixels
-        are what this reads. Anything above three levels in one step, anywhere
-        in the top sixty points, is an edge somebody will see.
-        """
-        Image = pytest.importorskip("PIL.Image", reason="pillow not installed")
-        page.evaluate("(k) => { fxNow=null; setSky(k, false); }", icon)
-        page.wait_for_timeout(250)
-        # Six points in from the left edge, not the middle: the city name sits
-        # in the middle and white text is a step of two hundred levels, which
-        # is a true reading of something this test is not about.
-        shot = page.screenshot(clip={"x": 0, "y": 0, "width": 20, "height": 70})
-        im = Image.open(io.BytesIO(shot)).convert("RGB")
-        col = [im.getpixel((6, y)) for y in range(im.size[1])]
-        jumps = [(y, col[y - 1], col[y]) for y in range(1, len(col))
-                 if max(abs(a - b)
-                        for a, b in zip(col[y - 1], col[y], strict=True)) >= 3]
-        assert not jumps, (
-            f"{icon}: a visible step down the top of the screen at "
-            f"{[j[0] for j in jumps]} -- {jumps[0][1]} then {jumps[0][2]}. "
-            f"The sky effect starts under `.edge-top` and the mask's top hold "
-            f"is too short to clear it.")
-
-    def test_nothing_animates_a_property_the_compositor_cannot_run(self, page):
-        """`transform` and `opacity` only.
-
-        Anything else -- `background-position`, `top`, `filter` -- is a job for
-        the main thread on every frame, and the main thread here is drawing a
-        temperature curve. This reads the keyframes out of the stylesheet
-        rather than trusting the rules, because a `@keyframes` block is where
-        such a property actually gets in.
-        """
-        props = page.evaluate("""() => {
-          const out = new Set();
-          for (const sheet of document.styleSheets)
-            for (const rule of sheet.cssRules)
-              if (rule instanceof CSSKeyframesRule)
-                for (const kf of rule.cssRules)
-                  for (const p of kf.style) out.add(p);
-          return [...out]; }""")
-        allowed = {"transform", "opacity", "visibility",
-                   # The one exception, and it is bounded: `sheen` is the
-                   # loading skeleton, which exists only until the first render
-                   # and is the one moment on this page when the main thread has
-                   # nothing else to do.
-                   "background-position-x", "background-position-y"}
-        assert set(props) <= allowed, f"animated off the compositor: {props}"
-        assert "transform" in props, "no keyframes read at all; check the query"
-
-    @pytest.mark.parametrize("icon", ["rain", "snow", "hail", "fog"])
-    def test_a_falling_layer_travels_exactly_one_tile(self, page, icon):
-        """The bug this whole rewrite is about, asserted as arithmetic.
-
-        A pattern that repeats every P pixels may only be translated by a whole
-        multiple of P, or the wrap is a jump. The rain used an angled
-        `repeating-linear-gradient` whose 46px period was 190px measured
-        *vertically*, while the animation moved 168px -- so every 0.85s the
-        screen twitched 22 pixels sideways, which is what a person watching it
-        described as the lines jerking.
-
-        The fix is structural: the vertical repeat is `background-size`'s
-        height, the travel is the same custom property, and the slant is a
-        skew, which leaves the vertical period alone. So this compares the two
-        numbers the browser actually resolved. If they ever part, the seam is
-        back.
-        """
-        page.evaluate("(k) => { fxNow=null; setSky(k, false); }", icon)
-        page.wait_for_timeout(150)
-        rows = page.evaluate("""() =>
-          [...document.querySelectorAll('#fx .p, #fx .b')].map(e => {
-            const s = getComputedStyle(e);
-            return [s.backgroundSize, s.getPropertyValue('--tile').trim()]; })""")
-        assert rows, f"{icon} has no falling layer"
-        for size, tile in rows:
-            # `background-size: 26px 40px` -> the vertical repeat is 40px.
-            # A fog band has no background-size; its repeat is the gradient's
-            # own last stop, which is also `--tile`.
-            if size and size != "auto":
-                assert size.split()[-1] == tile, (
-                    f"{icon}: the pattern repeats every {size.split()[-1]} but "
-                    f"the animation travels {tile} -- the loop will jump")
-            assert tile.endswith("px"), f"{icon}: --tile is {tile!r}, not px"
-
-    def test_reduced_motion_stops_all_of_it(self, browser, server):
-        """Stopped, not stripped: the still frame of any of these is a
-        legitimate picture of the weather."""
-        ctx = browser.new_context(viewport={"width": 393, "height": 852},
-                                  color_scheme="dark", locale="ru-RU",
-                                  reduced_motion="reduce")
-        pg = _pin(ctx.new_page())
-        pg.goto(server, wait_until="networkidle")
-        pg.wait_for_selector(".hero .t", timeout=10_000)
-        pg.evaluate("fxNow=null; setSky('snow-heavy', true); 0")
-        pg.wait_for_timeout(200)
-        names = pg.evaluate(
-            "[...document.querySelectorAll('#fx *')]"
-            ".map(e => getComputedStyle(e).animationName)")
-        ctx.close()
-        assert names, "nothing rendered, so nothing was tested"
-        assert set(names) == {"none"}, f"still moving under reduce: {names}"
-
-    def test_theme_color_follows_the_sky(self, page):
-        """So the status bar and the app-switcher card match the gradient
-        instead of a hardcoded colour that drifts out of sync."""
-        page.evaluate("skyNow=null; setSky('clear-night'); 0")
-        page.wait_for_timeout(200)
-        night = page.evaluate("document.getElementById('theme-color').content")
-        page.evaluate("skyNow=null; setSky('clear-day'); 0")
-        page.wait_for_timeout(200)
-        day = page.evaluate("document.getElementById('theme-color').content")
-        assert night != day and night.startswith("#")
+class TestAppearanceEdges:
+    def test_theme_color_updates_when_the_device_switches_appearance(self, page):
+        def color():
+            return page.locator("#theme-color").get_attribute("content")
+        dark = color()
+        page.emulate_media(color_scheme="light")
+        page.wait_for_function("(before) => document.getElementById('theme-color').content !== before",
+                               arg=dark)
+        light = color()
+        page.emulate_media(color_scheme="dark")
+        page.wait_for_function("(before) => document.getElementById('theme-color').content !== before",
+                               arg=light)
+        assert color() == dark
 
     def test_the_strips_ios_samples_exist_and_match_the_sky(self, page):
         """Reported three times, and the first two fixes aimed at a mechanism
@@ -1439,53 +1200,6 @@ class TestSky:
             assert css["bg"] == want, \
                 f"{cls} is {css['bg']}, the sky there is {want}"
 
-    @pytest.mark.parametrize("sky", ["clear-day", "cloudy-day", "overcast",
-                                     "rain", "snow", "clear-night"])
-    def test_the_canvas_continues_the_sky_rather_than_interrupting_it(
-            self, page, sky):
-        """The one that hid behind nightfall for six attempts.
-
-        `html`'s gradient is `background-size: 100% 100%, no-repeat`, so it
-        covers the viewport and stops. On this phone the viewport is 59pt
-        shorter than the display, and those 59 points get the root's
-        `background-color` — permanently, on every screen. It was `--sky2`,
-        which is the gradient's colour at its 62% stop, so the bottom of the
-        display wore a strip of the *middle* of the sky.
-
-        Invisible at night, because `clear-night` and `cloudy-night` both set
-        `--sky2: #0a1020` and so does `--sky3`. Every measurement taken while
-        chasing this was taken in the evening. The first daylight screenshot
-        showed the strip at (25,35,59) under content faded to (11,16,32).
-
-        Parametrised over every sky for that reason and no other: one palette
-        agreeing proves nothing here, and the two that agree are the two that
-        were looked at.
-        """
-        # `html` carries `transition: background-color 1.2s`, so a computed
-        # colour read straight after switching skies is a frame from the middle
-        # of a fade. Suppressed rather than waited out -- the question here is
-        # which colour the rule resolves to, not how it gets there.
-        got = page.evaluate(
-            "(() => { const s = document.createElement('style');"
-            "  s.textContent = 'html{transition:none!important}';"
-            "  document.head.appendChild(s); window.__t = s; })()")
-        got = page.evaluate(
-            f"(() => {{ document.documentElement.dataset.sky = '{sky}';"
-            "  const h = getComputedStyle(document.documentElement);"
-            "  const d = document.createElement('div');"
-            "  d.style.color = h.getPropertyValue('--sky3').trim();"
-            "  document.body.appendChild(d);"
-            "  const bg = getComputedStyle(d).color; d.remove();"
-            "  return {canvas: h.backgroundColor, bg,"
-            "          grad: h.backgroundImage}; })()")
-        assert got["canvas"] == got["bg"], (
-            f"with a {sky} sky the canvas is {got['canvas']} but the gradient "
-            f"ends on {got['bg']} — so the strip below the viewport is a slice "
-            f"of the middle of the sky stuck to the bottom of the display")
-        assert got["grad"].rstrip(")").endswith(got["bg"] + " 100%"), (
-            "the canvas gradient no longer ends on --sky3; the assertion above "
-            "is now comparing against the wrong end of it")
-
     def test_the_screens_fade_ends_on_the_colour_the_strip_is_painted(self, page):
         """Two values that have to be the same colour or the fix does nothing.
 
@@ -1525,20 +1239,6 @@ class TestSky:
         bot = page.locator(".edge-bot").bounding_box()
         assert top["y"] <= 2, f"the top strip sits {top['y']}px down"
         assert bot["y"] + bot["height"] >= h - 2, "the bottom strip is not at the bottom"
-
-    def test_the_canvas_carries_the_same_gradient_as_the_sky(self, page):
-        """One flat colour cannot match a gradient at both ends, and the canvas
-        is what iOS paints into the notch, the overscroll bounce and -- on
-        recent versions -- the strips behind Safari's own bars. Painted
-        `--sky1`, it matched the notch and turned the bottom strip into a pale
-        band floating under a dark page. Both now read the same variable, so
-        they cannot drift."""
-        canvas = page.evaluate(
-            "getComputedStyle(document.documentElement).backgroundImage")
-        sky = page.evaluate(
-            "getComputedStyle(document.querySelector('.sky')).backgroundImage")
-        assert "gradient" in canvas
-        assert canvas == sky, "the canvas and the sky have drifted apart"
 
     def test_the_sheet_reaches_the_bottom_and_matches_what_is_beyond_it(self, page):
         """The load-bearing test of the whole affair. Three assertions, and the
@@ -1606,120 +1306,6 @@ class TestSky:
             "getComputedStyle(document.documentElement).backgroundColor")
         assert bg not in ("rgba(0, 0, 0, 0)", "transparent"), \
             "the notch and the overscroll bounce will render black"
-
-
-class TestTheHeroIsLitLikeTheIcon:
-    """The home-screen icon is this glyph on this sky with a warm glow behind
-    its sun, and the hero is now the same picture (DECISIONS.md §44): warm
-    behind a sun, cool behind a moon, and nothing where the glyph has neither.
-
-    Which glyphs have one is read off the symbols -- a sun is a circle in
-    `i-clear`'s colour, a moon a path in `i-clear-night`'s -- rather than
-    listed here: the stylesheet lists them, by name, and a second list in this
-    file would agree with it by construction and prove nothing. The bolt under
-    a thundercloud is the sun's yellow too; it is a path, and lightning is not
-    lit.
-
-    And then the pixels, because a style is not a picture (§14): a glow that
-    computes perfectly and is painted under the sky, or over the sun, passes
-    every assertion about its style.
-    """
-
-    # The sky's own motion and its 1.2s change of colour are stopped, so that
-    # two shots a moment apart differ by the glow and nothing else.
-    STILL = "html,.sky{transition:none!important} #fx{visibility:hidden!important}"
-
-    LOOK = """(key) => {
-      const d = state.data, v = d.sources[pickSource(d)];
-      v.current.icon = key; d.night = key.endsWith('-night'); render(d);
-      const sym = (k) => document.getElementById('i-' + k);
-      const sunC = sym('clear').querySelector('circle').getAttribute('fill');
-      const moonC = sym('clear-night').querySelector('path').getAttribute('fill');
-      const sun = [...sym(key).querySelectorAll('circle')]
-        .find(c => c.getAttribute('fill') === sunC);
-      const moon = [...sym(key).querySelectorAll('path')]
-        .find(p => p.getAttribute('fill') === moonC);
-      let box = null;
-      if (moon) {     // a crescent's extent, in the symbol's own units
-        const t = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        t.setAttribute('viewBox', '0 0 32 32');
-        t.style.cssText = 'position:absolute;width:32px;height:32px';
-        t.appendChild(moon.cloneNode());
-        document.body.appendChild(t);
-        const b = t.firstChild.getBBox();
-        box = [b.x, b.y, b.x + b.width, b.y + b.height];
-        t.remove();
-      }
-      const ic = document.querySelector('.hero .ic');
-      const g = getComputedStyle(ic, '::before'), r = ic.getBoundingClientRect();
-      return {lit: g.content !== 'none', bg: g.backgroundImage, size: ic.offsetWidth,
-              box: [r.left, r.top],
-              at: [parseFloat(g.left) + parseFloat(g.width) / 2,
-                   parseFloat(g.top) + parseFloat(g.height) / 2],
-              sun: sun && ['cx', 'cy', 'r'].map(a => +sun.getAttribute(a)),
-              moon: box}; }"""
-
-    @staticmethod
-    def _px(page, x, y, *styles):
-        """One pixel of the viewport, with `styles` applied for the shot."""
-        Image = pytest.importorskip("PIL.Image", reason="pillow not installed")
-        tags = [page.add_style_tag(content=c) for c in styles]
-        shot = page.screenshot(clip={"x": int(x), "y": int(y), "width": 1, "height": 1})
-        for t in tags:
-            t.evaluate("e => e.remove()")
-        return Image.open(io.BytesIO(shot)).convert("RGB").getpixel((0, 0))
-
-    # And the question mark, which is what a condition nobody recognised draws.
-    # The first version keyed the glow off the sky, whose fallback for such a
-    # condition is a cloudy night -- so the question mark was moonlit.
-    @pytest.mark.parametrize("key", [*TestSky.EVERY_ICON, "unknown"])
-    def test_the_glyph_is_lit_by_its_own_sun_or_moon(self, page, key):
-        page.add_style_tag(content=self.STILL)
-        got = page.evaluate(self.LOOK, key)
-        source = got["sun"] or got["moon"]
-        # Painted, and painted where it says: the middle of the glow with the
-        # glyph out of the way, lit and unlit. An unlit glyph is sampled at
-        # the middle of its box, where a glow would have to be.
-        bx, by = got["box"]
-        mx, my = (bx + got["at"][0], by + got["at"][1]) if got["lit"] \
-            else (bx + got["size"] / 2, by + got["size"] / 2)
-        bare = ".hero .ic svg{visibility:hidden!important}"
-        off = ".hero .ic::before{display:none!important}"
-        step = max(abs(a - b) for a, b in zip(
-            self._px(page, mx, my, bare), self._px(page, mx, my, bare, off),
-            strict=True))
-        assert (step >= 20) if source else (step <= 1), (
-            f"{key}: the glow moves the sky behind the glyph by {step} levels "
-            f"-- {'it is styled but not painted' if source else 'something is lit'}")
-        assert got["lit"] == bool(source), (
-            f"{key}: the hero is {'lit' if got['lit'] else 'dark'} but its glyph "
-            f"{'has' if source else 'has no'} sun or moon -- the stylesheet's "
-            f"list of lit glyphs has drifted from the glyphs")
-        if not source:
-            return
-        r, _, b = _rgba(got["bg"])[:3]
-        assert (r > b) == bool(got["sun"]), (
-            f"{key}: a {'sun' if got['sun'] else 'moon'} lit "
-            f"{'warm' if r > b else 'cool'} ({got['bg'][:60]}...)")
-        # Where the light comes from, in the symbol's 32 units.
-        x, y = (v * 32 / got["size"] for v in got["at"])
-        if got["sun"]:
-            cx, cy, rad = got["sun"]
-            dist = ((x - cx) ** 2 + (y - cy) ** 2) ** .5
-            assert dist <= rad, (
-                f"{key}: the glow is centred {dist:.1f} units from the sun, "
-                f"whose radius is {rad} -- it lights the cloud, not the sun")
-            # Under the sun, not over it: the middle of the disc is the same
-            # colour with the glow and without.
-            sx, sy = (bx + cx * got["size"] / 32, by + cy * got["size"] / 32)
-            assert self._px(page, sx, sy) == self._px(page, sx, sy, off), (
-                f"{key}: the glow tints the sun itself -- it is painted over "
-                f"the glyph instead of behind it")
-        else:
-            x0, y0, x1, y1 = got["moon"]
-            assert x0 <= x <= x1 and y0 <= y <= y1, (
-                f"{key}: the glow is centred at ({x:.1f}, {y:.1f}), off the "
-                f"moon at {[round(v, 1) for v in got['moon']]}")
 
 
 def _srgb(text: str) -> tuple[float, float, float] | None:
@@ -1790,19 +1376,11 @@ class TestTheInstalledAppsStatusBar:
     is given to draw it with, in every state the app can be in.
     """
 
-    @pytest.mark.parametrize("sky", ["clear-day", "cloudy-day", "overcast",
-                                     "rain", "snow", "clear-night"])
-    def test_under_the_clock_the_canvas_is_the_top_of_the_sky(self, installed, sky):
-        """Over every sky, for §26's reason: the night skies are the ones where
-        the top and the foot are nearly the same colour, so a canvas set to the
-        wrong end looks right at exactly the hour most screenshots get taken."""
-        installed.add_style_tag(content="html{transition:none!important}")
-        installed.evaluate(f"document.documentElement.dataset.sky = '{sky}'; 0")
+    @pytest.mark.parametrize("scheme", ["dark", "light"])
+    def test_under_the_clock_the_canvas_matches_the_top_edge(self, installed, scheme):
+        installed.emulate_media(color_scheme=scheme)
         got = installed.evaluate(_CANVAS_AND_TOP)
-        assert _near(_srgb(got["canvas"]), _srgb(got["top"])), (
-            f"with a {sky} sky the installed app's canvas is {got['canvas']} "
-            f"and the top of the sky is {got['top']}: iOS tints the blur under "
-            f"the status bar with the canvas, so that is a band across the clock")
+        assert _near(_srgb(got["canvas"]), _srgb(got["top"]))
 
     def test_the_canvas_dims_with_the_sheet_and_comes_back(self, installed):
         """A sheet puts the scrim over the sky, so the sky under the clock is
@@ -1936,44 +1514,10 @@ def light_page(browser, server):
 
 
 class TestItIsLegibleInDaylight:
-    """Light mode is the surfaces, and the sky stays the sky (DECISIONS.md §40).
-
-    It used to have a light sky of its own, deep at the top -- iOS draws white
-    status-bar glyphs over it under `black-translucent` -- and near-white by
-    the middle of the screen, which is exactly where the conditions and the
-    source strip sit. Measured on the pixels, the white text there read at
-    1.4 to 3.1:1 on every one of the seven skies, and nothing had failed:
-    the test that guarded it asked whether the *colours* were light, never
-    whether they read against what was behind them.
-
-    So the sky is one picture in both appearances and light mode changes the
-    cards and the sheets. Two halves of that are tested here: the sky really
-    is the same, and everything on it -- and on the cards over it -- reads at
-    WCAG AA on the pixels, on every sky, in both schemes.
-    """
-
-    SKY_BORNE = ("#city", ".hero .t", ".hero .cond", ".hero .feels",
-                 ".src.sel", "#stamp")
-    # On the sheet, which is flat `--bg` -- near-white in this scheme. This
-    # list used to be SKY_BORNE, from when the day was a full-screen push
-    # painted with the sky, and the test kept asserting "light" after the
-    # sheet went flat: white on #eef2fa, 1.1:1, green. A colour is not
-    # legible or illegible on its own; only against what is behind it.
     ON_SHEET = ("#screen-title", ".dayhero .r", ".dayhero .c",
                 ".screen .src:not(.sel)", ".screen .src.sel b")
-
-    def test_the_sky_is_the_same_in_both_appearances(self, page, light_page):
-        """The premise of everything below. A light-scheme rule that moves a
-        sky colour brings back the pale middle, and with it every reading on
-        the sky -- so this compares the resolved gradient on every palette."""
-        look = """(sky) => { document.documentElement.dataset.sky = sky;
-          const h = getComputedStyle(document.documentElement);
-          return ['--sky1', '--sky2', '--sky3'].map(v => h.getPropertyValue(v).trim())
-            .concat(getComputedStyle(document.querySelector('.sky')).backgroundImage); }"""
-        for sky in ("clear-day", "clear-night", "cloudy-day", "cloudy-night",
-                    "overcast", "rain", "snow"):
-            dark, light = page.evaluate(look, sky), light_page.evaluate(look, sky)
-            assert dark == light, f"{sky}: dark {dark} but light {light}"
+    BARE = ("#content *,.hero *,.foot *{color:transparent!important;"
+            "-webkit-text-fill-color:transparent!important}")
 
     def test_text_on_the_sheet_contrasts_with_the_sheet(self, light_page):
         light_page.locator(".day[data-day]").nth(2).click()
@@ -1985,69 +1529,6 @@ class TestItIsLegibleInDaylight:
             assert got >= 4.5, (
                 f"{sel} is {colour} on the sheet's {bg}: {got:.2f}:1")
 
-    def test_the_top_of_the_sky_really_is_dark(self, light_page):
-        """iOS draws the status bar's glyphs white over this, whatever the
-        appearance. If the sky ever opens out at the top, this should fail
-        before the ones under it start lying."""
-        sky1 = light_page.evaluate(
-            "getComputedStyle(document.documentElement)"
-            ".getPropertyValue('--sky1').trim()")
-        assert _luma(sky1) < 140, f"--sky1 is {sky1}; light text will not read"
-
-    def test_text_on_the_sky_is_light(self, light_page):
-        """Nothing on the sky takes a colour from the palette, which in this
-        scheme is ink for white cards."""
-        for sel, colour in _colours(light_page, self.SKY_BORNE).items():
-            assert _luma(colour) > 170, (
-                f"{sel} renders {colour} in light mode, on a navy sky -- it "
-                f"has picked up a palette colour; give it white at an alpha")
-
-    def test_text_on_a_card_stays_dark(self, light_page):
-        """The other half. Blanket-whitening everything would make the metric
-        table invisible instead, which is the same bug facing the other way."""
-        light_page.locator(".day[data-day]").nth(2).click()
-        light_page.wait_for_selector(".screen.open")
-        colour = _colours(light_page, [".card h2"])[".card h2"]
-        assert _luma(colour) < 170, f"card text is {colour} on a white card"
-
-    def test_a_glyph_on_a_white_card_still_has_a_body(self, light_page):
-        """The glyphs wear the icon's colours, which were chosen for a navy sky
-        (§44): its cloud is #dfe7f7, 1.2:1 on white -- a hairline outline with
-        nothing inside it, and in the ten days the glyph is the only thing
-        that says what the weather is. The light scheme dims every glyph on a
-        card one step. Read off the pixels, since the filter that does it is
-        exactly the kind of rule a tidy-up removes."""
-        Image = pytest.importorskip("PIL.Image", reason="pillow not installed")
-        el = light_page.locator(".day svg.wi").first
-        card = light_page.evaluate(
-            "getComputedStyle(document.querySelector('.card')).backgroundColor")
-        paper = tuple(int(v) for v in _rgba(card)[:3])
-        shot = Image.open(io.BytesIO(el.screenshot())).convert("RGB")
-        # The commonest colour that is not the card: the body of the cloud, or
-        # of the sun on a clear day.
-        body = next(c for _, c in sorted(shot.getcolors(1 << 16), reverse=True)
-                    if max(abs(a - b) for a, b in zip(c, paper, strict=True)) > 8)
-        got = _contrast(f"rgb{body}", card)
-        assert got >= 1.6, (
-            f"the glyph's body is rgb{body} on the card's {card}: {got:.2f}:1 "
-            f"-- an outline with nothing in it")
-
-    # What sits on the sky, what sits at its foot, and the quietest text on
-    # the cards over it -- the cards are glass, so the sky reaches them too.
-    ON_SKY: ClassVar[list[str]] = [
-        "#city", ".hero .t", ".hero .cond", ".hero .sub .hi", ".hero .sub .lo",
-        ".hero .feels", ".src:not(.sel)", ".src:not(.sel) b", ".src.sel",
-        ".src.sel b", "#content h2", ".hour .hh", ".hour .hp"]
-    ON_CARD: ClassVar[list[str]] = [
-        "#content h2", ".day .d small", ".day .lo", ".fact .k", ".fact .v small"]
-    AT_FOOT: ClassVar[list[str]] = ["#stamp", "#btn-refresh", "#btn-lang"]
-    # The textures are moving specks a pixel wide; the flat haze and the
-    # sun's glow are kept, at full strength, since reduced motion stops them
-    # at their brightest.
-    BARE = ("#content *,.top *,.foot,.foot *{color:transparent!important;"
-            "-webkit-text-fill-color:transparent!important}"
-            ".sky .p,.sky .b,.sky .stars{display:none!important}")
-
     @staticmethod
     def _worst(pg, sels, Image):
         """Each selector's first element in view, against every pixel behind
@@ -2056,7 +1537,7 @@ class TestItIsLegibleInDaylight:
         found = pg.evaluate("""(sels) => sels.map(s => {
             const e = [...document.querySelectorAll(s)].find(n => {
               const r = n.getBoundingClientRect();
-              return r.width > 2 && r.top >= 0 && r.bottom <= innerHeight; });
+              return getComputedStyle(n).visibility === 'visible' && r.width > 2 && r.top >= 0 && r.bottom <= innerHeight; });
             if (!e) return null;
             const r = e.getBoundingClientRect(), c = getComputedStyle(e);
             let op = 1;
@@ -2080,52 +1561,33 @@ class TestItIsLegibleInDaylight:
         return out
 
     @pytest.mark.parametrize("scheme", ["dark", "light"])
-    def test_everything_on_the_sky_reads_at_aa_on_every_sky(
-            self, browser, server, scheme):
-        """4.5:1, or 3:1 for the hero's 96px temperature, on the pixels.
+    def test_the_art_card_and_forecast_text_read_on_the_pixels(self, browser, server, scheme):
+        from PIL import Image
 
-        Over a gradient there is no one background to compute against, so
-        this asks the render, the way the banner's test does: on each of the
-        seven skies the text is made transparent and every pixel behind it is
-        scored. Three places, because the sky is fixed to the viewport and the
-        page moves over it -- the hero at rest, a card scrolled up to where
-        the sky is brightest, and the footer at its foot."""
-        Image = pytest.importorskip("PIL.Image", reason="pillow not installed")
-        ctx = browser.new_context(viewport={"width": 393, "height": 852},
-                                  color_scheme=scheme, locale="ru-RU",
-                                  reduced_motion="reduce")
+        ctx = browser.new_context(viewport={"width": 393, "height": 852}, color_scheme=scheme)
         pg = _pin(ctx.new_page())
         pg.goto(server, wait_until="networkidle")
-        pg.wait_for_selector(".hero .t", timeout=10_000)
-        pg.add_style_tag(content="html,.sky{transition:none!important}")
-        # Gismeteo's tab: its recording is the one the clock is pinned to, so
-        # its hero carries today's high and low (AGENTS.md, "Where this was
-        # left"). Yandex's begins tomorrow at this instant and has no range.
-        # And a feels-like that differs, since that line is drawn only then:
-        # the question is the colour of the line, not the weather.
-        pg.evaluate("chooseSource('gismeteo');"
-                    " const c = state.data.sources.gismeteo.current;"
-                    " c.feels_like_c = c.temp_c - 3; render(state.data); 0")
-        low = {}
-        for sky, icon in (("clear-day", "clear"), ("cloudy-day", "partly"),
-                          ("overcast", "overcast"), ("rain", "rain"),
-                          ("snow", "snow"), ("clear-night", "clear-night"),
-                          ("cloudy-night", "partly-night")):
-            pg.evaluate("([k, n]) => { skyNow = null; fxNow = null; setSky(k, n); }",
-                        [icon, "night" in sky])
-            for where, sels in (("top", self.ON_SKY), ("card", self.ON_CARD),
-                                ("foot", self.AT_FOOT)):
-                pg.evaluate({"top": "window.scrollTo(0, 0)",
-                             "card": "window.scrollTo(0, document.querySelectorAll"
-                                     "('.card')[1].getBoundingClientRect().top"
-                                     " + scrollY - 70)",
-                             "foot": "window.scrollTo(0, 1e6)"}[where])
-                pg.wait_for_timeout(60)
-                for sel, (got, need) in self._worst(pg, sels, Image).items():
-                    if got < need:
-                        low[(sky, where, sel)] = round(got, 2)
-        ctx.close()
+        pg.wait_for_selector(".hero .t")
+        pg.wait_for_function("document.querySelector('.sky-art').naturalWidth > 0")
+        pg.evaluate("""() => {
+          const view = state.data.sources[document.querySelector('.src.sel').dataset.src];
+          view.current.feels_like_c = 4;
+          view.hourly[0] = {...view.hourly[0], at: Date.now() / 1000, time: '12:00',
+                           icon: 'rain', temp_c: 4};
+          render(state.data);
+        }""")
+        selectors = ("#city", ".hero .t", ".hero .feels", ".hero-rain span",
+                     ".hero-facts dt", ".hero-facts dd", ".src.sel", ".hour .hh")
+        low = {sel: round(got, 2)
+               for sel, (got, need) in self._worst(pg, selectors, Image).items() if got < need}
         assert not low, f"{scheme}: below WCAG AA on the pixels: {low}"
+        assert pg.locator(".sky-art").evaluate("e => e.getAnimations().length") == 0
+        ctx.close()
+
+    def test_the_cloud_art_is_in_the_offline_shell(self, page):
+        page.wait_for_function("navigator.serviceWorker.controller !== null")
+        assert page.evaluate("""async () =>
+            !!await caches.match(new URL('clouds.avif', location.href).href)""")
 
 
 class TestNothingScrollsThatShouldNotScroll:
@@ -2220,7 +1682,7 @@ class TestTheDayScreenSitsWhereTheForecastDoes:
         Two earlier versions of this test lived here, one asserting `inset: 0`
         and one asserting a full-height box, and both passed throughout the
         whole investigation. A desktop browser cannot see this bug, so the
-        assertions that matter are the colour ones in `TestSky`.
+        assertions that matter are the colour ones in `TestAppearanceEdges`.
         """
         # Opened first, and that is not boilerplate: the version of this test
         # before the sheet measured the *closed* panel and passed, because a
@@ -2737,7 +2199,7 @@ class TestItWorksWithoutAFingerOrALargeScreen:
             ["0°", "0°", "−1°"]
         heads = page.evaluate("""[1, 3, 10].map((n) => dailyBlock(
             Array.from({length: n}, (_, i) => ({date: `2026-09-1${i}`,
-              temp_max_c: 5, temp_min_c: 1})), null).match(/<h2>([^<]*)/)[1])""")
+              temp_max_c: 5, temp_min_c: 1}))).match(/<h2[^>]*>([^<]*)/)[1])""")
         assert heads == ["Прогноз на 1 день", "Прогноз на 3 дня",
                          "Прогноз на 10 дней"]
 

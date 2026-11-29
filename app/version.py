@@ -28,7 +28,7 @@ from pathlib import Path
 STATIC = Path(__file__).resolve().parent.parent / "static"
 
 # Files the service worker precaches. Changing any of them must invalidate it.
-SHELL_FILES = ("index.html", "app.js", "sw.js")
+SHELL_FILES = ("index.html", "app.js", "sw.js", "clouds.avif")
 
 
 def shell_hash() -> str:

@@ -6,7 +6,7 @@ A self-hosted, ad-free weather app for an iPhone. The phone talks only to your
 server; your server talks to the weather sites. No App Store, no Apple Developer
 licence, and no upstream ever sees the phone's IP.
 
-The owner directs; Claude Code builds — see [How this was built](#how-this-was-built).
+The owner directs; coding agents build — see [How this was built](#how-this-was-built).
 
 Default city Yoshkar-Ola, text search for anywhere else, and a **My location**
 button when you want *here*. In Russian or English, whichever the phone
@@ -17,14 +17,15 @@ Three independent sources — **Яндекс**, **Gismeteo**, **Open-Meteo** —
 together and switchable with one tap.
 
 <p align="center">
-  <img src="docs/forecast.png" width="295" alt="The forecast screen in English: Yoshkar-Ola, +9° and overcast, light rain from 10:00 to 22:00, the three sources as tabs with their own temperatures, and an hourly chart">
+  <img src="docs/forecast.png" width="295" alt="Clouds forecast in English: an illustrated card for current conditions, three source tabs and an hourly temperature chart">
   &nbsp;
-  <img src="docs/day.png" width="295" alt="Today opened as a sheet over the forecast: +12° / +10°, light rain, each source's range for the day on its tab, and the day by morning, afternoon and evening">
+  <img src="docs/day.png" width="295" alt="Today opened as a sheet over the forecast, with the selected source’s temperature range and conditions through the day">
 </p>
 <p align="center"><sub>Rendered by <code>python -m tools.phone --readme</code> at the iPhone's 393×852 view, from the recorded Yandex and Gismeteo pages; Open-Meteo's numbers are the mock's stand-in.</sub></p>
 
 Compressed, the shell — page, script and service worker, with a stand-in
 payload — stays under a byte budget that `tests/test_api.py` holds it to. The
+illustration is a separate 40 kB AVIF cached for offline launches. The
 process's cache is bounded, and that is tested too. The image's 34 MB of dependencies is
 a measurement recorded in `DECISIONS.md` §18, not a test.
 
@@ -187,65 +188,24 @@ There is no rung on which the app serves a number it does not believe.
 
 ## The front end
 
-No framework, no build step, no dependencies. Three files.
+The **Clouds** card combines a static illustration with the current temperature
+and readings for wind, humidity and pressure. The canvas and sheets follow the
+device's light or dark appearance. The status-area strips match the canvas in
+both modes. The interface uses the browser's preferred Russian or English and
+keeps an explicit language choice locally.
 
-**The sky is one gradient painted three times** — on the page, on the browser
-canvas (what iOS fills the notch and the overscroll bounce with), and as two
-invisible solid-colour strips at the viewport edges, which is the only thing
-iOS 26 Safari will read when it tints the areas behind its own status bar and
-toolbar. It ignores `theme-color` and samples a fixed element's
-*background-color*, so a gradient is invisible to it (`DECISIONS.md` §14).
+The card puts **the start of the next rain** beside the current temperature
+when the selected source has a current nowcast or a dated hourly forecast.
+A bare hour cannot identify a day after midnight. The chart shows adjacent wet
+hours as a single line with a drop at its visible start. Snow, mixed
+precipitation and hail have separate marks. The hourly strip scrolls
+horizontally with a temperature curve, four complete columns in view, and
+keyboard-accessible page controls. The daily list below shows the condition and
+both temperatures. See `DECISIONS.md` §47.
 
-**The hero has no card** — it sits on an animated, condition-aware sky. That is
-not decoration: a box with four lines in it reads as *empty*, whereas the same
-four lines on a sky read as *calm*.
-
-Eighteen conditions, each with its own motion, on two axes that are deliberately
-kept apart. `SKY_OF` collapses them into **seven colours**, because a palette
-wants to be coarse — drizzle and a downpour are the same shade of grey, and
-pretending otherwise makes the app flicker between near-identical blues on every
-refresh. `FX_OF` keeps all eighteen, because the **motion** is where the
-difference lives: thin and slow through dense and fast, so how hard it is
-raining is legible from across the room without focusing on a number. Clear days
-get a sun glow, clear nights a star field, fog gets bands that breathe, and
-overcast gets a flat tint whose only variable is brightness.
-
-Three rules hold it in check, each learned the hard way and each recorded beside
-the line it governs: **`transform` and `opacity` only** (a test reads every
-`@keyframes` block and fails on a third property); **seamless by construction**,
-since a pattern repeating every *P* pixels may only be translated by a multiple
-of *P* (§30); and **out of the way of the text**, in a masked wrapper that holds
-clear of the status-bar strip and fades before the cards (§29).
-
-`prefers-reduced-motion` stops all of it and keeps the colour — stopped, not
-stripped, because the still frame of each is a legitimate picture of the
-weather.
-
-The **night flag rides on the envelope**, not on any source: only `clear`,
-`partly` and `cloudy` carry the hour inside their icon, so rain at midnight is
-still spelled `rain` and its drops were being lit for noon. It is derived from
-solar position like everything else here, never from "the hour looks late" —
-this is Yoshkar-Ola, where June is light at eleven and December dark at four.
-
-**Icons know what time it is.** Two of the three sources ship no day/night
-information whatsoever, so the sun is computed from the coordinates and the
-clock rather than read or guessed — see `DECISIONS.md` §13, and note that the
-tests check it against Gismeteo's own published sunrise and sunset.
-
-**The app is drawn from its icon.** The home-screen icon is the forecast's own
-partly-cloudy glyph on the clear day's sky, with a warm glow behind its sun. So
-every weather glyph wears the icon's colours, the hero's sun or moon gives off the
-icon's light, and a clear day is the icon's gradient; a test holds the PNG and
-the stylesheet to each other (`DECISIONS.md` §44).
-
-**Hourly is a curve**, not a row of numbers, with the label riding the line —
-"is it getting warmer or colder" is the actual question, and a line answers it
-before you read a figure. **Rain falls from it**: streaks under the line where
-an hour is wet, dots where it snows, denser the harder it falls, so "will it
-rain in the next two hours" is answered before the row of figures beneath is
-read (`DECISIONS.md` §43). **Day rows have range bars** showing where each day's
-low-to-high sits inside the whole period, so "is Thursday the cold one" needs no
-arithmetic.
+Forecast symbols share a flat cloud silhouette and follow the app's appearance.
+The icons with a day and night form use the place's solar position
+(`DECISIONS.md` §13). The home screen retains its separate install icon.
 
 **Tapping a day opens a sheet**, and so does tapping the city name. One
 navigation primitive, built on `history.pushState` — which is the point rather
@@ -459,7 +419,7 @@ app/
     gismeteo.py      id registry, M.state, typed attrs
     openmeteo.py     the JSON API; no key
     geocode.py       text city search
-static/              index.html, app.js, sw.js, debug.js, icons — no build step
+static/              index.html, app.js, sw.js, debug.js, clouds.avif, icons — no build step
 docs/                the two screenshots at the top of this page
 tests/               parsers, degradation, invariants, docs, API, transport, browser
 tools/               diagnostics (see tools/README.md)
@@ -470,7 +430,7 @@ The contract for whoever builds next: **[AGENTS.md](AGENTS.md)**.
 
 ## How this was built
 
-The owner directs; Claude Code builds. Most commits carry a
+The owner directs; coding agents build. Most commits carry a
 `Co-Authored-By: Claude` trailer, and the arrangement shapes this repository
 more than any framework could.
 

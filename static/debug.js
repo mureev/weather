@@ -93,11 +93,7 @@
    * the measurement: walk down the first 160 points of the screen and report
    * every place the *owner* of that pixel changes.
    *
-   * `elementFromPoint` answers with the topmost hit-testable element, and
-   * `pointer-events:none` layers are invisible to it -- `.sky` and `.edge`
-   * both are -- so their rectangles are printed separately rather than
-   * inferred. Between the two, a band has nowhere to hide: either some element
-   * starts or stops at its edge, or the sky's own box does not reach the top.
+   * Report the region Safari samples and the start of the artwork separately.
    */
   function skyBand() {
     say(INFO, '— верх экрана —', '');
@@ -118,30 +114,14 @@
         fmt(got) + '  /  ' + fmt(want) + '  (шторка ' + r1(s * 100) + '%)');
     }
 
-    for (const sel of ['.sky', '.sky .fx', '.edge-top', '.wrap']) {
+    for (const sel of ['.edge-top', '.wrap', '.sky-art']) {
       const b = box(sel);
       say(b ? INFO : BAD, 'rect ' + sel,
         b ? `top ${r1(b.top)} h ${r1(b.height)}  ${rgb(sel)}` : 'нет элемента');
     }
-
-    // Every effect layer, with the box it actually occupies and its opacity --
-    // a layer that stops short of the top is the band, by definition.
-    const layers = [...document.querySelectorAll('#fx > *')];
-    say(layers.length ? INFO : BAD, 'слоёв неба', layers.length || 'ни одного');
-    for (const el of layers) {
-      const b = el.getBoundingClientRect();
-      const cs = getComputedStyle(el);
-      say(INFO, '  ' + (el.getAttribute('class') || el.tagName.toLowerCase()),
-        `top ${r1(b.top)} h ${r1(b.height)} op ${r1(parseFloat(cs.opacity))}`);
-    }
-
-    // The mask is the thing most likely to be drawing the edge, and it is not
-    // visible in any rectangle -- so print it verbatim and let a human read it.
-    const fx = document.querySelector('.sky .fx');
-    if (fx) {
-      const cs = getComputedStyle(fx);
-      say(INFO, 'маска .fx', cs.maskImage || cs.webkitMaskImage || 'нет');
-    }
+    const art = document.querySelector('.sky-art');
+    say(art && art.naturalWidth ? OK : BAD, 'арт загружен',
+      art ? art.naturalWidth + ' × ' + art.naturalHeight : 'нет элемента');
 
     // The walk. Only transitions are printed: a run of identical owners is
     // one line, so this stays short enough to photograph.
@@ -234,21 +214,10 @@
     say(INFO, 'vh/dvh', lenOf('100vh') + ' / ' + lenOf('100dvh'));
     say(INFO, 'svh/lvh', lenOf('100svh') + ' / ' + lenOf('100lvh'));
     say(INFO, 'ниже вьюпорта', (screen.height - window.innerHeight) + 'pt');
-    // The canvas paints everything below the viewport; if it disagrees with
-    // the sheet there is a permanent band along the bottom of the display --
-    // when there is anything below the viewport at all. In light mode the two
-    // differ on purpose (DECISIONS.md §40): a light sheet, and a navy sky
-    // whose canvas nothing shows while the viewport is the whole display.
     const canvas = rgb(':root'), sheet = rgb('#screen');
     const hidden = screen.height - window.innerHeight <= 0;
     say(canvas === sheet || hidden ? OK : BAD, 'канва = лист', canvas + '  /  ' + sheet
       + (canvas !== sheet && hidden ? '  (канвы не видно)' : ''));
-    /* Which end of the sky the canvas must match depends on where it shows
-     * (DECISIONS.md §41). In Safari that is the bottom: the strip behind the
-     * toolbar, and the bounce. In the installed app it is the top, because iOS
-     * tints the blur under the clock with it -- anything but `--sky1` there is
-     * a band across the status bar, and with the canvas light at one end the
-     * page must not bounce at the other. */
     if (installed()) {
       const top = skyTop();
       say(near(chans(canvas), top) ? OK : BAD, 'канва = верх неба',

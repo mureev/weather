@@ -2767,6 +2767,29 @@ small pushes and the cut ever makes trimming refuse a page.
 
 ---
 
+## 47. Clouds puts current conditions inside a static illustration
+
+**Decision.** Give the current reading a fixed illustrated card. Its details
+stay over a dark wash at the foot of the art, with the location and temperature
+over its lighter upper corner. Use the device appearance for the canvas, sheets
+and forecast glyphs, with the normal system status bar for the installed app.
+The AVIF is same-origin and participates in the service worker shell hash so
+an installed app receives a replacement illustration even when code is unchanged.
+
+Show the next rain on the card from a fresh nowcast or a verified forecast
+instant within 24 hours. A probability-only signal is phrased as a possibility.
+Preserve the source's weather values, independent temperature tabs and day
+detail. The hourly temperature chart keeps the same grid as its labels, while
+precipitation moves to a thin rail beneath it. Adjacent hours of the same
+precipitation share a mark. Keep the icon, temperature and time together at the
+scroll edges. In the daily list, let long condition text wrap within its column
+so that both temperatures remain readable at 320 CSS pixels.
+
+**What would reverse it.** Replace the single illustration with weather-specific
+art when the scenes have been reviewed at the card's real crop in both modes.
+Revisit the rail if people still need a legend to tell when rain starts. Claims
+about timing still require a recent nowcast or a date from the source.
+
 ## Traps that cost real time
 
 Kept because each was invisible until it wasn't.
