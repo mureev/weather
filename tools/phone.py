@@ -97,14 +97,10 @@ VIEW = (393, 852)
 INSET_TOP, INSET_BOTTOM = 59, 34
 DSF = 3
 
-# `env()` cannot be assigned, so the two places the stylesheet spends the
-# insets are overridden by hand. Keep this in step with index.html: if a third
-# rule starts reading a safe-area inset, it belongs here too or the shot is
-# quietly wrong in the same direction as the bug.
+# Supply the measured safe area to the same rules the phone uses.
 INSETS = f"""
-  body {{ padding-top: {INSET_TOP}px !important;
-          padding-bottom: {INSET_BOTTOM}px !important; }}
-  .screen {{ top: {INSET_TOP + 10}px !important; }}
+  :root {{ --safe-top: {INSET_TOP}px; }}
+  body {{ padding-bottom: {INSET_BOTTOM}px !important; }}
 """
 
 # The phone runs the *installed* app, and the stylesheet has rules for that

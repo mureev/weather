@@ -1384,6 +1384,24 @@ class TestTheInstalledAppsStatusBar:
         got = installed.evaluate(_CANVAS_AND_TOP)
         assert _near(_srgb(got["canvas"]), _srgb(got["top"]))
 
+    def test_the_top_strip_covers_scrolled_content_below_the_safe_area(self, installed):
+        installed.add_style_tag(content=":root{--safe-top:59px}")
+        before = installed.evaluate("""() => {
+          const edge = document.querySelector('.edge-top').getBoundingClientRect();
+          const hero = document.querySelector('.hero').getBoundingClientRect();
+          return {edge: edge.bottom, hero: hero.top};
+        }""")
+        assert before["edge"] == before["hero"] and before["edge"] > 59
+
+        after = installed.evaluate("""() => {
+          document.scrollingElement.scrollTop = 120;
+          const edge = document.querySelector('.edge-top');
+          const y = edge.getBoundingClientRect().bottom;
+          return {scroll: scrollY, covers: document.elementFromPoint(30, y - 2) === edge,
+                  clear: document.elementFromPoint(30, y + 2) !== edge};
+        }""")
+        assert after["scroll"] == 120 and after["covers"] and after["clear"]
+
     def test_the_canvas_dims_with_the_sheet_and_comes_back(self, installed):
         """A sheet puts the scrim over the sky, so the sky under the clock is
         darker -- and a canvas left at the undimmed colour would tint the blur

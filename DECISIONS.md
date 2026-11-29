@@ -2791,6 +2791,16 @@ current wind speed, humidity and pressure. Today's detail screen already
 has the sunrise, sunset and UV index when that source provides them, while
 the current wind direction can differ from the day's forecast direction.
 
+Give the selected source a short centred mark and leave a larger gap to the
+hourly symbols. Keep current temperatures on all source tabs so their
+estimates can be compared at a glance.
+
+An installed iPhone can apply its scroll-edge treatment beyond the reported
+safe area. Use one opaque, fixed strip to cover the affected area during
+scrolling and line up the initial forecast inset with it. The modal sheet
+respects the same clearance. Regular Safari keeps its own edge sampling and
+the native document scroll remains in place.
+
 **What would reverse it.** Replace the single illustration with weather-specific
 art when the scenes have been reviewed at the card's real crop in both modes.
 Revisit the rail if people still need a legend to tell when rain starts. Claims
