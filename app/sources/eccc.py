@@ -70,7 +70,9 @@ def _wind(wind: dict) -> tuple[float | None, str | None]:
 
 def _days(group, tz: ZoneInfo, now: dt.datetime) -> list[Day]:
     issued = instant(_en(group, "timestamp"))
-    if not dt.timedelta(minutes=-10) <= now - issued <= dt.timedelta(hours=18):
+    # Citypage can publish its scheduled bulletin shortly before the timestamp
+    # printed on it. Keep the separate, stricter freshness check on observations.
+    if not dt.timedelta(minutes=-20) <= now - issued <= dt.timedelta(hours=18):
         raise ParseError("stale ECCC daily issuance")
     base, today = issued.astimezone(tz).date(), now.astimezone(tz).date()
     days: dict[dt.date, Day] = {}

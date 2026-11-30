@@ -3151,6 +3151,18 @@ local conditions, particularly near coasts or abrupt terrain.
 
 [DWD station catalogue](https://www.dwd.de/DE/leistungen/met_verfahren_mosmix/mosmix_stationskatalog.cfg?view=nasPublication&nn=16102) · [MOSMIX KML format](https://www.dwd.de/EN/ourservices/met_application_mosmix/mosmix_kml_format_description.pdf?__blob=publicationFile&v=4)
 
+## 66. Accept early publication of a scheduled ECCC bulletin
+
+The extended production canary caught an Ottawa Citypage forecast published
+at least 12 minutes before the daily bulletin's scheduled timestamp. The
+observation and hourly series were fresh, but the 10-minute tolerance dropped
+the entire source. Allow up to 20 minutes for the daily bulletin only. Keep
+the hourly window and the observation and old-bulletin limits.
+
+**What would reverse it.** Restore the tighter tolerance if Citypage reports
+actual publication time, or use separate publication and validity timestamps
+if both become available in the feed.
+
 ## Traps that cost real time
 
 Kept because each was invisible until it wasn't.

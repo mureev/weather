@@ -71,6 +71,22 @@ def test_eccc_route_requires_the_correct_city_not_a_nearby_foreign_result():
         eccc.parse((payload, site), place, dt.datetime(2026, 11, 30, tzinfo=dt.UTC), None)
 
 
+def test_eccc_accepts_a_bulletin_published_shortly_before_its_scheduled_time():
+    group = {
+        "timestamp": {"en": "2026-11-30T16:00:00Z"},
+        "forecasts": [
+            {"period": {"value": {"en": weekday}},
+             "abbreviatedForecast": {"textSummary": {"en": "Overcast"}}}
+            for weekday in ("Monday", "Tuesday")
+        ],
+    }
+    tz = ZoneInfo("America/Toronto")
+    now = dt.datetime(2026, 11, 30, 15, 48, tzinfo=dt.UTC)
+    assert [day.date for day in eccc._days(group, tz, now)] == ["2026-11-30", "2026-12-01"]
+    with pytest.raises(ParseError, match="stale ECCC daily issuance"):
+        eccc._days(group, tz, now - dt.timedelta(minutes=9))
+
+
 def test_regional_failure_cannot_hide_the_global_forecast(monkeypatch):
     place = cities.ad_hoc(61.22, -149.90)
 
