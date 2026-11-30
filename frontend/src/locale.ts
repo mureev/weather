@@ -103,6 +103,7 @@ const STR: Record<string, readonly [string, string]> = {
   sources: ['Источники прогноза', 'Forecast sources'],
   locating: ['Определяем местоположение…', 'Finding your location…'],
   myLoc: ['Моё местоположение', 'My location'],
+  nearby: ['Рядом', 'Nearby'],
   found: ['Найдено', 'Results'],
   foundCount: ['Результатов: %1', 'Results: %1'],
   nothing: ['Город не найден. Уточните название или добавьте страну.', 'City not found. Check the name or add a country.'],
