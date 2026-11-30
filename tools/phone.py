@@ -192,7 +192,8 @@ async def main(port=8097, mode="ok"):
             # The large detent has to be driven, not scrolled to: at the medium
             # one the body does not scroll at all, so a scrollTop write is a
             # no-op and the "bottom" shot silently duplicates the "top" one.
-            await pg.evaluate("goDetent('large')")
+            if await pg.locator("#screen").get_attribute("data-detent") == "mid":
+                await pg.locator("#sheet-grab").click()
             await pg.wait_for_timeout(700)
             await shoot(pg, "sheet-large", strip)
             await pg.evaluate(

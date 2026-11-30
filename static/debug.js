@@ -372,7 +372,10 @@
       opener?.focus({ preventScroll: true });
     };
     close.addEventListener('click', dismiss);
-    el.addEventListener('keydown', (e) => handleDialogKeys(e, dismiss));
+    el.addEventListener('keydown', (e) => {
+      if (window.YW_DIAGNOSTICS) window.YW_DIAGNOSTICS.handleDialogKeys(e, dismiss);
+      else if (e.key === 'Escape') dismiss();
+    });
     header.append(title, close);
     const pre = document.createElement('pre');
     pre.lang = 'ru';
@@ -424,12 +427,12 @@
   }
 
   async function run() {
-    if (current) return;
+    if (document.querySelector('#screen.open')) return;
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     environment();
 
     const idle = await idlePacing(400);
-    if (current) return;
+    if (document.querySelector('#screen.open')) return;
     const idleSlow = idle.filter((g) => g > 20).length;
     say(INFO, 'холостой ход',
       idle.length + ' кадров, >20ms: ' + idleSlow
@@ -483,13 +486,13 @@
 
     await wait(300);
     listen.abort();
-    if (interrupted || current?.name !== 'day' || current.arg !== row.dataset.day) return;
+    if (interrupted || history.state?.yw !== 'day' || history.state.arg !== row.dataset.day) return;
     const closing = watch(900);
-    pop();
+    $('close').click();
     pacing('закрытие', await closing, h * midCss / 100, h);
 
     await wait(200);
-    if (!current) render();
+    if (!document.querySelector('#screen.open')) render();
   }
 
   run().finally(() => $('dbg-js')?.remove());

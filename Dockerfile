@@ -1,10 +1,12 @@
-# Two stages, so that nothing used to *build* the environment can end up in the
-# thing that runs it. Today that is only pip's working files; the reason it is
-# worth the four extra lines is the day a dependency stops shipping a wheel and
-# needs gcc -- at which point the compiler lands in the builder and never
-# reaches the image that faces the internet. Structuring for that in advance
-# costs nothing; retrofitting it during an outage does not.
-FROM python:3.12-slim AS build
+FROM node:24-bookworm-slim AS frontend
+WORKDIR /work/frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund
+COPY frontend/ ./
+RUN npm run build
+
+# Keep the package installer and frontend toolchain in their build stages.
+FROM python:3.14-slim AS build
 
 ENV PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
@@ -23,7 +25,7 @@ COPY requirements.lock .
 RUN pip install --no-cache-dir --require-hashes --no-deps -r requirements.lock
 
 
-FROM python:3.12-slim
+FROM python:3.14-slim
 
 # lxml ships manylinux wheels for both amd64 and arm64, so this builds on a
 # Raspberry Pi as readily as on the VPS. If a future dependency ever forces a
@@ -39,6 +41,7 @@ COPY --from=build /venv /venv
 WORKDIR /app
 COPY app/ ./app/
 COPY static/ ./static/
+COPY --from=frontend /work/static/app.js ./static/app.js
 
 # Baked in so the running container can say what it is. Without this the only
 # way to know whether a deploy landed is to squint at the UI and guess.

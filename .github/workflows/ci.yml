@@ -34,7 +34,8 @@ permissions:
   contents: read
 
 env:
-  PYTHON_VERSION: "3.12"
+  PYTHON_VERSION: "3.14"
+  NODE_VERSION: "24"
 
 # Every `run:` step under a named bash, which GitHub invokes as
 # `bash -e -o pipefail`. Its default for an unnamed shell is `bash -e` without
@@ -63,11 +64,19 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
           cache-dependency-path: requirements*.lock
+      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
       # What the image installs, and the tools as requirements-dev.txt pins
       # them, each from its hash-lock and nothing resolved here. Together on
       # purpose: a package both need has to be one version in both, and pip
       # refuses the pair if `make lock` was not what wrote them.
       - run: pip install --require-hashes --no-deps -r requirements.lock -r requirements-dev.lock
+      - run: npm --prefix frontend ci --ignore-scripts --no-audit --no-fund
+      - name: browser types and API contract
+        run: make typecheck contract-check build
       - name: lint
         run: ruff check .
       - name: unit + parser + routing tests
@@ -100,10 +109,17 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
           cache-dependency-path: requirements*.lock
+      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
       # The same two locks as `test`. They carry pillow, which matters here:
       # the status-bar seam tests compare pixels, and without it they skip --
       # five tests that had never once run here.
       - run: pip install --require-hashes --no-deps -r requirements.lock -r requirements-dev.lock
+      - run: npm --prefix frontend ci --ignore-scripts --no-audit --no-fund
+      - run: make build-test
       - run: python -m playwright install --with-deps chromium
       - name: browser tests
         # One run, read twice. These tests skip themselves when Chromium or
@@ -174,6 +190,7 @@ jobs:
             sleep 1
           done
           curl -fsS http://127.0.0.1:8080/healthz
+          curl -fsS -o /dev/null http://127.0.0.1:8080/weather/app.js
           curl -fsS http://127.0.0.1:8080/weather/api/version | tee /tmp/version.json
           echo
           grep -q "\"$GITHUB_SHA\"" /tmp/version.json || {

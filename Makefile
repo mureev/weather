@@ -7,7 +7,11 @@
 #
 #   make test          the full suite (no network needed)
 #   make check         lint + test -- the same suites CI runs as its gate
-#   make typecheck     check browser and worker JavaScript (needs tsc)
+#   make typecheck     check Svelte, TypeScript, worker and diagnostics
+#   make build         compile the production browser bundle
+#   make build-test    compile the browser bundle with fixture-only probes
+#   make contract      regenerate the browser types from FastAPI
+#   make contract-check  confirm the checked-in browser types match the API
 #   make mock          offline on :8098, against the recorded fixtures
 #   make run           run locally on :8080 against live upstreams (Docker)
 #   make shots         screenshots of the mock, light + dark
@@ -27,7 +31,7 @@
 
 IMAGE      ?= ghcr.io/mureev/weather:master
 SERVICE    ?= weather
-TSC        ?= tsc
+TSC        ?= frontend/node_modules/.bin/tsc
 PORT       ?= 8080
 SITE       ?= https://mureev.com/weather
 CITY       ?= yoshkar-ola
@@ -54,7 +58,8 @@ BUILD      ?= $(shell git rev-parse --short HEAD 2>/dev/null || date -u +b%Y%m%d
 BUILT_AT   ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 BUILDARGS   = --build-arg APP_BUILD=$(BUILD) --build-arg APP_BUILT_AT=$(BUILT_AT)
 
-.PHONY: help test test-fast test-if-possible lint fmt check typecheck run status mock shots \
+.PHONY: help test test-fast test-if-possible lint fmt check typecheck build build-test \
+        contract contract-check run status mock shots \
         fixtures fixtures-ya fixtures-gm fixtures-day selftest probe routes \
         canary lock clean
 
@@ -63,11 +68,11 @@ help:
 
 # --- local ------------------------------------------------------------------
 
-test:
+test: build-test
 	python3 -m pytest -q
 
 # Everything except the browser tests, which need chromium.
-test-fast:
+test-fast: build
 	python3 -m pytest -q --ignore=tests/test_ui.py
 
 lint:
@@ -76,11 +81,29 @@ lint:
 fmt:
 	ruff check --fix .
 
-check: lint test
+check: lint typecheck contract-check test
 
 typecheck:
+	npm --prefix frontend run check
 	$(TSC) -p jsconfig.json
 	$(TSC) -p tools/types/tsconfig.worker.json
+
+build:
+	npm --prefix frontend run build
+
+build-test:
+	npm --prefix frontend run build:test
+
+contract:
+	@schema=$$(mktemp); trap 'rm -f "$$schema"' EXIT; \
+	python3 -m tools.export_openapi > "$$schema" && \
+	frontend/node_modules/.bin/openapi-typescript --alphabetize "$$schema" -o frontend/src/api.generated.ts
+
+contract-check:
+	@schema=$$(mktemp); types=$$(mktemp); trap 'rm -f "$$schema" "$$types"' EXIT; \
+	python3 -m tools.export_openapi > "$$schema" && \
+	frontend/node_modules/.bin/openapi-typescript --alphabetize "$$schema" -o "$$types" && \
+	diff -u frontend/src/api.generated.ts "$$types"
 
 # Native arch, so it starts fast. For looking at it, not for shipping -- CI
 # builds what ships. Stamped all the same, so /api/version on localhost says
@@ -95,10 +118,10 @@ run:
 	  -e DEBUG_TOKEN=local $(SERVICE):dev
 
 # Offline, against the recorded fixtures. YW_MOCK=winter|degraded|down
-mock:
+mock: build
 	python3 -m tests.mock_server
 
-shots:
+shots: build
 	python3 -m tools.shoot ok degraded
 
 # --- look at it -------------------------------------------------------------
@@ -308,8 +331,8 @@ routes:
 # Then read the diff like code. A new transitive dependency shows itself there
 # and nowhere else, and the image installs whatever this wrote.
 lock:
-	uv pip compile requirements.txt --generate-hashes --python-version 3.12 --universal -o requirements.lock -q $(UPGRADE)
-	uv pip compile requirements-dev.txt --generate-hashes --python-version 3.12 --universal -o requirements-dev.lock -q $(UPGRADE)
+	uv pip compile requirements.txt --generate-hashes --python-version 3.14 --universal -o requirements.lock -q $(UPGRADE)
+	uv pip compile requirements-dev.txt --generate-hashes --python-version 3.14 --universal -o requirements-dev.lock -q $(UPGRADE)
 
 clean:
 	rm -rf .pytest_cache screenshots

@@ -54,6 +54,7 @@ from app import cities
 from app.sun import zone
 
 ROOT = Path(__file__).resolve().parent.parent
+FRONTEND = ROOT / "frontend" / "src"
 
 WET_ICONS = {"drizzle", "rain-light", "rain", "rain-heavy", "thunder",
              "hail", "sleet", "snow-light", "snow", "snow-heavy"}
@@ -368,9 +369,8 @@ class TestRendersAtAll:
         zero-height box makes the element vanish -- so 24 identical hours
         rendered no curve at all. userSpaceOnUse has no such edge."""
         page.evaluate("""
-          document.getElementById('content').innerHTML = hourlyBlock(
-            Array.from({length: 12}, (_, i) => (
-              {time: `${i}:00`, temp_c: 17, icon: 'clear'})), null); 0
+          drawHours(Array.from({length: 12}, (_, i) =>
+            ({time: `${i}:00`, temp_c: 17, icon: 'clear'}))); 0
         """)
         page.wait_for_timeout(200)
         box = page.locator(".hcurve polyline").bounding_box()
@@ -436,8 +436,7 @@ class TestRendersAtAll:
 
 def _draw(page, hours):
     """An hourly card drawn from hand-made hours, in place of the forecast."""
-    page.evaluate("(hs) => { document.getElementById('content').innerHTML ="
-                  " hourlyBlock(hs); observeHours(); }", hours)
+    page.evaluate("(hours) => drawHours(hours)", hours)
 
 
 def _hour(time, temp_c, icon, mm=None, prob=None):
@@ -672,8 +671,7 @@ class TestThePushedScreen:
         """The in-app control calls `history.back()` rather than closing
         directly. Two ways to leave a screen is two behaviours to keep in
         step, and they will not stay in step."""
-        js = (ROOT
-              / "static" / "app.js").read_text(encoding="utf-8")
+        js = (FRONTEND / "sheets.ts").read_text(encoding="utf-8")
         assert "history.back()" in js
         page.click("#btn-place")
         page.wait_for_selector(".screen.open")
@@ -705,7 +703,7 @@ class TestThePushedScreen:
         still goes through `history.back()`, which is what keeps the system
         swipe working and the history stack honest.
         """
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = (FRONTEND / "sheets.ts").read_text(encoding="utf-8")
         # Matched as *registrations*, not as substrings. The bare-substring
         # form fired on the paragraph explaining why the system owns the
         # edge-swipe -- a test that trips on its own warning label, which the
@@ -850,7 +848,7 @@ class TestThePushedScreen:
         it has to be **fetched, not bundled**: it is the one thing here allowed
         to require the network, so it belongs outside the cold load.
         """
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = (FRONTEND / "main.ts").read_text(encoding="utf-8")
         assert "debug.js" in js, "nothing loads the diagnostic"
         # Matched as a *reference*, not as a substring: a stylesheet comment
         # may name the file when explaining which measurement it produced, and
@@ -2481,9 +2479,7 @@ class TestItWorksWithoutAFingerOrALargeScreen:
     def test_near_zero_is_zero_and_a_few_days_take_the_plural(self, page):
         assert page.evaluate("[fmtT(-0.4), fmtT(0.3), fmtT(-0.6)]") == \
             ["0°", "0°", "−1°"]
-        heads = page.evaluate("""[1, 3, 10].map((n) => dailyBlock(
-            Array.from({length: n}, (_, i) => ({date: `2026-09-1${i}`,
-              temp_max_c: 5, temp_min_c: 1}))).match(/<h2[^>]*>([^<]*)/)[1])""")
+        heads = page.evaluate("[1, 3, 10].map(forecastTitle)")
         assert heads == ["Прогноз на 1 день", "Прогноз на 3 дня",
                          "Прогноз на 10 дней"]
 
@@ -2622,7 +2618,8 @@ class TestTheEnglishScreen:
             !(Array.isArray(v) && v.length === 2
               && v.every((x) => typeof x === 'string' && x.trim()))).map(([k]) => k)""")
         assert not bad, f"entries without both languages: {bad}"
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = "\n".join(path.read_text(encoding="utf-8")
+                       for path in FRONTEND.rglob("*") if path.suffix in (".ts", ".svelte"))
         used = set(re.findall(r"\btf?\('(\w+)'\s*[,)]", js))
         assert len(used) > 40, "found too few t('...') calls: the pattern is stale"
         defined = set(english.evaluate("Object.keys(STR)"))

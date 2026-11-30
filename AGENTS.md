@@ -68,7 +68,7 @@ copy of the old `AppFact` markup (§46).
 ## First, always
 
 ```bash
-make check              # ruff + the whole suite, no network
+make check              # lint, typecheck, contract drift and the full suite
 python -m tools.phone   # render at the phone's real 393x852 view
 ```
 
@@ -268,7 +268,7 @@ comment recording the failure that produced the line is the most valuable text
 in the file. Match the surrounding tone — it is discursive on purpose, because
 the next reader is a stranger.
 
-Every string the interface says is a `STR` entry in `app.js` with both
+Every string the interface says is a `STR` entry in `frontend/src/locale.ts` with both
 languages, Russian first; `t(key)` picks one. A browser test fails if an
 English screen shows a Cyrillic letter anywhere but the switch back to Russian
 (`DECISIONS.md` §36).

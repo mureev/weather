@@ -1,0 +1,551 @@
+import { BASE, isSourceKey, placeQuery, PRECISION, readJson, request } from './api';
+import type { City, Day, Forecast, ForecastSource, Hour, PlaceChoice, SearchCity } from './api';
+import { refreshHeroArt, retryHeroArt, warmHeroArt, weatherScene } from './art';
+import { bindHourControls, forecastPosition, observeHours, restoreForecastPosition } from './chart-dom';
+import { clearView, cssVar, element as $, show } from './dom';
+import { bindSheets, current, dragging, dragBelongsToSheet, goDetent, openScreen, pop, push, pushMs, setSheet, sheetH } from './sheets';
+import type { ScreenName, ScreenSpec } from './sheets';
+import { cityHour, cityToday, dayLabel, dayOn, forecastTitle, hourOf, hoursOn, pickSource, precipitationMessage } from './forecast';
+import { ago, COND, EN, fmtT, LANG, placeName, STR, t, tf } from './locale';
+import { LS, rememberForecast, restoreForecast, state } from './storage';
+import DayScreen from './components/DayScreen.svelte';
+import ForecastContent from './components/ForecastContent.svelte';
+import ForecastWarnings from './components/ForecastWarnings.svelte';
+import HeroFacts from './components/HeroFacts.svelte';
+import HeroReading from './components/HeroReading.svelte';
+import HourlyForecast from './components/HourlyForecast.svelte';
+import InstallGuide from './components/InstallGuide.svelte';
+import PlacePicker from './components/PlacePicker.svelte';
+import PlaceResults from './components/PlaceResults.svelte';
+import UnavailableForecast from './components/UnavailableForecast.svelte';
+
+function chooseSource(key: unknown) {
+  if (!isSourceKey(key)) return;
+  state.source = key;
+  try { localStorage.setItem(LS.source, key); } catch (e) { /* private mode */ }
+}
+
+function render(forecast: Forecast | null) {
+  const active = forecast?.sources && pickSource(forecast);
+  const source = active && forecast?.sources[active];
+  const currentWeather = source && source.current;
+  if (!forecast || !active || !source || !currentWeather) {
+    renderError(forecast);
+    return;
+  }
+  refreshHeroArt(forecast, currentWeather);
+
+  show($('reading'), HeroReading, { current: currentWeather,
+    today: dayOn(source, cityToday()), precipitation: precipitationMessage(source, forecast) });
+  show($('hero-facts'), HeroFacts, { current: currentWeather });
+  $('hero-facts').hidden = false;
+  const content = $('content');
+  const position = forecastPosition(content);
+  show(content, ForecastContent, { forecast, active, source,
+    offer: a2hsWanted() ? (bip ? 'direct' : 'guide') : null });
+  restoreForecastPosition(content, position, `${forecast.place?.slug}|${active}`);
+  observeHours();
+
+  const place = state.place;
+  const searched = place?.adhoc && !place.gps && forecast.place?.ad_hoc
+    && place.lat === forecast.place.lat && place.lon === forecast.place.lon;
+  $('city').textContent = searched && placeName(place) || placeName(forecast.place);
+  fitCity();
+  $('pin').style.visibility = place?.gps ? '' : 'hidden';
+  renderHealth(forecast, source);
+
+  if (current?.name === 'place') refreshPlaceList();
+  else if (current) openScreen(current.name, current.arg);
+}
+
+/** A long name shrinks to fit rather than losing its end, the way a UILabel
+ *  does with `adjustsFontSizeToFitWidth`. «Петропавловск-Камчатский» at the
+ *  full size was «Петропавловск-Кам…», which names no place at all. Down to
+ *  two thirds; a name longer than that keeps the ellipsis. */
+function fitCity() {
+  const h = $('city');
+  h.style.fontSize = '';
+  const over = h.scrollWidth / h.clientWidth;
+  if (over > 1) {
+    const full = parseFloat(getComputedStyle(h).fontSize);
+    h.style.fontSize = Math.max(full * 2 / 3, Math.floor(full * (h.clientWidth - 4) / h.scrollWidth)) + 'px';
+  }
+}
+
+function renderError(d: Partial<Forecast> | null) {
+  refreshHeroArt(null);
+  clearView($('reading'));
+  clearView($('hero-facts'));
+  $('hero-facts').hidden = true;
+  observeHours();
+  // No reason here: «Что не так» below carries it, and the card repeated it.
+  show($('content'), UnavailableForecast, {});
+  if (d && d.place) { $('city').textContent = placeName(d.place); fitCity(); }
+  if (d) renderHealth(d, null);
+}
+
+function renderHealth(d: Partial<Forecast>, view: ForecastSource | null) {
+  const h = d.health;
+  const badge = $('badge');
+  badge.className = 'badge ' + (h?.status || 'ok');
+  badge.textContent = h && ['degraded', 'stale', 'down'].includes(h.status) ? t(h.status) : '';
+  // Down: «обновлено в 00:25» would claim the failed attempt as an update.
+  $('stamp').textContent = h?.status === 'down' ? '' : ago(d.fetched_at);
+
+  const notes = $('notes');
+  // Global problems, plus anything wrong with the source you are looking at.
+  // Deliberately *not* "these sources disagree" -- all three temperatures are
+  // on the tabs and you can judge that yourself.
+  const msgs = (h?.warnings || []).concat((view && view.warnings) || []).slice(0, 4);
+  if (msgs.length) {
+    notes.className = 'notes show';
+    show(notes, ForecastWarnings, { warnings: msgs, expanded: !view });
+  } else {
+    notes.className = 'notes';
+    clearView(notes);
+  }
+}
+
+/* ------------------------------------------------------------------ data */
+
+// A place choice owns the request until it settles. A foreground refresh
+// must not supersede it with the still-visible previous place.
+let loading = 0;
+let asked: PlaceChoice | null = null;
+
+async function load(place?: PlaceChoice) {
+  if (!place && asked) return;
+  if (place) asked = place;
+  const want = place || state.place;
+  const mine = ++loading;
+  try {
+    const r = await request('/api/weather', placeQuery(want));
+    const d = await readJson('/api/weather', r);
+    if (mine !== loading) return;
+    if (!r.ok || !d.sources) {
+      if (!state.data || !state.data.sources) renderError(d);
+      return false;
+    }
+    state.place = want;
+    state.data = d;
+    // On a cold start we ask for nothing and the server picks the default, so
+    // adopt whatever it resolved -- otherwise the sheet has no idea which city
+    // is current and shows no tick against any of them.
+    if (!state.place && d.place) {
+      state.place = { slug: d.place.slug, name: d.place.name, name_en: d.place.name_en,
+                      lat: d.place.lat, lon: d.place.lon,
+                      adhoc: !!d.place.ad_hoc };
+    }
+    rememberForecast(state.place, d);
+    render(d);
+    return true;
+  } catch (e) {
+    if (mine !== loading) return;
+    if (!state.data) renderError(null);
+    return false;
+  } finally {
+    if (mine === loading) asked = null;
+  }
+}
+
+/* --------------------------------------------------------------- geolocation
+ *
+ * A button, never automatic. Two reasons, and the second decided it:
+ * home-screen web apps on iOS are reported not to persist the location
+ * permission across refreshes, so an app that asks on every launch becomes an
+ * app that prompts on every launch. And an app whose first screen needs a
+ * permission is useless until you grant one -- Yoshkar-Ola loads instantly and
+ * the button is there when you want it.
+ *
+ * Coordinates are rounded here, before transmission. ~1.1 km at two decimals,
+ * far more precision than a forecast can use and far less than a location log
+ * would want. The server rounds again.
+ */
+let placeRequest = 0;
+
+async function selectPlace(place: PlaceChoice) {
+  const picker = current;
+  const request = ++placeRequest;
+  $('place-feedback').textContent = t('placeLoading');
+  const ok = await load(place);
+  if (current !== picker || request !== placeRequest) return;
+  if (ok) pop();
+  else if (ok === false) $('place-feedback').textContent = t('placeFailed');
+}
+
+function useGeolocation() {
+  if (!navigator.geolocation) { alert(t('geoNone')); return; }
+  const picker = current;
+  const request = ++placeRequest;
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      if (current !== picker || request !== placeRequest) return;
+      const lat = +pos.coords.latitude.toFixed(PRECISION);
+      const lon = +pos.coords.longitude.toFixed(PRECISION);
+      selectPlace({ slug: `@${lat},${lon}`, lat, lon, adhoc: true, gps: true });
+    },
+    (err) => {
+      if (current === picker && request === placeRequest) {
+        $('place-feedback').textContent = t(err.code === 1 ? 'geoDenied' : 'geoFail');
+      }
+    },
+    { enableHighAccuracy: false, timeout: 10000, maximumAge: 600000 }
+  );
+}
+
+function screenSpec(name: ScreenName, date?: string): ScreenSpec | null {
+  switch (name) {
+    case 'place': return { title: t('place'), draw: (target) => {
+      show(target, PlacePicker, { query: lastQuery });
+      refreshPlaceList();
+    } };
+    case 'install': return { title: t('a2hsSheet'), sub: t('a2hsIn'),
+      draw: (target) => show(target, InstallGuide, {}) };
+    case 'day': return date ? dayScreen(date) : null;
+  }
+}
+
+let searchTimer: number | undefined;
+let savedCities: City[] = [];
+let found: SearchCity[] = [];
+let searchRequest = 0;
+let searchMessage = '';
+let lastQuery = '';
+
+function setThemeColor(color: string) {
+  const meta = $('theme-color');
+  if (meta instanceof HTMLMetaElement) meta.content = color;
+}
+
+function refreshPlaceList() {
+  const list = document.getElementById('plist');
+  if (!list) return;
+  const active = list.contains(document.activeElement) ? document.activeElement : null;
+  const row = active?.closest('li')?.dataset;
+  show(list, PlaceResults, { cities: savedCities, found, searching: lastQuery.trim().length >= 2,
+    message: searchMessage, chosen: state.place?.slug, gps: !!state.place?.gps,
+    canLocate: window.YW_GEO !== false });
+
+  if (active) {
+    const replacement = row?.slug ? list.querySelector(`[data-slug="${CSS.escape(row.slug)}"] button`)
+      : row?.find !== undefined ? list.querySelector(`[data-find="${CSS.escape(row.find)}"] button`)
+      : list.querySelector('.geolink');
+    const target = replacement || $('q');
+    if (target instanceof HTMLElement) target.focus({ preventScroll: true });
+  }
+  $('place-status').textContent = lastQuery.trim().length < 2 ? ''
+    : found.length ? tf('foundCount', found.length) : t(searchMessage || 'nothing');
+}
+
+function resetSearch(q = '') {
+  clearTimeout(searchTimer);
+  lastQuery = q;
+  found = [];
+  searchMessage = q.trim().length >= 2 ? 'searching' : '';
+  return ++searchRequest;
+}
+
+async function doSearch(q: string, revision: number) {
+  try {
+    const r = await request('/api/search', new URLSearchParams({ q }));
+    if (!r.ok) throw new Error('City search failed');
+    const data = await readJson('/api/search', r);
+    if (revision !== searchRequest) return;
+    found = data.results || [];
+    searchMessage = '';
+  } catch (e) {
+    if (revision !== searchRequest) return;
+    searchMessage = 'searchFailed';
+  }
+  refreshPlaceList();
+}
+
+async function loadCities() {
+  try {
+    const r = await request('/api/cities');
+    savedCities = (await readJson('/api/cities', r)).cities || [];
+    if (current?.name === 'place' && lastQuery.trim().length < 2) refreshPlaceList();
+  } catch (e) { /* ignore */ }
+}
+
+interface DetailEntry { expires: number; day: Day | null }
+
+const deeper = new Map<string, DetailEntry>();
+const DETAIL_TTL = 10 * 60 * 1000;
+const detailKey = (place: PlaceChoice | null | undefined, date: string) => `${placeQuery(place)}|${date}`;
+
+async function fetchDeeper(place: PlaceChoice, date: string, key: string) {
+  if (deeper.size >= 24) {
+    const oldest = deeper.keys().next();
+    if (!oldest.done) deeper.delete(oldest.value);
+  }
+  const entry: DetailEntry = { expires: Infinity, day: null };
+  deeper.set(key, entry);
+  try {
+    const query = placeQuery(place);
+    query.set('date', date);
+    const response = await request('/api/day', query);
+    if (!response.ok) throw new Error('Day forecast failed');
+    const day = response.status === 204 ? null : (await readJson('/api/day', response)).day;
+    if (deeper.get(key) !== entry) return;
+    entry.expires = Date.now() + DETAIL_TTL;
+    if (day?.date !== date || !day.hours?.length) return;
+    entry.day = day;
+
+    const forecast = state.data;
+    if (current?.name === 'day' && current.arg === date && forecast
+      && detailKey(forecast.place, date) === key && pickSource(forecast) === 'yandex') {
+      openScreen('day', date);
+    }
+  } catch {
+    if (deeper.get(key) === entry) deeper.delete(key);
+  }
+}
+
+function dayScreen(date: string): ScreenSpec | null {
+  const forecast = state.data;
+  const active = forecast?.sources && pickSource(forecast);
+  const source = active && forecast?.sources[active];
+  if (!forecast || !active || !source) return null;
+
+  const day = dayOn(source, date);
+  const label = dayLabel(date, true);
+  const key = detailKey(forecast.place, date);
+  const entry = active === 'yandex' ? deeper.get(key) : undefined;
+  const fresh = entry && entry.expires > Date.now();
+  const deep = fresh ? entry.day : null;
+  if (day && active === 'yandex' && forecast.place && !fresh) {
+    deeper.delete(key);
+    void fetchDeeper(forecast.place, date, key);
+  }
+  const hours = day ? deep?.hours || hoursOn(source.hourly || [], date, forecast.place?.tz) : [];
+  const present = deep && Object.fromEntries(Object.entries(deep).filter(([, value]) => value != null));
+  const details = day && present ? { ...day, ...present } : day;
+  return { title: label.a, sub: label.b, positionKey: `day|${date}|${forecast.place.slug}|${active}`,
+    draw: (target) => show(target, DayScreen, { forecast, source, active, date, day, details, hours }) };
+}
+
+interface InstallPrompt extends Event {
+  prompt(): Promise<unknown> | void;
+  userChoice: Promise<unknown>;
+}
+
+let bip: InstallPrompt | null = null;                     // a held `beforeinstallprompt`: one tap installs
+let a2hsOff = false;                // dismissed this visit, even if storage is not
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  bip = e as InstallPrompt;
+  if (state.data) render(state.data);
+});
+window.addEventListener('appinstalled', () => { a2hsOff = true; a2hsDrop(); });
+
+function a2hsWanted() {
+  try { if (localStorage.getItem(LS.a2hs) === 'no') return false; } catch (e) { /* blocked */ }
+  if (a2hsOff || matchMedia('(display-mode: standalone)').matches) return false;
+  return !!bip || navigator.standalone === false;
+}
+
+function a2hsDrop() {
+  const b = document.querySelector('.a2hs');
+  if (b) b.remove();
+}
+
+function a2hsGo() {
+  const e = bip;
+  if (!e) { push('install'); return; }
+  // One prompt per event; the browser sends another if it will ask again.
+  bip = null;
+  e.prompt();
+  e.userChoice.then(a2hsDrop, a2hsDrop);
+}
+
+function a2hsNo() {
+  a2hsOff = true;
+  try { localStorage.setItem(LS.a2hs, 'no'); } catch (e) { /* blocked: this visit only */ }
+  a2hsDrop();
+}
+
+/** The words the static page carries, in the chosen language -- and the
+ *  switch to the other one. A reload rather than a re-render: every string is
+ *  read when it is drawn, and the shell is in the service worker, so the
+ *  round trip is the cache's. */
+function applyLang() {
+  document.documentElement.lang = LANG;
+  document.title = t('app');
+  const meta = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+  if (meta instanceof HTMLMetaElement) meta.content = t('app');
+  // The name the home screen gives the app, if it is added from here.
+  const manifest = document.querySelector('link[rel="manifest"]');
+  if (EN && manifest instanceof HTMLLinkElement) manifest.href = 'manifest.webmanifest?lang=en';
+  $('btn-refresh').textContent = t('refresh');
+  $('close').setAttribute('aria-label', t('close'));
+  $('pin').setAttribute('aria-label', t('gps'));
+  const sr = document.querySelector('#content .sr');
+  if (sr) sr.textContent = t('loading');
+  const b = $('btn-lang');
+  b.textContent = t('otherLang');
+  b.lang = EN ? 'ru' : 'en';
+  b.addEventListener('click', () => {
+    const url = new URL(location.href);
+    try {
+      localStorage.setItem(LS.lang, b.lang);
+      url.searchParams.delete('lang');
+    } catch {
+      url.searchParams.set('lang', b.lang);
+    }
+    location.replace(url);
+  });
+}
+
+function boot() {
+  applyLang();
+  // Paint whatever we had last, immediately, before any network happens.
+  restoreForecast();
+  try { if (state.data) render(state.data); } catch { /* an older cache may be incomplete */ }
+
+  loadCities();
+  load();
+
+  bindSheets(screenSpec, (name) => { if (name === 'place') resetSearch(); });
+  const appearance = matchMedia('(prefers-color-scheme: light)');
+  const syncThemeColor = () => setThemeColor(cssVar('--bg'));
+  appearance.addEventListener('change', syncThemeColor);
+  syncThemeColor();
+  bindHourControls();
+  window.addEventListener('resize', fitCity);
+  $('btn-refresh').addEventListener('click', () => load());
+
+  // One delegated listener on the screen shell, which never gets replaced --
+  // everything inside it is rebuilt on every render.
+  $('screen').addEventListener('click', (e) => {
+    if (!(e.target instanceof Element)) return;
+    if (e.target.closest('[data-act="geo"]')) { useGeolocation(); return; }
+    const src = e.target.closest('.src');
+    if (src instanceof HTMLButtonElement) {
+      if (src.disabled) return;
+      chooseSource(src.dataset.src);
+      // `render`, not just a redraw of this screen: it ends by refreshing
+      // whatever screen is open, so one call keeps the detail and the forecast
+      // underneath it on the same source. Redrawing only the screen left the
+      // page behind it showing the source you had just switched away from,
+      // which you would find on the way back.
+      render(state.data);
+      return;
+    }
+    const li = e.target.closest<HTMLLIElement>('li');
+    if (!li) return;
+    if (li.dataset.find !== undefined) {
+      const p = found[+li.dataset.find];
+      if (p) selectPlace({ slug: p.slug, name: p.name, name_en: p.name_en,
+                           lat: p.lat, lon: p.lon, adhoc: true });
+    } else if (li.dataset.slug) {
+      selectPlace({ slug: li.dataset.slug, adhoc: false });
+    }
+  });
+
+  $('screen').addEventListener('input', (e) => {
+    if (!(e.target instanceof HTMLInputElement) || e.target.id !== 'q') return;
+    const v = e.target.value;
+    const request = resetSearch(v);
+    refreshPlaceList();
+    if (searchMessage) searchTimer = setTimeout(() => doSearch(v.trim(), request), 260);
+  });
+  // The strip is rebuilt with the hero on every render, so the listener lives
+  // on a container that never gets replaced.
+  $('content').addEventListener('click', (e) => {
+    if (!(e.target instanceof Element)) return;
+    const act = e.target.closest('[data-act]');
+    if (act instanceof HTMLElement) { (act.dataset.act === 'a2hs' ? a2hsGo : a2hsNo)(); return; }
+    const day = e.target.closest('[data-day]');
+    if (day instanceof HTMLButtonElement) { push('day', day.dataset.day); return; }
+    const b = e.target.closest('.src');
+    if (!(b instanceof HTMLButtonElement) || b.disabled) return;
+    chooseSource(b.dataset.src);
+    render(state.data);          // already in the payload: no refetch
+  });
+
+  // Fresh data enters this app when you open it. So: refetch on every return
+  // to the foreground, because that is the only moment we get.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    const d = state.data;
+    if (d) refreshHeroArt(d, activeWeather(d));
+    load();
+  });
+
+  // Keep the "обновлено N мин назад" line honest while the app sits open.
+  setInterval(() => {
+    const d = state.data;
+    if (!d) return;
+    $('stamp').textContent = ago(d.fetched_at);
+    refreshHeroArt(d, activeWeather(d));
+  }, 30000);
+
+  window.addEventListener('online', () => {
+    retryHeroArt();
+    const d = state.data;
+    if (d) refreshHeroArt(d, activeWeather(d));
+  });
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      // On first launch the weather may paint before the worker can cache it.
+      warmHeroArt();
+    }, { once: true });
+    navigator.serviceWorker.register(BASE + 'sw.js', { scope: BASE }).catch(() => {});
+  }
+  // Home-screen web apps are exempt from the 7-day ITP storage cap, so this
+  // makes the cached forecast effectively permanent.
+  if (navigator.storage && navigator.storage.persist) {
+    navigator.storage.persist().catch(() => {});
+  }
+  // Quiet enough to ignore, present enough to answer "is my change live?"
+  // without opening a terminal.
+  if (window.YW_BUILD && window.YW_BUILD !== 'dev') {
+    const b = document.createElement('button');
+    b.className = 'build';
+    b.textContent = window.YW_BUILD;
+    // Tapping it loads the diagnostic. Deliberately the least discoverable
+    // control in the app and deliberately not behind a URL: a home-screen web
+    // app has one fixed `start_url` and no address bar to type into.
+    //
+    // Fetched rather than bundled, because it is the one feature here that is
+    // allowed to need the network -- it exists to be run while someone is
+    // looking at the phone. That keeps it out of the cold-load budget
+    // entirely. See `static/debug.js`.
+    b.addEventListener('click', () => {
+      if (document.getElementById('dbg') || document.getElementById('dbg-js')) return;
+      const s = document.createElement('script');
+      s.id = 'dbg-js';
+      s.src = BASE + 'debug.js?v=' + encodeURIComponent(window.YW_BUILD || '');
+      s.onerror = () => s.remove();
+      document.head.appendChild(s);
+    });
+    document.querySelector('.foot')?.after(b);
+  }
+}
+
+
+function activeWeather(forecast: Forecast) {
+  const key = pickSource(forecast);
+  return key ? forecast.sources[key]?.current : undefined;
+}
+
+// Only the fixture build exposes these probes. The production bundle drops
+// the block, so tests can exercise the real render path without shipping a
+// second public interface.
+if (import.meta.env.MODE === 'test') {
+  Object.assign(window, { state, render, EN, LANG, STR, t, fmtT, COND, hourOf, cityHour,
+    forecastTitle, weatherScene, precipitationMessage, chooseSource, pickSource, hoursOn, load,
+    push, pop, pushMs, dragging, setSheet, sheetH, goDetent, dragBelongsToSheet,
+    drawHours(hours: Hour[]) {
+      show($('content'), HourlyForecast, { hours });
+      observeHours();
+    },
+  });
+  Object.defineProperties(window, {
+    current: { get: () => current }, asked: { get: () => asked },
+  });
+}
+
+document.addEventListener('DOMContentLoaded', boot);

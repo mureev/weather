@@ -105,6 +105,22 @@ def with_debug_token(monkeypatch, token: str = "s3cret-for-tests") -> dict[str, 
 
 
 class TestWeatherEndpoint:
+    def test_forecast_with_a_failed_source_matches_the_browser_contract(self, client_):
+        from pydantic import TypeAdapter
+
+        from app.contract import Forecast
+        from tools.export_openapi import browser_schema
+
+        payload = client_.get("/weather/api/weather").json()
+        assert payload["sources"]["gismeteo"]["available"] is False
+        assert "current" not in payload["sources"]["gismeteo"]
+        validated = TypeAdapter(Forecast).validate_python(payload)
+        assert validated["sources"]["yandex"]["hourly"][0].at is not None
+        routes = browser_schema()["paths"]
+        assert set(routes) == {"/api/weather", "/api/day", "/api/cities", "/api/search"}
+        forecast = routes["/api/weather"]["get"]["responses"]
+        assert forecast["200"]["content"] == forecast["503"]["content"]
+
     def test_default_city(self, client_):
         r = client_.get("/weather/api/weather")
         assert r.status_code == 200
@@ -836,8 +852,8 @@ class TestTheDayEndpoint:
         """The whole justification for fetching on demand is that nothing
         waits for it. If this ever became part of the first paint, the ten
         requests it replaced would have to come back."""
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
-        boot = js[js.index("function boot()"):]
+        js = (ROOT / "frontend" / "src" / "main.ts").read_text(encoding="utf-8")
+        boot = js[js.index("function boot()"):].split("function activeWeather", 1)[0]
         assert "api/day" not in boot, \
             "the day detail is being fetched during boot rather than on tap"
 
@@ -1080,11 +1096,11 @@ class TestTheInstallIcon:
         import io
 
         html = client_.get("/weather/index.html").text
-        app = client_.get("/weather/app.js").text
+        strings = (ROOT / "frontend" / "src" / "locale.ts").read_text(encoding="utf-8")
         manifest = client_.get("/weather/manifest.webmanifest").json()
         icon192 = next(i["src"] for i in manifest["icons"] if i["sizes"] == "192x192")
         relative = icon192.split("/weather/", 1)[1]
-        assert f"const A2HS_ICON = '{relative}'" in app
+        assert f"const A2HS_ICON = '{relative}'" in strings
         apple = re.search(r'rel="apple-touch-icon" href="([^"]+)"', html).group(1)
         icons = [(i["src"], int(i["sizes"].split("x")[0])) for i in manifest["icons"]]
         for path, size in [*icons, (f"/weather/{apple}", 180)]:

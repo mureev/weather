@@ -30,6 +30,7 @@ from starlette.middleware.gzip import GZipMiddleware
 
 from . import cities
 from .config import settings
+from .contract import Cities, DayDetail, Forecast, SearchResults
 from .models import Status, prune
 from .service import (
     ORDER,
@@ -125,7 +126,7 @@ def _resolve(city: str | None, lat: float | None, lon: float | None, *, exact: b
     return cities.default()
 
 
-@api.get("/api/weather")
+@api.get("/api/weather", response_model=Forecast, responses={503: {"model": Forecast}})
 async def weather(request: Request,
                   city: str | None = None,
                   lat: float | None = None,
@@ -159,7 +160,7 @@ async def weather(request: Request,
                         headers={"Cache-Control": "no-store" if token else "no-cache"})
 
 
-@api.get("/api/day")
+@api.get("/api/day", response_model=DayDetail, responses={204: {"description": "No source detail"}})
 async def day_detail(date: str,
                      city: str | None = None,
                      lat: float | None = None,
@@ -191,14 +192,14 @@ async def day_detail(date: str,
                         headers={"Cache-Control": "no-cache"})
 
 
-@api.get("/api/cities")
+@api.get("/api/cities", response_model=Cities)
 async def city_list():
     return {"default": settings.default_city,
             "cities": [{"slug": p.slug, "name": p.name, "name_en": p.name_en}
                        for p in cities.listing()]}
 
 
-@api.get("/api/search")
+@api.get("/api/search", response_model=SearchResults, responses={429: {"model": SearchResults}})
 async def search(q: str = Query(min_length=2, max_length=64)):
     async with client() as c:
         found = await geocode.search(c, q, allow_fetch=cold.take)

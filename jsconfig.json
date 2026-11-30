@@ -9,5 +9,5 @@
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "types": []
   },
-  "include": ["static/app.js", "static/debug.js", "tools/types/browser.d.ts"]
+  "include": ["static/debug.js", "frontend/src/browser.d.ts"]
 }

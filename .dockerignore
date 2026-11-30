@@ -21,6 +21,8 @@ __pycache__/
 .pytest_cache/
 .venv/
 venv/
+frontend/node_modules/
+static/app.js
 
 *.md
 !README.md

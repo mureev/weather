@@ -36,6 +36,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 APP = ROOT / "app"
 STATIC = ROOT / "static"
+FRONTEND = ROOT / "frontend" / "src"
 
 PY_MODULES = sorted(p for p in APP.rglob("*.py") if p.name != "__init__.py")
 
@@ -349,7 +350,7 @@ class TestMistakesThatCannotBeRepeated:
         it protects -- it derives them from the code, so the next one is covered
         the moment it is written rather than the moment someone remembers.
         """
-        js = js_code_only(STATIC / "app.js")
+        js = "\n".join(js_code_only(path) for path in FRONTEND.glob("*.ts"))
         css = source(STATIC / "index.html")
 
         read = set(re.findall(r"""cssVar\(\s*['"](--[\w-]+)['"]""", js)) | \
@@ -537,7 +538,7 @@ class TestNothingPinsTheDocument:
         # whether a drag may start. The first version of this test fired on
         # that, which is the same species of mistake as a grep matching its
         # own warning label.
-        js = js_code_only(STATIC / "app.js")
+        js = "\n".join(js_code_only(path) for path in FRONTEND.glob("*.ts"))
         assert not re.search(r"\bscrollTo\s*\(", js), (
             "app.js restores a scroll offset, which means something moved the "
             "page. Nothing should have to.")
@@ -599,12 +600,13 @@ class TestThePrivacyPromiseIsStructural:
     page is next loaded in a browser under Playwright.
     """
 
-    @pytest.mark.parametrize("name", ["index.html", "app.js", "sw.js"])
-    def test_no_absolute_foreign_url_in_the_shell(self, name):
-        text = source(STATIC / name)
+    @pytest.mark.parametrize("path", [STATIC / "index.html", STATIC / "sw.js", *sorted(
+        file for file in FRONTEND.rglob("*") if file.suffix in (".ts", ".svelte"))])
+    def test_no_absolute_foreign_url_in_the_shell(self, path):
+        text = source(path)
         found = [u for u in re.findall(r"https?://[\w.-]+", text)
                  if "w3.org" not in u]        # SVG namespaces are not requests
-        assert not found, f"{name} names a foreign origin: {found}"
+        assert not found, f"{path.name} names a foreign origin: {found}"
 
     def test_the_shell_has_no_connection_hints(self):
         """`preconnect`, `dns-prefetch` and `preload` open real connections
@@ -615,8 +617,9 @@ class TestThePrivacyPromiseIsStructural:
             assert f'rel="{rel}"' not in text, f"index.html has a {rel} hint"
 
     def test_no_analytics_or_telemetry_sneaks_in(self):
-        blob = " ".join(source(STATIC / n) for n in
-                        ("index.html", "app.js", "sw.js")).lower()
+        files = [STATIC / "index.html", STATIC / "sw.js"]
+        files.extend(path for path in FRONTEND.rglob("*") if path.suffix in (".ts", ".svelte"))
+        blob = " ".join(source(path) for path in files).lower()
         for smell in ("gtag", "analytics", "sentry", "datadog", "mixpanel",
                       "googletagmanager", "hotjar", "beacon("):
             assert smell not in blob, f"the shell mentions {smell!r}"

@@ -2947,6 +2947,29 @@ across midnight. Leave an hour undated when its own element has no offset.
 **What would reverse it.** Revisit the steps when Safari changes the install
 flow. Revisit timestamp extraction if the source changes its time markup.
 
+## 55. Keep the forecast in typed Svelte views and compile one shell asset
+
+Forecast readings, navigation and string-built views grew together in one
+browser script. Svelte components now take typed props. Date and chart
+calculations, history and gestures, network requests and cached forecasts
+have their own modules. The existing CSS, SVG symbols and art carry the
+design through the migration.
+
+Vite emits one `app.js` at the existing URL. The worker hashes and precaches
+that asset with its shell, so a waiting worker can keep HTML and script
+versions together. Test probes are compiled only into the fixture build.
+The release image runs Python 3.14 and compiles the UI in a Node 24 build
+stage. CI exercises the same Python version and runs the frontend checks.
+
+FastAPI's response declarations generate the browser types. TypeScript
+5.9 satisfies the generator's peer range. Changes to the contract are
+reviewed with their generated types. The existing serializer keeps omitted
+values, stale-cache behavior and token-only details compatible.
+
+**What would reverse it.** Revisit the bundling strategy if the shell budget
+or offline upgrade checks fail. Revisit the generated contract if an endpoint
+can describe its response more directly with its domain model.
+
 ## Traps that cost real time
 
 Kept because each was invisible until it wasn't.

@@ -279,13 +279,13 @@ connection. It cannot hand back a forged forecast.
 
 ## Working on it
 
-Python 3.11 or newer. Install from the two hash-locks, as CI does: what the
-image ships, plus the test tools `requirements-dev.txt` pins.
-Then a browser:
+Use Python 3.14 and Node.js 24 LTS. Install the same locked dependencies used
+by the release workflow.
 
 ```bash
-python3 -m venv .venv && . .venv/bin/activate
+python3.14 -m venv .venv && . .venv/bin/activate
 pip install --require-hashes --no-deps -r requirements.lock -r requirements-dev.lock
+npm --prefix frontend ci --ignore-scripts
 python -m playwright install chromium   # the browser suite and tools.phone
 ```
 
@@ -308,21 +308,31 @@ make shots                              # screenshots, light + dark
 
 ### Frontend and backend tooling
 
-Browsers run HTML, CSS, SVG and JavaScript directly. The page and diagnostics
-use `jsconfig.json` and the service worker uses a separate strict Web Worker
-configuration. Both run TypeScript in check-only mode. The runtime and
-Python CI have no Node requirement. [TypeScript JavaScript checking](https://www.typescriptlang.org/docs/handbook/type-checking-javascript-files.html)
+Svelte 5 components take typed props for the hero, source selection, hourly
+curve, daily rows and three sheets. `forecast.ts` computes readings in the
+city's clock and produces the chart geometry. `sheets.ts` owns browser history,
+focus and vertical gestures. State and local storage live in `storage.ts`,
+and `api.ts` is the boundary for network data.
+
+FastAPI declares the browser responses using `app/contract.py`. The exporter
+reads those same route declarations and openapi-typescript produces
+`frontend/src/api.generated.ts`. The generator runs offline. CI compares the
+fresh output with the checked-in types. The existing serializers keep forecast
+envelopes and cached snapshots compatible.
 
 ```sh
-make typecheck TSC='npx --yes --package typescript@6.0.3 tsc'
+make contract        # regenerate browser types after an API change
+make contract-check  # compare schema and checked-in types
+make typecheck       # strict application types, worker and diagnostics
+make build           # emit static/app.js
 ```
 
-Production runs CPython 3.12 with FastAPI, Uvicorn and httptools. It uses
-httpx2 for concurrent upstream requests and lxml for HTML extraction. Compare
-the shipped pins in `requirements.lock` with upstream releases when scheduling
-dependency updates. Python 3.12 is supported with security fixes through
-October 2028. The backend, API and transport suites were also exercised with
-the current lock on Python 3.14. [Python support table](https://devguide.python.org/versions/) · [FastAPI releases](https://pypi.org/project/fastapi/) · [Uvicorn releases](https://pypi.org/project/uvicorn/) · [httpx2 releases](https://pypi.org/project/httpx2/)
+The image runs CPython 3.14 with FastAPI, Uvicorn and httptools. It uses
+httpx2 for concurrent upstream requests and lxml for HTML extraction. Node
+compiles the frontend in a Docker build stage. The Python image serves one
+relative `app.js` alongside the existing CSS and icons. The service worker
+includes that exact bundle in the shell hash. An installed tab can finish with
+its old shell while the replacement worker waits to take control.
 
 Use captured pages to profile cold forecast assembly and cached requests
 separately. The cold fixture profile points to HTML extraction. The warm
@@ -393,6 +403,7 @@ deployed?" should not require squinting.
 app/
   main.py            FastAPI routes, CSP, static mount, BASE_PATH
   config.py          env-driven settings (frozen dataclass)
+  contract.py        browser response contracts for OpenAPI
   version.py         build stamp + shell hash for the service worker
   cities.py          registry + EXTRA_CITIES — lat/lon, never geoid
   models.py          the wire format: SourceView, Health, the envelope
@@ -411,7 +422,8 @@ app/
     gismeteo.py      id registry, M.state, typed attrs
     openmeteo.py     the JSON API; no key
     geocode.py       text city search
-static/              index.html, app.js, sw.js, debug.js, scenes, icons — no build step
+frontend/src/        Svelte components, TypeScript controllers and generated API types
+static/              shell, service worker, artwork, icons and compiled app.js
 docs/                design contract, architecture and reference artwork
 tests/               parsers, degradation, invariants, docs, API, transport, browser
 tools/               diagnostics (see tools/README.md)

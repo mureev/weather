@@ -1,8 +1,7 @@
 # tools/
 
-Diagnostics, not tests. Nothing here is part of the CI gate — `canary.py` runs
-there weekly, on its own schedule, and decides nothing — and each exists
-because a specific question came up once and will come up again.
+Diagnostic and development commands. CI calls the contract exporter to check
+the browser types. The upstream canary runs on its own weekly schedule.
 
 | file | the question it answers |
 |---|---|
@@ -11,6 +10,7 @@ because a specific question came up once and will come up again.
 | `gm-probe.sh` | A source returns 403 to us and 200 to curl — is it the headers, the HTTP version, the TLS fingerprint, or the IP? Bisects all four. No dependencies. |
 | `probe403.py` | The same matrix from inside the built image, using the app's own headers. `make probe` |
 | `flight_probe.py` | Dumps Yandex's RSC flight stream and pulls out any JSON value by key. This is how the `fact` object was found in the first place. |
+| `export_openapi.py` | Exports the browser response schema from FastAPI's route declarations. Run `python -m tools.export_openapi` from the repo root, or regenerate the types with `make contract`. |
 | `shoot.py` | Screenshots at iPhone size, light and dark, against the mock server. `make shots` |
 | `trim_fixtures.py` | Not a diagnostic: what every recorded page goes through before it is committed. Cuts a capture down to what the parsers and tests read — the rest is somebody else's site, which a public repository must not redistribute — and writes nothing if the parsers would read the trimmed page any differently. The `make fixtures*` targets run it; `--check` says whether a page still needs it. |
 | `phone.py` | Renders the installed layout at 393×852 with simulated safe-area insets and the fixture clock. It can check geometry that fits the screen. Native status-area compositing still needs a device. `PHONE_LANG=en` renders in English. The `--readme` flag also writes the [design guide's reference captures](../docs/DESIGN.md). Run `python -m tools.phone`. |

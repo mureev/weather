@@ -6,6 +6,8 @@ __pycache__/
 venv/
 screenshots/
 .ruff_cache/
+frontend/node_modules/
+/static/app.js
 
 # Scratch from assistant-driven updates: superseded files and staging dirs.
 # Kept on disk so they can be inspected or restored; never part of history.

@@ -16,15 +16,18 @@ An illustrated, self-hosted weather app for iPhone and the web. Compare **Yandex
 
 ## Run it locally
 
+Use Python 3.14 and Node.js 24 LTS.
+
 ```sh
-python3 -m venv .venv
+python3.14 -m venv .venv
 . .venv/bin/activate
 pip install --require-hashes --no-deps -r requirements.lock -r requirements-dev.lock
+npm --prefix frontend ci --ignore-scripts
 make mock
 ```
 
-Open the address printed by the fixture server. For tests, install Chromium with `python -m playwright install chromium` and run `make check`. For a live instance, see the [deployment guide](DEPLOY.md).
+The fixture server runs offline. Try `YW_MOCK=degraded make mock` to see how the app handles a failed forecast source. Install Chromium with `python -m playwright install chromium` and run `make check` for the full suite.
 
-The PWA uses browser-native HTML, CSS, SVG and JavaScript with TypeScript checks. The server runs on Python and FastAPI, fetching forecasts concurrently and validating each source before serving it. [Architecture and development](docs/ARCHITECTURE.md) · [CI](https://github.com/mureev/weather/actions/workflows/ci.yml)
+**Trace a forecast.** A [Yandex timestamp](app/extract.py) enters the [FastAPI contract](app/contract.py), becomes a generated TypeScript field and drives [precipitation timing](frontend/src/forecast.ts) in the Svelte card. Vite bundles the browser code into one asset. FastAPI serves it and the forecast from the same origin. [Architecture](docs/ARCHITECTURE.md) · [CI](https://github.com/mureev/weather/actions/workflows/ci.yml)
 
 Code is [MIT licensed](LICENSE). Weather data and third-party test fixtures belong to their respective providers.

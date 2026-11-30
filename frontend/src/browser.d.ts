@@ -4,6 +4,9 @@ interface Window {
   YW_GEO?: boolean;
   YW_SOURCES?: string[];
   YW_BUILD?: string;
+  YW_DIAGNOSTICS?: {
+    handleDialogKeys(event: KeyboardEvent, dismiss: () => void): void;
+  };
 }
 
 interface Navigator {
