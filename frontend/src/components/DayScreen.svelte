@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Day, Forecast, ForecastSource, Hour, SourceKey } from '../api';
-  import { sceneUrl, weatherScene } from '../art';
+  import { regionalScene, sceneUrl, weatherScene } from '../art';
   import { cityToday, usesThreeHourCadence } from '../forecast';
   import { dayMetrics, dayParts } from '../day';
   import { ago, cond, en, fmtT, t, tf } from '../locale';
@@ -13,7 +13,8 @@
     details: Day | null; hours: Hour[];
   } = $props();
 
-  const scene = $derived(day ? weatherScene(day, 'day', day.temp_max_c) : '');
+  const base = $derived(day ? weatherScene(day, 'day', day.temp_max_c) : '');
+  const scene = $derived(regionalScene(base, forecast.place));
   const parts = $derived(dayParts(day));
   const metrics = $derived(dayMetrics(details || day));
   const cadence = $derived(usesThreeHourCadence(hours));
@@ -22,7 +23,12 @@
 
 {#if day}
   <div class="dayhero" data-scene={scene}>
-    <img src={sceneUrl(scene)} alt="" decoding="async">
+    <img src={sceneUrl(scene)} alt="" decoding="async" onerror={({ currentTarget }) => {
+      const source = currentTarget.getAttribute('src');
+      const shell = sceneUrl('');
+      const fallback = sceneUrl(base);
+      if (source !== shell) currentTarget.setAttribute('src', source === fallback ? shell : fallback);
+    }}>
     {#if day.temp_max_c != null}
       <div class="r"><span class="hi">{fmtT(day.temp_max_c)}</span>
         <span class="range-divider">/</span> <span class="lo">{fmtT(day.temp_min_c)}</span></div>

@@ -321,33 +321,8 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
 .capital-list .nm{min-height:52px}
 .empty{padding:20px 4px;color:var(--faint);font-size:15px}
 
-/* `overflow: hidden` on the scrolling element, and **not** `position: fixed`
-   on `<body>`.
-
-   The note that used to be here said iOS ignores `overflow: hidden` and that
-   pinning the body is the only thing that works. That was true, and stopped
-   being true in **iOS 16.3**, when WebKit fixed it. This phone is on 26.
-
-   Pinning the body is not merely unnecessary now, it is expensive in the one
-   place it cannot afford to be. Switching `<body>` from static to fixed
-   relayouts the entire document, and `openScreen` did it in the same task that
-   starts the sheet's transition -- so the main thread went off to reflow a
-   ten-day forecast while the animation was supposed to be painting its first
-   frames. Two screen recordings, measured frame by frame, showed the sheet
-   invisible for the first half of its travel and then appearing at 505pt and
-   573pt already moving. The scroll-offset save/restore (`window.scrollTo` on
-   the way out) did the same thing to the exit.
-
-   `overflow: hidden` changes no geometry, so there is no reflow, and the
-   scroll position is preserved for free -- nothing moved. `overscroll-behavior`
-   stops the rubber band underneath.
-
-   Sources: benfrain.com/preventing-body-scroll-for-modals-in-ios,
-   weser.io/blog/scroll-blocking-overlays (which dates the WebKit fix).
-
-   On `<html>`, not `<body>`: `document.scrollingElement` is the root, and the
-   sheet's own scroller is a descendant of `<body>` -- locking the body would
-   be locking an ancestor of the thing that still has to scroll. */
+/* Lock the root scroller while preserving the sheet's own scroll. Keeping
+   body in flow avoids a reflow during the transition (DECISIONS.md §31). */
 html.locked{overflow:hidden;overscroll-behavior:none}
 
 /* ---- day detail ----------------------------------------------------------
@@ -367,7 +342,8 @@ html.locked{overflow:hidden;overscroll-behavior:none}
     0 4px 0 color-mix(in srgb,var(--line) 60%,var(--bg))}
 .dayhero::before{content:'';position:absolute;inset:0;z-index:-1;
   background:linear-gradient(90deg,var(--card) 37%,color-mix(in srgb,var(--card) 92%,transparent) 55%,
-    color-mix(in srgb,var(--card) 35%,transparent) 77%,transparent)}
+    color-mix(in srgb,var(--card) 35%,transparent) var(--day-wash-edge,77%),transparent)}
+.dayhero[data-scene="andes-clouds"]{--day-wash-edge:84%}
 .dayhero img{position:absolute;inset:0;z-index:-2;width:100%;height:100%;object-fit:cover;
   object-position:74% 58%;pointer-events:none}
 .dayhero .r{width:max-content;max-width:100%;font-size:clamp(32px,9vw,42px);
@@ -420,8 +396,9 @@ html.locked{overflow:hidden;overscroll-behavior:none}
     linear-gradient(0deg,#172235ef,#222c43dd 18%,#323b5552 29%,transparent 42%)}
 .sky-art{position:absolute;inset:0;width:100%;height:100%;z-index:-2;object-fit:cover;
   object-position:var(--art-crop,51%) center;pointer-events:none}
-.hero:is([data-low-light],[data-scene="clear-night"],[data-scene="cloudy-night"],
+.hero:is([data-low-light],[data-scene="clear-night"],[data-scene="pacific-northwest-night"],[data-scene="cloudy-night"],
   [data-scene="night-rain"],[data-scene="dusk"],[data-scene="rain"],[data-scene="showers"],
+  [data-scene="south-pacific-showers"],
   [data-scene="thunderstorm"],[data-scene="hail"],[data-scene="sleet"]){
   --art-wash:#171e36e8;--art-wash-edge:#181e3694;color:#fff8ed}
 .hero[data-low-light] .sky-art{filter:brightness(.63) saturate(.78)}

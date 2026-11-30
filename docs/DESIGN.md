@@ -45,4 +45,10 @@ Use this guide before changing the forecast, sheets, illustrations or icons. The
 
 The source artwork lives in [static/scenes](../static/scenes/). Introduce revisions through new asset URLs. Preserve the square WebP sources and check the narrow crop and day-sheet crop. Add art only when the condition reads at card size. Keep locality, language and time in the live text. Use physical details to make the weather recognizable.
 
+Regional illustrations are selected from the forecast coordinates after the
+weather and solar light determine the base scene. The landscape evokes a region.
+Use the base scene when the weather or location has no regional match, and fall
+back to it when the regional image is unavailable. Load only the active art and
+cache it on demand. Review both sides of the date line for South Pacific scenes.
+
 Review any visible change at 320 and 393 CSS pixels in light and dark mode. Include a bright scene, a night scene, precipitation, a long city name, and a day sheet. Check the minimum range fit, four complete hours, shared graph and list edges, focus and reduced motion. Run `make check`, `make typecheck` when changing JavaScript, and `python -m tools.phone` for the installed layout approximation. Use Chromium and WebKit when changing geometry or navigation. A browser harness can verify safe-area geometry. On-device system compositing requires a device check.

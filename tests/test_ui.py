@@ -1828,6 +1828,50 @@ class TestItIsLegibleInDaylight:
 
 
 class TestWeatherScenes:
+    def test_regional_art_depends_on_forecast_coordinates_weather_and_light(self, quiet):
+        _, pg = quiet
+        for lat, lon, icon, light, temp, expected in (
+            (6.45, 3.39, 'rain', 'day', 28, 'west-africa-rain'),
+            (6.45, 3.39, 'rain', 'night', 28, 'night-rain'),
+            (25.20, 55.27, 'clear', 'day', 38, 'arabian-heat'),
+            (35.68, 139.69, 'fog', 'day', 12, 'east-asia-fog'),
+            (-0.18, -78.47, 'partly', 'day', 16, 'andes-clouds'),
+            (-3.75, -73.25, 'partly', 'day', 28, 'partly-cloudy'),
+            (-18.12, 178.45, 'heavy-rain', 'day', 28, 'south-pacific-showers'),
+            (-13.83, -171.77, 'heavy-rain', 'day', 28, 'south-pacific-showers'),
+            (49.28, -123.12, 'clear', 'night', 8, 'pacific-northwest-night'),
+            (37.98, 23.73, 'clear', 'day', 20, 'mediterranean-clear'),
+        ):
+            pg.evaluate("""({lat, lon, icon, light, temp}) => {
+              const forecast = state.data;
+              Object.assign(forecast.place, {lat, lon});
+              forecast.sunlight = [[Math.floor(Date.now() / 1000) - 1, light]];
+              chooseSource('yandex');
+              Object.assign(forecast.sources.yandex.current, {icon, temp_c:temp, wind_ms:2});
+              render(forecast);
+            }""", {"lat": lat, "lon": lon, "icon": icon, "light": light, "temp": temp})
+            art = pg.locator(f'#hero[data-scene="{expected}"] .sky-art')
+            art.wait_for()
+            assert art.get_attribute("src").endswith(f"/{expected}.webp")
+            assert art.evaluate("img => img.naturalWidth") == 1100
+
+    def test_unavailable_regional_art_falls_back_on_hero_and_day_sheet(self, quiet):
+        ctx, pg = quiet
+        ctx.route("**/scenes/v2/west-africa-rain.webp", lambda route: route.abort())
+        pg.evaluate("""() => {
+          const forecast = state.data;
+          Object.assign(forecast.place, {lat:6.45, lon:3.39});
+          forecast.sunlight = [[Math.floor(Date.now() / 1000) - 1, 'day']];
+          chooseSource('yandex');
+          Object.assign(forecast.sources.yandex.current, {icon:'rain', wind_ms:2});
+          forecast.sources.yandex.daily[0].icon = 'rain';
+          render(forecast);
+        }""")
+        pg.locator('#hero[data-scene="rain"] .sky-art').wait_for()
+        pg.locator(".day[data-day]").first.click()
+        art = pg.locator('#screen .dayhero img[src$="/rain.webp"]')
+        assert art.evaluate("img => img.decode().then(() => img.naturalWidth)") == 1100
+
     def test_the_city_clock_changes_art_in_place_and_source_changes_weather(self, browser, server):
         ctx = browser.new_context()
         pg = _resume_forecast(ctx.new_page())

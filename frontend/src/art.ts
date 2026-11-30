@@ -54,8 +54,29 @@ function weatherScene(forecast: SceneWeather, light: SceneLight, temperature = f
   }
 }
 
+// Coordinates are the forecast's. Language, device location and provider do not pick the landscape.
+export function regionalScene(scene: string, { lat, lon }: Forecast['place']) {
+  const within = (south: number, north: number, west: number, east: number) =>
+    lat >= south && lat <= north && lon >= west && lon <= east;
+  switch (scene) {
+    case 'rain': if (within(4, 11, -17, 11)) return 'west-africa-rain'; break;
+    case 'heat': if (within(16, 32, 36, 59)) return 'arabian-heat'; break;
+    case 'fog': if (within(29, 46, 116, 146)) return 'east-asia-fog'; break;
+    case 'partly-cloudy':
+      if (within(-3, 2, -80, -76) || within(2, 8, -77, -72)
+        || within(-14, -8, -75, -70) || within(-23, -14, -72, -66)) return 'andes-clouds';
+      break;
+    case 'showers':
+      if (within(-26, -5, 155, 180) || within(-26, -5, -180, -130)) return 'south-pacific-showers';
+      break;
+    case 'clear-night': if (within(42, 53, -128, -121)) return 'pacific-northwest-night'; break;
+    case 'clear-day': if (within(35, 45, -6, 36)) return 'mediterranean-clear'; break;
+  }
+  return scene;
+}
+
 const sceneUrl = (scene: string) => BASE + (scene ? `scenes/v2/${scene}.webp` : 'clouds.avif');
-const paintedNight = new Set(['clear-night', 'cloudy-night', 'night-rain', 'thunderstorm']);
+const paintedNight = new Set(['clear-night', 'cloudy-night', 'night-rain', 'thunderstorm', 'pacific-northwest-night']);
 let artRequest: { scene: string; dim: boolean } | undefined;
 
 async function heroPicture(scene: string) {
@@ -69,7 +90,7 @@ async function heroPicture(scene: string) {
   return art;
 }
 
-async function paintHero(scene: string, night = false) {
+async function paintHero(scene: string, night = false, fallback = '') {
   const dim = night && !paintedNight.has(scene);
   if (artRequest?.scene === scene && artRequest.dim === dim) return;
   const request = artRequest = { scene, dim };
@@ -78,17 +99,16 @@ async function paintHero(scene: string, night = false) {
     // Decode the incoming illustration before changing the ink underneath it.
     // Discard an image that finishes after a different source or city won.
     let art;
-    try {
-      art = await heroPicture(scene);
-    } catch {
-      if (artRequest !== request || !scene) return;
-      scene = '';
-      if (hero.dataset.scene !== scene) {
-        try { art = await heroPicture(scene); } catch { return; }
-      }
+    for (const candidate of new Set([scene, fallback, ''])) {
+      if (artRequest !== request) return;
+      try {
+        art = await heroPicture(candidate);
+        scene = candidate;
+        break;
+      } catch { /* Try the ordinary scene, then the shell illustration. */ }
     }
-    if (artRequest !== request) return;
-    if (art) $('sky-art').replaceWith(art);
+    if (!art || artRequest !== request) return;
+    $('sky-art').replaceWith(art);
     hero.dataset.scene = scene;
   }
   hero.toggleAttribute('data-low-light', night && !paintedNight.has(scene));
@@ -97,7 +117,8 @@ async function paintHero(scene: string, night = false) {
 function refreshHeroArt(d: Forecast | null, forecast?: SceneWeather | null) {
   if (!d || !forecast) { paintHero(''); return; }
   const light = cityLight(d);
-  paintHero(weatherScene(forecast, light), light === 'night');
+  const scene = weatherScene(forecast, light);
+  paintHero(regionalScene(scene, d.place), light === 'night', scene);
 }
 
 export function retryHeroArt() {
