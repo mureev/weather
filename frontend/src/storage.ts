@@ -80,7 +80,13 @@ export function rememberPlace(place: PlaceChoice) {
 
 const SAVED_LIMIT = 30;
 let saved: PlaceChoice[] = [];
-export interface SavedReading { temp: number; at: string; icon?: string | null; stale?: boolean }
+export interface SavedReading {
+  temp: number;
+  at: string;
+  icon?: string | null;
+  stale?: boolean;
+  source?: SourceKey;
+}
 export let readings: Record<string, SavedReading> = {};
 let readingsDirty = false;
 
@@ -115,7 +121,7 @@ export function restoreSavedPlaces() {
   readings = Object.fromEntries(saved.flatMap(({ slug }) => {
     const read = storedReadings?.[slug];
     return read && Number.isFinite(read.temp) && Number.isFinite(Date.parse(read.at))
-      ? [[slug, read]] : [];
+      ? [[slug, { ...read, source: isSourceKey(read.source) ? read.source : undefined }]] : [];
   }));
 }
 

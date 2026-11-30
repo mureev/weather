@@ -70,8 +70,8 @@ def _cond(code: Any) -> tuple[str | None, str | None]:
         return None, None
 
 
-async def fetch(client: httpx2.AsyncClient, place: Place) -> dict[str, Any] | None:
-    params = {
+def forecast_params(place: Place) -> dict[str, str | int]:
+    return {
         "latitude": f"{place.lat:.4f}",
         "longitude": f"{place.lon:.4f}",
         "current": _CURRENT,
@@ -96,8 +96,11 @@ async def fetch(client: httpx2.AsyncClient, place: Place) -> dict[str, Any] | No
         # compressed cold load stays inside its budget, which is the right
         # place for that argument to be settled.
     }
+
+
+async def fetch(client: httpx2.AsyncClient, place: Place) -> dict[str, Any] | None:
     try:
-        r = await client.get(settings.openmeteo_url, params=params,
+        r = await client.get(settings.openmeteo_url, params=forecast_params(place),
                              timeout=settings.upstream_timeout_s)
         r.raise_for_status()
         return r.json()

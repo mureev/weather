@@ -701,11 +701,16 @@ def test_saved_forecasts_refresh_in_place_and_keep_their_update_time(browser, se
         stamps = pg.locator("[data-saved] time").evaluate_all(
             "times => times.map(time => time.dateTime)")
         assert len(stamps) == 2 and all(stamps)
+        credits = pg.locator('[data-saved] .saved-source')
+        assert credits.all_text_contents() == ["Open-Meteo", "Open-Meteo"]
+        assert all(link.get_attribute("href") == "/weather/credits/link/openmeteo" for link in credits.all())
+
         assert pg.locator("#city").text_content() == "Choose a city"
         assert not pg.locator("#city").is_visible()
         pg.reload(wait_until="networkidle")
         assert pg.locator("[data-saved] time").evaluate_all(
             "times => times.map(time => time.dateTime)") == stamps
+        assert credits.all_text_contents() == ["Open-Meteo", "Open-Meteo"]
     finally:
         ctx.close()
 
@@ -751,6 +756,27 @@ class TestSourceSwitching:
         assert after != before, "the two sources should not agree exactly"
         assert not [c for c in calls if "/api/weather" in c], \
             "switching source must not cost a request"
+
+    def test_credits_follow_the_selected_source_on_both_forecast_screens(self, page):
+        credit = page.locator("#content .source-credit")
+        assert "/credits/yandex?" in credit.locator(".source-details").get_attribute("href")
+        assert credit.locator('a[href="/weather/credits/link/openmeteo"]').is_visible()
+
+        page.locator('#content .src[data-src="openmeteo"]').click()
+        target = credit.locator(".source-details")
+        assert "/credits/openmeteo?" in target.get_attribute("href")
+        with page.expect_popup() as popup:
+            target.click()
+        detail = popup.value
+        detail.get_by_role("heading", name="Open-Meteo").wait_for()
+        assert detail.locator("html").get_attribute("lang") == "ru"
+        detail.close()
+
+        page.locator(".day[data-day]").first.click()
+        sheet = page.locator('#screen[data-screen="day"]')
+        assert "/credits/openmeteo?" in sheet.locator(".source-details").get_attribute("href")
+        sheet.locator('.src[data-src="yandex"]').click()
+        assert "/credits/yandex?" in sheet.locator(".source-details").get_attribute("href")
 
     def test_an_unavailable_source_is_disabled_and_says_why(self, page):
         gm = page.locator('.src[data-src="gismeteo"]')

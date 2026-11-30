@@ -3208,6 +3208,29 @@ comparison against local observations demonstrates a consistent benefit.
 
 [Locationforecast](https://docs.api.met.no/doc/locationforecast/datamodel) · [API terms](https://docs.api.met.no/doc/TermsOfService)
 
+## 69. Link forecast readings to provider provenance (2026-11-30)
+
+Keep a bilingual source register at `/credits`. Each entry identifies the
+upstream product, the original forecast or data file when there is a stable
+public URL, the app's adaptations, and the provider's licence and access
+terms. Every forecast provider in the contract must have an entry. Review
+those fields when adding an adapter or changing its data product. The date
+records when the published conditions were checked.
+
+Credit the active source below the selector on both forecast screens.
+Keep the direct Open-Meteo link wherever its readings are compared or saved.
+Saved readings retain the selected provider alongside the timestamp. Older
+saved readings can still appear without provider information until refreshed.
+The source pages make no upstream requests. People open external links
+themselves, and links send no referrer.
+
+The owner chose to keep Yandex and Gismeteo/Meteofor enabled while the
+permission question is open. The public pages identify the permission as
+unconfirmed and link to the applicable provider statements.
+
+**What would reverse it.** Change the product links and disclosure if an
+upstream adapter switches product, or if permission to republish is clarified.
+
 ## Traps that cost real time
 
 Kept because each was invisible until it wasn't.

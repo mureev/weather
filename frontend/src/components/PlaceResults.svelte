@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { PlaceChoice, Region } from '../api';
   import type { createPlaceResults } from '../place-results.svelte';
+  import { creditsUrl, GEONAMES, OPEN_METEO, sourceName } from '../source-credits';
   import { units } from '../storage';
   import Icon from './Icon.svelte';
   import { EN, LOCALE, fmtT, placeName, t, tf } from '../locale';
@@ -31,7 +32,7 @@
   {@const selected = city.slug === chosen && !gps}
   {@const bookmarked = saved.some(place => place.slug === city.slug)}
   {@const reading = kind === 'saved' && readings[city.slug]}
-  <li class:sel={selected} data-find={kind === 'find' ? key : undefined}
+  <li class:sel={selected} class:has-source={reading && !!reading.source} data-find={kind === 'find' ? key : undefined}
     data-saved={kind === 'saved' ? key : undefined} data-recent={kind === 'recent' ? key : undefined}
     data-capital={kind === 'capital' ? key : undefined} data-slug={kind === 'slug' ? key : undefined}>
     <button class="nm" aria-current={selected ? 'true' : undefined}>{@render rowContent(city)}
@@ -47,6 +48,11 @@
       aria-label={tf('saveCity', placeName(city))}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z"/></svg>
     </button>
+    {#if reading && reading.source}
+      {@const source = reading.source}
+      <a class="saved-source" href={source === 'openmeteo' ? OPEN_METEO : creditsUrl(source, city)}
+        target="_blank" rel="noopener noreferrer">{sourceName(source, source)}</a>
+    {/if}
   </li>
 {/snippet}
 
@@ -58,6 +64,7 @@
         {@render row(city, 'find', index)}
       {/each}
     </ul>
+    {@render placeCredit()}
   {:else}
     <div class="empty">{t(message || 'nothing')}</div>
   {/if}
@@ -104,6 +111,7 @@
         {@render row(city, 'capital', city.slug)}
       {/each}
     </ul>
+    {#if capitals.length}{@render placeCredit()}{/if}
   {/if}
   {#if cities.length && !region}
     <h3>{t('localCities')}</h3>
@@ -114,3 +122,8 @@
     </ul>
   {/if}
 {/if}
+
+{#snippet placeCredit()}
+  <p class="place-credit">{t('cityData')} · <a href={GEONAMES} target="_blank"
+    rel="noopener noreferrer">GeoNames</a></p>
+{/snippet}

@@ -39,4 +39,4 @@ The fixture server runs offline. Choose a city in the picker. Try `YW_MOCK=degra
 
 **Trace a forecast.** A [Yandex timestamp](app/extract.py) enters the [FastAPI contract](app/contract.py), becomes a generated TypeScript field and drives [precipitation timing](frontend/src/forecast.ts) in the Svelte card. Vite bundles the browser code into one asset. FastAPI serves it and the forecast from the same origin. [Architecture](docs/ARCHITECTURE.md) · [CI](https://github.com/mureev/weather/actions/workflows/ci.yml)
 
-Code is [MIT licensed](LICENSE). Weather data and third-party test fixtures belong to their respective providers. The bundled city directory adapts [GeoNames](https://www.geonames.org/) data under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+Code is [MIT licensed](LICENSE). Weather data and third-party test fixtures belong to their respective providers. [Forecast sources](https://mureev.com/weather/credits?lang=en) documents the upstream products, licences, and how CM Weather adapts their data. The bundled city directory adapts [GeoNames](https://www.geonames.org/) data under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

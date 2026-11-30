@@ -12,11 +12,13 @@ import gzip
 import re
 import urllib.error
 from pathlib import Path
+from typing import get_args
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app import routing, service, sun
+from app.contract import Source
 from app.main import app
 from app.sources import gismeteo, openmeteo, yandex_html
 from tests.test_extract import NOW_C, RECORDED
@@ -1245,3 +1247,49 @@ class TestTwoLanguages:
             == "Weather"
         assert client_.get("/weather/manifest.webmanifest",
                            headers={"Accept-Language": "en"}).json()["name"] == "Погода"
+
+
+def test_credits_cover_every_provider_and_keep_permission_visible(client_):
+    base = "/weather/credits"
+    index = client_.get(base, params={"lang": "en"})
+    assert index.status_code == 200
+    assert index.text.count("Permission unconfirmed") == 2
+    for source in get_args(Source):
+        assert f'href="{base}/{source}?lang=en"' in index.text
+        page = client_.get(f"{base}/{source}", params={"lang": "en"})
+        assert page.status_code == 200
+        assert '<html lang="en">' in page.text
+        assert "Terms of use" in page.text
+        assert "Weather is an independent client" in page.text
+        pending = "Permission to republish in Weather is unconfirmed" in page.text
+        assert pending == (source in {"yandex", "gismeteo"})
+        assert page.headers["Referrer-Policy"] == "no-referrer"
+    assert client_.get(f"{base}/unknown").status_code == 404
+    redirects = {"openmeteo": "https://open-meteo.com/", "geonames": "https://www.geonames.org/"}
+    for key, url in redirects.items():
+        response = client_.get(f"{base}/link/{key}", follow_redirects=False)
+        assert response.headers["Location"] == url
+        assert response.headers["Referrer-Policy"] == "no-referrer"
+    assert client_.get(f"{base}/link/unknown").status_code == 404
+
+
+def test_source_credits_link_to_the_selected_forecast(client_):
+    base = "/weather/credits"
+    city = {"city": "yoshkar-ola"}
+    assert "yandex.ru/pogoda/ru/yoshkar-ola" in client_.get(f"{base}/yandex", params=city).text
+    legacy = client_.get(f"{base}/gismeteo", params=city)
+    assert "gismeteo.ru/weather-yoshkar-ola-11975/" in legacy.text
+    assert "meteofor.lv/ru/weather-yoshkar-ola-11975/" in legacy.text
+    berlin = {"lat": 52.52, "lon": 13.405, "exact": "true"}
+    assert "MOSMIX_L_LATEST_" in client_.get(f"{base}/dwd", params=berlin).text
+    coords = {"lat": 45.40, "lon": -75.69, "exact": "true"}
+    assert 'on-118?f=json"' in client_.get(f"{base}/eccc", params=coords).text
+    assert "forecast.weather.gov/MapClick.php" in client_.get(
+        f"{base}/nws", params={"lat": 38.90, "lon": -77.04, "exact": "true"}).text
+    page = client_.get(f"{base}/openmeteo", params=coords)
+    assert '<html lang="ru">' in page.text
+    assert "latitude=45.4000&amp;longitude=-75.6900" in page.text
+    assert "open-meteo.com/en/terms" in page.text
+    assert page.headers["Cache-Control"] == "no-store"
+    assert client_.get(f"{base}/openmeteo", params={"lat": 45.4}).status_code == 400
+    assert client_.get(f"{base}/openmeteo", params=coords | {"lat": 91}).status_code == 400

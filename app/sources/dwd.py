@@ -93,6 +93,10 @@ def route_timezone(place: Place, grid: dict | None, zone: str | None) -> str | N
     return zone
 
 
+def forecast_url(code: str) -> str:
+    return f"{ROOT}{code}/kml/MOSMIX_L_LATEST_{code}.kmz"
+
+
 async def fetch(client, place: Place):
     station = station_for(place)
     if station is None:
@@ -102,7 +106,7 @@ async def fetch(client, place: Place):
     if entry is not None:
         return (entry.value, station) if entry.value is not None else None
     data = bytearray()
-    url = f"{ROOT}{code}/kml/MOSMIX_L_LATEST_{code}.kmz"
+    url = forecast_url(code)
     async with client.stream("GET", url, follow_redirects=False) as reply:
         if reply.status_code == 404:
             _archives.put(code, None)

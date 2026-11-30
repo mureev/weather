@@ -451,6 +451,7 @@ app/
   http.py            the only place an outbound client is built
   routing.py         which door to knock on, and from where (Gismeteo)
   service.py         orchestration, per-source assembly, divergence
+  source_credits.py  bilingual provenance, original data links and terms per provider
   validation.py      the five layers; decides what is servable
   extract.py         Yandex: flight stream, a11y prose, DOM shape, identity
   cache.py           TTL cache with stale-serving grace

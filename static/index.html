@@ -8,15 +8,7 @@
 <!-- Match the manifest's launch colour while the stylesheet is being parsed. -->
 <style>html{background:#202633}</style>
 
-<!-- ==========================================================================
-     NO preconnect. NO dns-prefetch. NO preload. NO third-party anything.
-
-     Those hints open real network connections before a line of JavaScript
-     runs, so a leftover one pointing at a font host or a tile server leaks the
-     phone's IP even if nothing ever fetches from it. There are none here on
-     purpose. If you are about to add one: don't. The whole point of this app
-     is that the phone talks to exactly one host.
-     ========================================================================== -->
+<!-- Keep resource hints out of the shell. See the privacy rules in AGENTS.md. -->
 
 <meta name="theme-color" content="#202633" id="theme-color">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -28,15 +20,7 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=sun">
 <link rel="icon" href="icons/icon-192.png?v=sun">
 <style>
-/* ===========================================================================
-   Layout priorities
-
-   1. Current temperature first, with the current wind, humidity and pressure
-      grouped at the foot of the artwork.
-   2. The hourly curve shows how the temperature changes.
-   3. Each day has a condition and a temperature range. Open the day for
-      sunrise, sunset, UV and any other measurements the source provides.
-   =========================================================================== */
+/* The forecast hierarchy is in docs/DESIGN.md. */
 
 :root{
   color-scheme:light dark;
@@ -59,12 +43,7 @@
      up -- the same read-it-back rule as --hour-w. */
   --push-ms:460ms;
   --push-ease:cubic-bezier(.32,.72,0,1);
-  /* One number for the close button's distance from the header's top, bottom
-     and right edges. It is `(header height - button height) / 2` for the
-     two-line header the day sheet always has: 74 and 30, so 22. Written down
-     here rather than inline because `debug.js` reads it back and asserts the
-     three gaps against each other on the device -- the same read-it-back rule
-     as `--hour-w` and `--push-ms`. */
+  /* debug.js checks the three close-button gaps against this inset. */
   --nav-inset:22px;
 }
 @media (prefers-color-scheme:light){
@@ -314,6 +293,12 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
 #refresh-cities[aria-disabled="true"]{color:var(--dim)}
 .my-cities{border-bottom:1px solid var(--line)}
 .my-cities .nm{min-height:58px}
+.group li.has-source{display:grid;grid-template-columns:minmax(0,1fr) 44px}
+.group li.has-source .bookmark{margin-inline-start:0}
+.saved-source{grid-column:1/-1;justify-self:end;margin:-4px 49px 1px 5px;padding:3px 0 8px;
+  color:var(--dim);font-size:11px;text-align:right;text-underline-offset:2px}
+.place-credit{margin:8px 5px;color:var(--dim);font-size:12px}
+.place-credit a,#credits-link{color:inherit;text-underline-offset:2px}
 .city-reading{flex:none;text-align:right;font-variant-numeric:tabular-nums;color:var(--fg)}
 .city-reading span{display:flex;align-items:center;justify-content:flex-end;gap:5px}
 .city-reading time{display:block;font-size:11px;font-weight:450;color:var(--dim);margin-top:1px}
@@ -325,17 +310,7 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
    body in flow avoids a reflow during the transition (DECISIONS.md §31). */
 html.locked{overflow:hidden;overscroll-behavior:none}
 
-/* ---- day detail ----------------------------------------------------------
- * Three sources, three shapes, deliberately. Яндекс publishes four parts of a
- * day; Gismeteo publishes fifteen metric rows and no parts; Open-Meteo
- * publishes an hour at a time for ten days and no summary of any of it.
- *
- * The obvious design is one table with a row per field, and it is the wrong
- * one: two thirds of it would be blank on any given tab, and a blank cell in a
- * table reads as *missing data* rather than as "this source does not work that
- * way". So each source gets the layout it is actually good at, and the tab
- * strip is what changes the shape.
- */
+/* Day sections follow the source's available fields. See docs/ARCHITECTURE.md. */
 .dayhero{position:relative;isolation:isolate;overflow:hidden;min-height:128px;
   padding:19px 16px 17px;border-radius:21px;background:var(--card);
   box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--fg) 9%,transparent),
@@ -455,6 +430,7 @@ html.locked{overflow:hidden;overscroll-behavior:none}
 #content > .srcs{margin-bottom:18px}
 .source-credit{margin:16px var(--forecast-inset);color:var(--dim);
   font-size:12px;font-weight:600}
+.source-credit .sep{margin-inline:.45em}
 .source-credit a{color:inherit;text-underline-offset:2px}
 .screen[data-screen="day"] .source-credit{margin:12px 0 18px}
 .src{position:relative;min-width:0;min-height:44px;padding:4px 3px;
@@ -525,13 +501,10 @@ html.locked{overflow:hidden;overscroll-behavior:none}
 }
 
 /* ---- footer / health ---------------------------------------------------- */
-/* Was a single flex-wrap row, which meant the browser decided where to break
-   it -- and on a 393pt screen it put the timestamp and the badge together and
-   orphaned "Обновить" on its own line. Two explicit rows instead: the badge
-   only when there is one, then one line that always fits. */
+/* Keep the status badge above the timestamp and refresh row. */
 .foot{display:flex;flex-direction:column;align-items:center;gap:9px;
       margin:20px 0 4px;color:var(--dim);font-size:13.5px}
-.foot .line{display:flex;align-items:center;gap:9px;white-space:nowrap}
+.foot :is(.line,.foot-links){display:flex;align-items:center;gap:9px;white-space:nowrap}
 .foot .sep{opacity:.45}
 .foot .line button{padding:11px 8px;margin:-11px -8px}
 /* The tap box reaches 11px up and the gap is 9: clear of a shown badge (§46). */
@@ -726,7 +699,10 @@ html.locked{overflow:hidden;overscroll-behavior:none}
     </div>
     <!-- The other language. Labelled in that language, the way every language
          picker is, because it is addressed to someone who reads it. -->
-    <button class="lang" id="btn-lang" lang="en">English</button>
+    <div class="foot-links">
+      <button class="lang" id="btn-lang" lang="en">English</button><span class="sep">·</span>
+      <a id="credits-link" href="credits">Источники прогноза</a>
+    </div>
   </div>
 </div>
 

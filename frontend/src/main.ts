@@ -12,6 +12,7 @@ import { beginPlaceAttempt, placeAttempts } from './place-attempts';
 import type { PlaceResult } from './place-attempts';
 import { createPlaceResults } from './place-results.svelte';
 import type { PlaceResultsData } from './place-results.svelte';
+import { creditsUrl } from './source-credits';
 import { LS, readings, recentPlaces, rememberForecast, rememberPlace, rememberReading, restoreForecast, restoreSavedPlaces, savedPlaces, saveReadings, state, setUnit, toggleSavedPlace, units } from './storage';
 import DayScreen from './components/DayScreen.svelte';
 import ForecastContent from './components/ForecastContent.svelte';
@@ -287,11 +288,12 @@ let placeResults: { target: HTMLElement; model: ReturnType<typeof createPlaceRes
 
 function keepReading(place: PlaceChoice, forecast: Forecast): boolean {
   const key = pickSource(forecast);
-  const reading = key && forecast.sources[key].current;
-  if (!reading || reading.temp_c == null) return false;
+  if (!key) return false;
+  const reading = forecast.sources[key].current;
+  if (reading?.temp_c == null) return false;
   const stale = forecast.health.status === 'stale';
   rememberReading(place.slug, { temp: reading.temp_c, icon: reading.icon,
-    at: forecast.fetched_at, stale });
+    at: forecast.fetched_at, stale, source: key });
   return !stale;
 }
 
@@ -529,6 +531,9 @@ function applyLang() {
   // The name the home screen gives the app, if it is added from here.
   const manifest = document.querySelector('link[rel="manifest"]');
   if (EN && manifest instanceof HTMLLinkElement) manifest.href = 'manifest.webmanifest?lang=en';
+  const credits = $('credits-link') as HTMLAnchorElement;
+  credits.href = creditsUrl();
+  credits.textContent = t('forecastSources');
   $('btn-refresh').textContent = t('refresh');
   $('close').setAttribute('aria-label', t('close'));
   $('pin').setAttribute('aria-label', t('gps'));
@@ -630,6 +635,7 @@ function boot() {
       render(state.data);
       return;
     }
+    if (e.target.closest('a')) return;
     const li = e.target.closest<HTMLLIElement>('li');
     if (!li) return;
     const place = placeFromRow(li);

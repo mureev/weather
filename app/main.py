@@ -23,15 +23,16 @@ import re
 import time
 from dataclasses import asdict
 from pathlib import Path
+from typing import cast
 
 from fastapi import APIRouter, FastAPI, HTTPException, Query, Request, Response
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
 from . import cities
 from .config import settings
-from .contract import Cities, DayDetail, Forecast, Region, SearchResults
+from .contract import Cities, DayDetail, Forecast, Region, SearchResults, Source
 from .models import Status, prune
 from .service import (
     ORDER,
@@ -42,6 +43,7 @@ from .service import (
     get_weather,
     invalidate,
 )
+from .source_credits import CREDIT_SITES, CREDITS, Lang, render_credits
 from .sources import geocode
 from .version import BUILD, SHELL, info
 
@@ -127,16 +129,29 @@ def _resolve(city: str | None, lat: float | None, lon: float | None, *, exact: b
     return cities.default()
 
 
+@api.get("/credits", include_in_schema=False)
+async def source_index(lang: Lang = "ru"):
+    return HTMLResponse(render_credits(BASE, lang, None, None))
+
+
+@api.get("/credits/link/{site}", include_in_schema=False)
+async def credit_website(site: str):
+    target = CREDIT_SITES.get(site)
+    if target is None:
+        raise HTTPException(404, "Unknown credit link")
+    return RedirectResponse(target)
+
+
 @api.get("/credits/{provider}", include_in_schema=False)
-async def source_licence(provider: str):
-    url = {
-        "eccc": "https://eccc-msc.github.io/open-data/licence/readme_en/",
-        "dwd": "https://www.dwd.de/copyright",
-        "metno": "https://docs.api.met.no/doc/License.html",
-    }.get(provider)
-    if url is None:
+async def source_page(provider: str, lang: Lang = "ru", city: str | None = None,
+                         lat: float | None = None, lon: float | None = None, exact: bool = False):
+    if provider not in CREDITS:
         raise HTTPException(404, "Unknown provider")
-    return RedirectResponse(url)
+    if (lat is None) != (lon is None):
+        raise HTTPException(400, "Both coordinates are required")
+    place = _resolve(city, lat, lon, exact=exact) if city or lat is not None else None
+    headers = {"Cache-Control": "no-store"} if lat is not None else None
+    return HTMLResponse(render_credits(BASE, lang, cast(Source, provider), place), headers=headers)
 
 
 @api.get("/api/weather", response_model=Forecast, responses={503: {"model": Forecast}})
@@ -428,6 +443,7 @@ async def config_js():
             f'window.YW_GEO={"true" if settings.allow_geolocation else "false"};'
             f'window.YW_PRECISION={settings.coord_precision};'
             f'window.YW_SOURCES={list(ORDER)!r};'
+            f'window.YW_CREDIT_NAMES={json.dumps({key: credit.name for key, credit in CREDITS.items()}, ensure_ascii=False)};'
             f'window.YW_BUILD={BUILD!r};')
     return Response(body, media_type="application/javascript",
                     headers={"Cache-Control": "no-cache"})
