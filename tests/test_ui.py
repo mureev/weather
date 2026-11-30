@@ -1662,10 +1662,10 @@ class TestWeatherScenes:
         art = page.locator('#screen .dayhero[data-scene="showers"] img')
         art.wait_for()
         assert art.evaluate("img => img.decode().then(() => img.naturalWidth)") == 1100
-        page.wait_for_function("async () => !!await caches.match('scenes/v1/showers.webp')")
+        page.wait_for_function("async () => !!await caches.match('scenes/v2/showers.webp')")
         page.context.set_offline(True)
         assert page.evaluate("""async () => {
-            const response = await fetch('scenes/v1/showers.webp');
+            const response = await fetch('scenes/v2/showers.webp');
             return response.ok && response.headers.get('content-type') === 'image/webp';
         }""")
         page.context.set_offline(False)

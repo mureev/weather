@@ -327,7 +327,7 @@ function weatherScene(forecast, light, temperature = forecast.temp_c) {
   }
 }
 
-const sceneUrl = (scene) => BASE + (scene ? `scenes/v1/${scene}.webp` : 'clouds.avif');
+const sceneUrl = (scene) => BASE + (scene ? `scenes/v2/${scene}.webp` : 'clouds.avif');
 const paintedNight = new Set(['clear-night', 'cloudy-night', 'night-rain', 'thunderstorm']);
 let artRequest;
 

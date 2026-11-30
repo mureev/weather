@@ -18,6 +18,7 @@ import datetime
 import hmac
 import json
 import logging
+import mimetypes
 import time
 from dataclasses import asdict
 from pathlib import Path
@@ -48,6 +49,10 @@ log = logging.getLogger("yw")
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
 BASE = settings.base_path
+
+# The slim runtime can have no system mapping for WebP. The worker caches
+# illustrations only when their response has the image media type.
+mimetypes.add_type("image/webp", ".webp")
 
 app = FastAPI(title="CM Weather", docs_url=None, redoc_url=None, openapi_url=None)
 
