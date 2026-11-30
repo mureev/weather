@@ -412,6 +412,8 @@ _CACHE_BY_SUFFIX = {
     ".png": "public, max-age=604800",
     ".ico": "public, max-age=604800",
     ".svg": "public, max-age=604800",
+    # Scene URLs include their artwork revision, independent of shell builds.
+    ".webp": "public, max-age=604800, immutable",
     ".woff2": "public, max-age=604800, immutable",
 }
 

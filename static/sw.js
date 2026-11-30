@@ -10,6 +10,8 @@ const SCOPE = new URL(self.registration.scope).pathname;
 const OWNER = 'cm-weather:' + SCOPE + ':';
 const SHELL = OWNER + VERSION + '-' + BUILD + '-shell';
 const DATA = OWNER + 'forecast';
+const ART = OWNER + 'scenes-v1';
+const ART_PATH = SCOPE + 'scenes/v1/';
 const LEGACY = /^yw-[0-9a-f]{12}-(shell|data)$/;
 const DATA_PATHS = ['api/weather', 'api/cities'].map((path) => SCOPE + path);
 const CORE = ['', 'app.js', 'clouds.avif', 'config.js', 'manifest.webmanifest',
@@ -25,10 +27,21 @@ self.addEventListener('install', (event) => {
     cache.addAll(CORE.map((path) => new Request(path, { cache: 'reload' })))));
 });
 
-async function remember(cache, request, response) {
+async function remember(cache, request, response, limit = 8) {
   await cache.put(request, response);
   const keys = await cache.keys();
-  await Promise.all(keys.slice(0, -8).map((key) => cache.delete(key)));
+  await Promise.all(keys.slice(0, -limit).map((key) => cache.delete(key)));
+}
+
+async function sceneResponse(request) {
+  const cache = await caches.open(ART);
+  const cached = await cache.match(request);
+  if (cached) return cached;
+  const response = await fetch(request);
+  if (cacheable(response) && response.headers.get('content-type') === 'image/webp') {
+    await remember(cache, request, response.clone(), 20).catch(() => {});
+  }
+  return response;
 }
 
 async function adoptLegacy(name) {
@@ -53,7 +66,7 @@ self.addEventListener('activate', (event) => {
       await adoptLegacy(name);
     }
     await Promise.all(names.filter((name) => LEGACY.test(name)
-      || (name.startsWith(OWNER) && name !== SHELL && name !== DATA))
+      || (name.startsWith(OWNER) && name !== SHELL && name !== DATA && name !== ART))
       .map((name) => caches.delete(name)));
     await self.clients.claim();
   })());
@@ -71,6 +84,12 @@ self.addEventListener('fetch', (event) => {
   }
   if (request.method !== 'GET' || request.cache === 'no-store'
       || request.headers.has('Authorization') || request.headers.has('X-Debug-Token')) return;
+
+  if (!url.search && url.pathname.startsWith(ART_PATH)
+      && /^[a-z-]+\.webp$/.test(url.pathname.slice(ART_PATH.length))) {
+    event.respondWith(sceneResponse(request));
+    return;
+  }
 
   if (DATA_PATHS.includes(url.pathname)) {
     const pending = fetch(request);

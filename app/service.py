@@ -50,7 +50,7 @@ from .routing import fetch_gismeteo, label_route, sticky_route
 from .ru_text import latin
 from .series import align_to_now
 from .sources import openmeteo, yandex_day, yandex_html
-from .sun import hour_times, is_night, local_now, nightify, zone
+from .sun import hour_times, is_night, light_schedule, local_now, nightify, zone
 from .validation import (
     Report,
     check_coherence,
@@ -159,6 +159,7 @@ def _sunlit(weather: Weather) -> Weather:
     now = local_now(place.tz)
     dark_now = is_night(place.lat, place.lon, now)
     weather.night = dark_now
+    weather.sunlight = light_schedule(place.lat, place.lon, now)
     for sv in weather.sources.values():
         try:
             _sunlit_source(sv, place, now, dark_now)

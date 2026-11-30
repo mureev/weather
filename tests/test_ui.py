@@ -1624,6 +1624,53 @@ class TestItIsLegibleInDaylight:
             !!await caches.match(new URL('clouds.avif', location.href).href)""")
 
 
+class TestWeatherScenes:
+    def test_the_city_clock_changes_art_in_place_and_source_changes_weather(self, browser, server):
+        ctx = browser.new_context()
+        pg = ctx.new_page()
+        pg.clock.install(time=FIXTURE_NOW)
+        pg.goto(server, wait_until="networkidle")
+        pg.wait_for_selector(".hero .t")
+        pg.evaluate("""() => {
+            const d = state.data;
+            const now = Date.now() / 1000;
+            d.sunlight = [[now - 1, 'dawn'], [now + 10, 'day']];
+            chooseSource('yandex');
+            Object.assign(d.sources.yandex.current, {icon: 'clear', temp_c: 12, wind_ms: 2});
+            Object.assign(d.sources.gismeteo.current, {icon: 'thunder'});
+            d.sources.gismeteo.available = true;
+            render(d);
+        }""")
+        pg.locator('#hero[data-scene="dawn"]').wait_for()
+        pg.clock.fast_forward(31000)
+        pg.locator('#hero[data-scene="clear-day"]').wait_for()
+        pg.locator('#content .src[data-src="gismeteo"]').click()
+        pg.locator('#hero[data-scene="thunderstorm"]').wait_for()
+        for theme in ("dark", "light"):
+            pg.emulate_media(color_scheme=theme)
+            assert pg.locator(".sky-art").get_attribute("src").endswith("/thunderstorm.webp")
+        ctx.close()
+
+    def test_day_detail_uses_the_selected_days_weather_and_keeps_its_art_offline(self, page):
+        page.wait_for_function("navigator.serviceWorker.controller !== null")
+        page.evaluate("""() => {
+            chooseSource('yandex');
+            Object.assign(state.data.sources.yandex.daily[0], {icon: 'heavy-rain'});
+            render(state.data);
+        }""")
+        page.locator(".day[data-day]").first.click()
+        art = page.locator('#screen .dayhero[data-scene="showers"] img')
+        art.wait_for()
+        assert art.evaluate("img => img.decode().then(() => img.naturalWidth)") == 1100
+        page.wait_for_function("async () => !!await caches.match('scenes/v1/showers.webp')")
+        page.context.set_offline(True)
+        assert page.evaluate("""async () => {
+            const response = await fetch('scenes/v1/showers.webp');
+            return response.ok && response.headers.get('content-type') === 'image/webp';
+        }""")
+        page.context.set_offline(False)
+
+
 class TestNothingScrollsThatShouldNotScroll:
     """A sideways strip that becomes a vertical scroller is a whole class of
     bug, and it is invisible in a screenshot.

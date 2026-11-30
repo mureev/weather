@@ -91,6 +91,24 @@ class TestWhyNotAFixedWindow:
         assert sun.is_night(*YO, when) != sun.is_night(*kaliningrad, when)
 
 
+def test_art_light_follows_solar_events_in_the_forecast_city():
+    now = msk(2026, 12, 15, 0)
+    changed = sun.light_schedule(*YO, now)
+    assert [phase for _, phase in changed[:5]] == ['night', 'dawn', 'day', 'dusk', 'night']
+    _, dawn, daylight, dusk, _ = changed[:5]
+    date = now.date()
+    assert dawn[0] < sun.sunrise(*YO, date).timestamp() < daylight[0]
+    assert dusk[0] < sun.sunset(*YO, date).timestamp() < changed[4][0]
+    assert changed[-1] == (int(now.timestamp()) + 36 * 3600, None)
+
+
+def test_art_light_can_differ_between_cities_at_the_same_instant():
+    now = msk(2026, 8, 1, 15)
+    vladivostok = (43.12, 131.89)
+    assert sun.light_schedule(*YO, now)[0][1] == 'day'
+    assert sun.light_schedule(*vladivostok, now)[0][1] == 'night'
+
+
 class TestNightify:
     def test_it_adds_the_night_form(self):
         assert sun.nightify("clear", True) == "clear-night"

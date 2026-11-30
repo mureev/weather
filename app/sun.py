@@ -73,6 +73,41 @@ def is_night(lat: float, lon: float, when: dt.datetime) -> bool:
     return altitude_deg(lat, lon, when) < HORIZON_DEG
 
 
+def light_schedule(lat: float, lon: float, now: dt.datetime) -> list[tuple[int, str | None]]:
+    """Scene light at this location, with transitions usable from a cached forecast."""
+    def phase(when: dt.datetime) -> str:
+        altitude = altitude_deg(lat, lon, when)
+        if altitude >= 2:
+            return "day"
+        if altitude < -6:
+            return "night"
+        after = altitude_deg(lat, lon, when + dt.timedelta(minutes=1))
+        return "dawn" if after > altitude else "dusk"
+
+    # Step on the UTC timeline so a daylight-saving change cannot skip or
+    # repeat part of the forecast city's local night.
+    start = now.astimezone(dt.UTC).replace(second=0, microsecond=0)
+    step = dt.timedelta(minutes=5)
+    end = start + dt.timedelta(hours=36)
+    previous = phase(start)
+    changes: list[tuple[int, str | None]] = [(int(start.timestamp()), previous)]
+    probe = start + step
+    while probe < end:
+        light = phase(probe)
+        if light != previous:
+            lo, hi = probe - step, probe
+            while (hi - lo).total_seconds() > 1:
+                mid = lo + (hi - lo) / 2
+                if phase(mid) == previous:
+                    lo = mid
+                else:
+                    hi = mid
+            changes.append((int(hi.timestamp()), light))
+            previous = light
+        probe += step
+    return [*changes, (int(end.timestamp()), None)]
+
+
 def _event(lat: float, lon: float, day: dt.date, *, rising: bool) -> dt.datetime | None:
     """Sunrise or sunset on `day` (UTC), or None on a polar day or night.
 

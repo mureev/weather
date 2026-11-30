@@ -234,6 +234,9 @@ class Weather:
     # like everything else here, never from "the hour looks late" -- this is
     # Yoshkar-Ola, where June is light at eleven and December is dark at four.
     night: bool = False
+    # Solar light changes, as epoch seconds and a phase. A null phase marks
+    # the end of the schedule. Older cached envelopes may have only `night`.
+    sunlight: list[tuple[int, str | None]] | None = None
 
     def to_dict(self, *, detail: bool = False) -> dict[str, Any]:
         """The envelope as it goes on the wire.

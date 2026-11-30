@@ -188,11 +188,12 @@ There is no rung on which the app serves a number it does not believe.
 
 ## The front end
 
-The **Clouds** card combines a static illustration with the current temperature
-and readings for wind, humidity and pressure. The canvas and sheets follow the
-device's light or dark appearance. The status-area strips match the canvas in
-both modes. The interface uses the browser's preferred Russian or English and
-keeps an explicit language choice locally.
+The current-weather card combines an illustration with temperature, wind,
+humidity and pressure. The illustration follows the selected source and solar
+light at the forecast location. The day sheet uses the selected day's summary.
+The canvas and sheets follow the device's light or dark appearance. The
+interface uses the browser's preferred Russian or English and keeps an explicit
+language choice locally. See `DECISIONS.md` §51.
 
 The card puts **the start of the next rain** beside the current temperature
 when the selected source has a current nowcast or a dated hourly forecast.
@@ -419,7 +420,7 @@ app/
     gismeteo.py      id registry, M.state, typed attrs
     openmeteo.py     the JSON API; no key
     geocode.py       text city search
-static/              index.html, app.js, sw.js, debug.js, clouds.avif, icons — no build step
+static/              index.html, app.js, sw.js, debug.js, scenes, icons — no build step
 docs/                the two screenshots at the top of this page
 tests/               parsers, degradation, invariants, docs, API, transport, browser
 tools/               diagnostics (see tools/README.md)

@@ -2875,6 +2875,29 @@ public legacy entries and leave private or non-cacheable responses out.
 versioned document and asset set can be swapped atomically in all open
 windows. Revisit the detail lifetime if the server's lifetime changes.
 
+## 51. Weather scenes follow the forecast city and source
+
+Use the selected source's current conditions for the main card and its daily
+summary for the sheet. Precipitation and fog take priority over scenes of low
+sun. The server sends a short schedule of daylight and twilight changes from
+solar position at the forecast coordinates. This keeps the scene current
+while the page is open or a recent forecast is held offline. POSIX timestamps
+keep both the viewer's timezone and local clock changes out of that decision.
+
+Choose foreground contrast from the illustration. The user's appearance
+setting still controls the forecast surfaces and glyphs. Night versions of
+weather without a dedicated painting use a darker treatment. Keep the
+launch artwork as the fallback when a scene has not been cached offline.
+
+Each image is a separate WebP served from a revisioned same-origin path.
+Download images as they appear and keep a bounded cache across shell releases.
+If an illustration is replaced, change the art revision. The first install
+precaches the original fallback with the shell.
+
+**What would reverse it.** Use a different twilight window if the scene
+regularly disagrees with local light. Revisit scene weights or art caching
+if changing source or opening a day becomes perceptibly slower.
+
 ## Traps that cost real time
 
 Kept because each was invisible until it wasn't.

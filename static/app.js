@@ -284,6 +284,95 @@ function pickSource(d) {
   return order.find(has) || null;
 }
 
+function cityLight(d) {
+  const now = Date.now() / 1000;
+  let light;
+  for (const [since, phase] of d.sunlight || []) {
+    if (since > now) break;
+    light = phase;
+  }
+  return light || (d.night ? 'night' : 'day');
+}
+
+function weatherScene(forecast, light, temperature = forecast.temp_c) {
+  const sky = (forecast.icon || '').replace(/-night$/, '');
+  const windy = forecast.wind_ms >= 10.8;
+  switch (sky) {
+    case 'thunder': return 'thunderstorm';
+    case 'hail': return 'hail';
+    case 'sleet':
+    case 'freezing': return 'sleet';
+    case 'fog': return 'fog';
+    case 'snow-light':
+    case 'snow':
+    case 'snow-heavy':
+    case 'heavy-snow':
+      return windy || /метел|поз[её]м/i.test(forecast.condition || '') ? 'blizzard' : 'snow';
+    case 'drizzle':
+    case 'rain-light': return 'drizzle';
+    case 'rain-heavy':
+    case 'heavy-rain': return light === 'night' ? 'night-rain' : 'showers';
+    case 'rain': return light === 'night' ? 'night-rain' : 'rain';
+    case 'overcast': return windy ? 'wind' : 'overcast';
+    case 'clear':
+    case 'partly':
+    case 'cloudy':
+      if (windy) return 'wind';
+      if (light === 'dawn' || light === 'dusk') return light;
+      if (light === 'night') return sky === 'clear' ? 'clear-night' : 'cloudy-night';
+      if (temperature >= 32) return 'heat';
+      if (Number.isFinite(temperature) && temperature <= -2) return 'frost';
+      return sky === 'clear' ? 'clear-day' : 'partly-cloudy';
+    default: return windy ? 'wind' : '';
+  }
+}
+
+const sceneUrl = (scene) => BASE + (scene ? `scenes/v1/${scene}.webp` : 'clouds.avif');
+const paintedNight = new Set(['clear-night', 'cloudy-night', 'night-rain', 'thunderstorm']);
+let artRequest;
+
+async function heroPicture(scene) {
+  const art = new Image(1100, 1100);
+  art.id = 'sky-art';
+  art.className = 'sky-art';
+  art.alt = '';
+  art.decoding = 'async';
+  art.src = sceneUrl(scene);
+  await art.decode();
+  return art;
+}
+
+async function paintHero(scene, night = false) {
+  const dim = night && !paintedNight.has(scene);
+  if (artRequest?.scene === scene && artRequest.dim === dim) return;
+  const request = artRequest = { scene, dim };
+  const hero = $('hero');
+  if (hero.dataset.scene !== scene) {
+    // Decode the incoming illustration before changing the ink underneath it.
+    // Discard an image that finishes after a different source or city won.
+    let art;
+    try {
+      art = await heroPicture(scene);
+    } catch {
+      if (artRequest !== request || !scene) return;
+      scene = '';
+      if (hero.dataset.scene !== scene) {
+        try { art = await heroPicture(scene); } catch { return; }
+      }
+    }
+    if (artRequest !== request) return;
+    if (art) $('sky-art').replaceWith(art);
+    hero.dataset.scene = scene;
+  }
+  hero.toggleAttribute('data-low-light', night && !paintedNight.has(scene));
+}
+
+function refreshHeroArt(d, forecast) {
+  if (!forecast) { paintHero(''); return; }
+  const light = cityLight(d);
+  paintHero(weatherScene(forecast, light), light === 'night');
+}
+
 function sourceStrip(d, active, date) {
   const order = window.YW_SOURCES || ['yandex', 'gismeteo', 'openmeteo'];
   const tabs = order.map((k) => {
@@ -577,6 +666,7 @@ function render(d) {
   const view = d.sources[active];
   const c = view.current;
   if (!c) { renderError(d); return; }
+  refreshHeroArt(d, c);
 
   // The day whose date *is* today, not whichever day the source listed first.
   // The hero's high/low belongs to today even if the source starts its
@@ -648,6 +738,7 @@ function fitCity() {
 }
 
 function renderError(d) {
+  refreshHeroArt(d);
   $('reading').textContent = '';
   $('hero-facts').hidden = true;
   observeHours();
@@ -1429,7 +1520,9 @@ SCREENS.day = (date) => {
   const range = day.temp_max_c != null
     ? `<span class="hi">${fmtT(day.temp_max_c)}</span> <span class="range-divider">/</span> `
       + `<span class="lo">${fmtT(day.temp_min_c)}</span>` : '';
-  let body = `<div class="dayhero">${range ? `<div class="r">${range}</div>` : ''}
+  const scene = weatherScene(day, 'day', day.temp_max_c);
+  let body = `<div class="dayhero" data-scene="${scene}">
+    <img src="${sceneUrl(scene)}" alt="" decoding="async">${range ? `<div class="r">${range}</div>` : ''}
     <div class="day-condition">${icon(day.icon)}<div class="c">${esc(cond(day))}</div></div>
     </div>` + tabs;
 
@@ -1705,15 +1798,30 @@ function boot() {
   // Fresh data enters this app when you open it. So: refetch on every return
   // to the foreground, because that is the only moment we get.
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') load();
+    if (document.visibilityState !== 'visible') return;
+    const d = state.data;
+    if (d) refreshHeroArt(d, d.sources?.[pickSource(d)]?.current);
+    load();
   });
 
   // Keep the "обновлено N мин назад" line honest while the app sits open.
   setInterval(() => {
-    if (state.data) $('stamp').textContent = ago(state.data.fetched_at);
+    const d = state.data;
+    if (!d) return;
+    $('stamp').textContent = ago(d.fetched_at);
+    refreshHeroArt(d, d.sources?.[pickSource(d)]?.current);
   }, 30000);
 
+  window.addEventListener('online', () => {
+    if (artRequest?.scene !== $('hero').dataset.scene) artRequest = undefined;
+    const d = state.data;
+    if (d) refreshHeroArt(d, d.sources?.[pickSource(d)]?.current);
+  });
   if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      // On first launch the weather may paint before the worker can cache it.
+      if (artRequest?.scene) fetch(sceneUrl(artRequest.scene), { cache: 'force-cache' }).catch(() => {});
+    }, { once: true });
     navigator.serviceWorker.register(BASE + 'sw.js', { scope: BASE }).catch(() => {});
   }
   // Home-screen web apps are exempt from the 7-day ITP storage cap, so this
