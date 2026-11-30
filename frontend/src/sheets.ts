@@ -255,7 +255,7 @@ function openScreen(name: ScreenName, arg?: string) {
   const visibleAtMid = body.clientHeight - detentY('mid') - $('sheetfade').offsetHeight;
   const needsRoom = guide && guide.getBoundingClientRect().bottom
     - body.getBoundingClientRect().top > visibleAtMid;
-  goDetent(needsRoom ? 'large' : 'mid');
+  goDetent(name === 'place' || needsRoom ? 'large' : 'mid');
   document.querySelector<HTMLElement>('.wrap')!.inert = true;
   // Pin the page underneath -- `overflow: hidden` on the root, which changes
   // no geometry and therefore costs no reflow. It used to switch <body> to
@@ -315,7 +315,7 @@ function handleDialogKeys(event: KeyboardEvent, dismiss: () => void) {
   if (event.key === 'Escape') { event.preventDefault(); dismiss(); return; }
   if (event.key !== 'Tab' || !(event.currentTarget instanceof HTMLElement)) return;
   const controls = [...event.currentTarget.querySelectorAll<HTMLElement>(
-    'button:enabled,input:enabled,a[href],summary,[tabindex="0"]')]
+    'button:enabled,input:enabled,select:enabled,a[href],summary,[tabindex="0"]')]
     .filter((element) => element.getClientRects().length && !element.closest('[inert],[hidden]'));
   if (!controls.length) return;
   const index = controls.findIndex((control) => control === document.activeElement);

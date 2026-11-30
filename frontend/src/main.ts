@@ -1,5 +1,5 @@
 import { BASE, isSourceKey, placeQuery, PRECISION, readJson, request } from './api';
-import type { City, Day, Forecast, ForecastSource, Hour, PlaceChoice, SearchCity } from './api';
+import type { City, Day, Forecast, ForecastSource, Hour, PlaceChoice, Region, SearchCity } from './api';
 import { refreshHeroArt, retryHeroArt, warmHeroArt, weatherScene } from './art';
 import { bindHourControls, forecastPosition, observeHours, restoreForecastPosition } from './chart-dom';
 import { clearView, cssVar, element as $, show } from './dom';
@@ -7,7 +7,7 @@ import { bindSheets, current, dragging, dragBelongsToSheet, goDetent, openScreen
 import type { ScreenName, ScreenSpec } from './sheets';
 import { cityHour, cityToday, dayLabel, dayOn, forecastTitle, hourOf, hoursOn, pickSource, precipitationMessage } from './forecast';
 import { ago, COND, EN, fmtT, LANG, placeName, STR, t, tf } from './locale';
-import { LS, rememberForecast, restoreForecast, state } from './storage';
+import { LS, recentPlaces, rememberForecast, rememberPlace, restoreForecast, state } from './storage';
 import DayScreen from './components/DayScreen.svelte';
 import ForecastContent from './components/ForecastContent.svelte';
 import ForecastWarnings from './components/ForecastWarnings.svelte';
@@ -49,7 +49,8 @@ function render(forecast: Forecast | null) {
   const place = state.place;
   const searched = place?.adhoc && !place.gps && forecast.place?.ad_hoc
     && place.lat === forecast.place.lat && place.lon === forecast.place.lon;
-  $('city').textContent = searched && placeName(place) || placeName(forecast.place);
+  const gpsLabel = place?.gps && forecast.place?.ad_hoc ? t('myLoc') : '';
+  $('city').textContent = gpsLabel || (searched ? placeName(place) : '') || placeName(forecast.place);
   fitCity();
   $('pin').style.visibility = place?.gps ? '' : 'hidden';
   renderHealth(forecast, source);
@@ -136,6 +137,7 @@ async function load(place?: PlaceChoice) {
                       lat: d.place.lat, lon: d.place.lon,
                       adhoc: !!d.place.ad_hoc };
     }
+    if (place && state.place && !state.place.gps) rememberPlace(state.place);
     rememberForecast(state.place, d);
     render(d);
     return true;
@@ -154,8 +156,7 @@ async function load(place?: PlaceChoice) {
  * home-screen web apps on iOS are reported not to persist the location
  * permission across refreshes, so an app that asks on every launch becomes an
  * app that prompts on every launch. And an app whose first screen needs a
- * permission is useless until you grant one -- Yoshkar-Ola loads instantly and
- * the button is there when you want it.
+ * permission is useless until you grant one. City search is available either way.
  *
  * Coordinates are rounded here, before transmission. ~1.1 km at two decimals,
  * far more precision than a forecast can use and far less than a location log
@@ -177,6 +178,7 @@ function useGeolocation() {
   if (!navigator.geolocation) { alert(t('geoNone')); return; }
   const picker = current;
   const request = ++placeRequest;
+  $('place-feedback').textContent = t('locating');
   navigator.geolocation.getCurrentPosition(
     (pos) => {
       if (current !== picker || request !== placeRequest) return;
@@ -196,7 +198,9 @@ function useGeolocation() {
 function screenSpec(name: ScreenName, date?: string): ScreenSpec | null {
   switch (name) {
     case 'place': return { title: t('place'), draw: (target) => {
-      show(target, PlacePicker, { query: lastQuery });
+      show(target, PlacePicker, {
+        query: lastQuery, gps: !!state.place?.gps, canLocate: window.YW_GEO !== false,
+      });
       refreshPlaceList();
     } };
     case 'install': return { title: t('a2hsSheet'), sub: t('a2hsIn'),
@@ -207,6 +211,11 @@ function screenSpec(name: ScreenName, date?: string): ScreenSpec | null {
 
 let searchTimer: number | undefined;
 let savedCities: City[] = [];
+let capitals: SearchCity[] = [];
+let regionalCapitals: SearchCity[] = [];
+let region: Region | '' = '';
+let regionMessage = '';
+let regionRequest = 0;
 let found: SearchCity[] = [];
 let searchRequest = 0;
 let searchMessage = '';
@@ -222,14 +231,17 @@ function refreshPlaceList() {
   if (!list) return;
   const active = list.contains(document.activeElement) ? document.activeElement : null;
   const row = active?.closest('li')?.dataset;
-  show(list, PlaceResults, { cities: savedCities, found, searching: lastQuery.trim().length >= 2,
-    message: searchMessage, chosen: state.place?.slug, gps: !!state.place?.gps,
-    canLocate: window.YW_GEO !== false });
+  const recent = recentPlaces();
+  const seen = new Set(recent.map(p => p.slug));
+  show(list, PlaceResults, { cities: savedCities.filter(p => !seen.has(p.slug)),
+    capitals: region ? regionalCapitals : capitals.filter(p => !seen.has(p.slug)), recent, found,
+    searching: lastQuery.trim().length >= 2, message: searchMessage,
+    chosen: state.place?.slug, gps: !!state.place?.gps, region, regionMessage });
 
   if (active) {
-    const replacement = row?.slug ? list.querySelector(`[data-slug="${CSS.escape(row.slug)}"] button`)
-      : row?.find !== undefined ? list.querySelector(`[data-find="${CSS.escape(row.find)}"] button`)
-      : list.querySelector('.geolink');
+    const key = row && Object.keys(row)[0];
+    const replacement = key ? list.querySelector(`[data-${key}="${CSS.escape(row[key] || '')}"] button`)
+      : list.querySelector('#place-region');
     const target = replacement || $('q');
     if (target instanceof HTMLElement) target.focus({ preventScroll: true });
   }
@@ -263,9 +275,34 @@ async function doSearch(q: string, revision: number) {
 async function loadCities() {
   try {
     const r = await request('/api/cities');
-    savedCities = (await readJson('/api/cities', r)).cities || [];
+    const directory = await readJson('/api/cities', r);
+    savedCities = directory.cities || [];
+    capitals = directory.capitals || [];
     if (current?.name === 'place' && lastQuery.trim().length < 2) refreshPlaceList();
   } catch (e) { /* ignore */ }
+}
+
+async function browseRegion(value: Region | '') {
+  const revision = ++regionRequest;
+  region = value;
+  regionalCapitals = [];
+  regionMessage = value ? 'loadingRegion' : '';
+  refreshPlaceList();
+  if (!value) return;
+
+  try {
+    const r = await request('/api/cities', new URLSearchParams({ region: value }));
+    if (!r.ok) throw new Error('City directory unavailable');
+    const cities = await readJson('/api/cities', r);
+    if (revision !== regionRequest) return;
+    regionalCapitals = (cities.capitals || []).sort((a, b) =>
+      placeName(a).localeCompare(placeName(b), LANG));
+    regionMessage = '';
+  } catch {
+    if (revision !== regionRequest) return;
+    regionMessage = 'regionUnavailable';
+  }
+  refreshPlaceList();
 }
 
 interface DetailEntry { expires: number; day: Day | null }
@@ -405,16 +442,25 @@ function boot() {
   try { if (state.data) render(state.data); } catch { /* an older cache may be incomplete */ }
 
   loadCities();
-  load();
-
   bindSheets(screenSpec, (name) => { if (name === 'place') resetSearch(); });
+  if (state.place || state.data) {
+    void load();
+  } else {
+    $('city').textContent = t('place');
+    $('content').replaceChildren();
+    $('btn-place').focus({ preventScroll: true });
+    push('place');
+  }
   const appearance = matchMedia('(prefers-color-scheme: light)');
   const syncThemeColor = () => setThemeColor(cssVar('--bg'));
   appearance.addEventListener('change', syncThemeColor);
   syncThemeColor();
   bindHourControls();
   window.addEventListener('resize', fitCity);
-  $('btn-refresh').addEventListener('click', () => load());
+  $('btn-refresh').addEventListener('click', () => {
+    if (state.place || state.data) void load();
+    else push('place');
+  });
 
   // One delegated listener on the screen shell, which never gets replaced --
   // everything inside it is rebuilt on every render.
@@ -435,21 +481,33 @@ function boot() {
     }
     const li = e.target.closest<HTMLLIElement>('li');
     if (!li) return;
-    if (li.dataset.find !== undefined) {
-      const p = found[+li.dataset.find];
-      if (p) selectPlace({ slug: p.slug, name: p.name, name_en: p.name_en,
-                           lat: p.lat, lon: p.lon, adhoc: true });
+    if (li.dataset.find !== undefined || li.dataset.capital) {
+      const p = li.dataset.capital ? (region ? regionalCapitals : capitals)
+        .find(c => c.slug === li.dataset.capital)
+        : found[Number(li.dataset.find)];
+      if (p) void selectPlace({ ...p, adhoc: !p.registered });
+    } else if (li.dataset.recent) {
+      const p = recentPlaces().find(c => c.slug === li.dataset.recent);
+      if (p) void selectPlace(p);
     } else if (li.dataset.slug) {
-      selectPlace({ slug: li.dataset.slug, adhoc: false });
+      const p = savedCities.find(c => c.slug === li.dataset.slug);
+      if (p) void selectPlace(p);
     }
   });
 
-  $('screen').addEventListener('input', (e) => {
-    if (!(e.target instanceof HTMLInputElement) || e.target.id !== 'q') return;
+  const searchInput = (e: Event) => {
+    if (!(e.target instanceof HTMLInputElement) || e.target.id !== 'q'
+      || e instanceof InputEvent && e.isComposing) return;
     const v = e.target.value;
     const request = resetSearch(v);
     refreshPlaceList();
     if (searchMessage) searchTimer = setTimeout(() => doSearch(v.trim(), request), 260);
+  };
+  $('screen').addEventListener('input', searchInput);
+  $('screen').addEventListener('compositionend', searchInput);
+  $('screen').addEventListener('change', (e) => {
+    if (e.target instanceof HTMLSelectElement && e.target.id === 'place-region')
+      void browseRegion(e.target.value as Region | '');
   });
   // The strip is rebuilt with the hero on every render, so the listener lives
   // on a container that never gets replaced.
@@ -471,7 +529,7 @@ function boot() {
     if (document.visibilityState !== 'visible') return;
     const d = state.data;
     if (d) refreshHeroArt(d, activeWeather(d));
-    load();
+    if (state.place || d) void load();
   });
 
   // Keep the "обновлено N мин назад" line honest while the app sits open.

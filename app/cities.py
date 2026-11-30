@@ -28,10 +28,10 @@ _BUILTIN: tuple[tuple[str, str, float, float, str, str], ...] = (
     ("yoshkar-ola", "Йошкар-Ола", 56.6344, 47.8999, "yoshkar-ola", "Yoshkar-Ola"),
     ("cheboksary", "Чебоксары", 56.1439, 47.2489, "cheboksary", "Cheboksary"),
     ("kazan", "Казань", 55.7963, 49.1064, "kazan", "Kazan"),
-    ("nizhny-novgorod", "Нижний Новгород", 56.3269, 44.0059, "nizhniy-novgorod",
+    ("nizhny-novgorod", "Нижний Новгород", 56.3269, 44.0059, "nizhny-novgorod",
      "Nizhny Novgorod"),
     ("moscow", "Москва", 55.7558, 37.6173, "moscow", "Moscow"),
-    ("saint-petersburg", "Санкт-Петербург", 59.9311, 30.3609, "sankt-peterburg",
+    ("saint-petersburg", "Санкт-Петербург", 59.9311, 30.3609, "saint-petersburg",
      "Saint Petersburg"),
 )
 

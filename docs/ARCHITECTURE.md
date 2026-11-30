@@ -40,15 +40,15 @@ iPhone PWA ──HTTPS──▶ mureev.com/weather ──┬─▶ yandex.ru/pog
                     GET /api/weather → all three + a health block
 ```
 
-All three are fetched concurrently and **all three are returned in one
-payload**. Switching source is a client-side choice with no refetch — which
-matters for a reason beyond latency: you are comparing three readings taken at
-the same instant, not three taken as you tapped. Each tab carries its own
-temperature, so the disagreement is visible without switching at all.
+The app fetches the connected providers concurrently and returns them together.
+Switching sources uses that payload. Registered slugs can carry verified
+Yandex and Gismeteo routes. A coordinate outside the registry uses Open-Meteo
+and its automatic timezone. The response distinguishes a provider with no
+configured route from a connected provider that failed to answer.
 
 | source | current | hourly | 10-day | per-day detail | nowcast | any city? |
 |---|---|---|---|---|---|---|
-| Яндекс | RSC flight JSON | a11y prose, 24 h | a11y prose | 4 parts of day | ✓ | ✓ by lat/lon |
+| Яндекс | RSC flight JSON | a11y prose, 24 h | a11y prose | 4 parts of day | ✓ | configured city routes |
 | Gismeteo | header prose + grid | typed attrs, own page, ~25 h | typed attrs | 4 parts × 13 metrics | — | only known ids |
 | Open-Meteo | JSON API | JSON API, ~240 h | JSON API | hourly, any day | — | ✓ by lat/lon |
 
@@ -59,6 +59,24 @@ completions of the same table — see the front-end section below.
 The front end has no idea *how* any number was extracted. That indirection is
 the maintainability story: when a site redesigns — not if — one parser changes
 and nothing downstream notices.
+
+### City discovery
+
+The picker opens before the first forecast request. `/api/cities` returns the
+configured city shortcuts and eight featured capitals, or a regional list
+when a continent is selected. Exact capital names
+and country names resolve through the bundled GeoNames directory. For other
+queries, `/api/search` uses Open-Meteo's geocoder in both languages. It merges
+the answers by GeoNames ID, ranks matches ahead of prefixes, and accepts a
+country or region qualifier after a comma. City search preserves a reserve in
+the shared cold-fetch budget for forecast requests.
+
+The bundled [directory](../app/capitals.json) is adapted from the
+[GeoNames cities15000 and alternate names exports](https://download.geonames.org/export/dump/)
+under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). It includes the
+PPLC records and a selection of other government seats. Country labels use the
+region code and names from the Russian and English locale data. The data is
+read at startup and requires no additional runtime service.
 
 ### Extraction: three tiers, three mechanisms
 

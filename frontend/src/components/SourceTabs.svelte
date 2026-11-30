@@ -5,12 +5,16 @@
   import { en, fmtT, t } from '../locale';
 
   let { forecast, active, date }: { forecast: Forecast; active: SourceKey; date?: string } = $props();
+  const options = $derived(SOURCES.filter(key => forecast.sources[key]
+    && forecast.sources[key].supported !== false));
 </script>
 
-<div class="srcs" role="group" aria-label={t('sources')}>
-  {#each SOURCES as key (key)}
-    {@const source = forecast.sources[key]}
-    {#if source}
+{#if options.length === 1}
+  <div class="source-credit">{en(forecast.sources[active].label)}</div>
+{:else}
+  <div class="srcs" role="group" aria-label={t('sources')} style:grid-template-columns={`repeat(${options.length}, minmax(0, 1fr))`}>
+    {#each options as key (key)}
+      {@const source = forecast.sources[key]}
       {@const day = date ? dayOn(source, date) : null}
       {@const range = day ? fmtT(day.temp_max_c) + ' / ' + fmtT(day.temp_min_c) : '—'}
       {@const reading = source.current?.temp_c != null ? fmtT(source.current.temp_c) : t('noData')}
@@ -18,6 +22,6 @@
         disabled={!source.available} title={en(source.reason) || ''}>
         {en(source.label)}<b>{source.available ? (date ? range : reading) : en(source.reason) || t('noData')}</b>
       </button>
-    {/if}
-  {/each}
-</div>
+    {/each}
+  </div>
+{/if}

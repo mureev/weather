@@ -1,6 +1,6 @@
 # CM Weather
 
-An illustrated, self-hosted weather app for iPhone and the web. Compare **Yandex Weather**, **Gismeteo** and **Open-Meteo** in one place.
+An illustrated, self-hosted weather app for iPhone and the web. Find a city worldwide and compare the forecast sources available there.
 
 [Open Weather](https://mureev.com/weather/) · [Design system](docs/DESIGN.md) · [Build and deploy](DEPLOY.md)
 
@@ -9,7 +9,8 @@ An illustrated, self-hosted weather app for iPhone and the web. Compare **Yandex
 ## The forecast
 
 - **Weather in one glance.** Temperature and upcoming rain or snow up top, an hourly curve with precipitation below, then the daily outlook.
-- **Three independent forecasts.** Each source keeps its own readings. Switch in place to compare temperatures or open a day for more detail.
+- **Worldwide city search.** Search by city or country, use your location, or return to a recent city. The capital directory also works when the external geocoder is unreachable.
+- **Sources by city.** Open-Meteo covers worldwide coordinates. Cities with a verified Yandex Weather or Gismeteo route show those forecasts alongside it.
 - **Twenty illustrated scenes.** Local daylight and weather choose the scene. The interface follows the device’s light or dark appearance and supports English and Russian. The installed PWA can reopen with the last forecast and cached artwork.
 
 ![Three scenes from Weather showing morning fog, a thunderstorm and snowfall](docs/weather-scenes.webp)
@@ -26,8 +27,8 @@ npm --prefix frontend ci --ignore-scripts
 make mock
 ```
 
-The fixture server runs offline. Try `YW_MOCK=degraded make mock` to see how the app handles a failed forecast source. Install Chromium with `python -m playwright install chromium` and run `make check` for the full suite.
+The fixture server runs offline. Choose a city in the picker. Try `YW_MOCK=degraded make mock` and choose a city under More cities to see how the app handles a failed forecast source. Install Chromium with `python -m playwright install chromium` and run `make check` for the full suite.
 
 **Trace a forecast.** A [Yandex timestamp](app/extract.py) enters the [FastAPI contract](app/contract.py), becomes a generated TypeScript field and drives [precipitation timing](frontend/src/forecast.ts) in the Svelte card. Vite bundles the browser code into one asset. FastAPI serves it and the forecast from the same origin. [Architecture](docs/ARCHITECTURE.md) · [CI](https://github.com/mureev/weather/actions/workflows/ci.yml)
 
-Code is [MIT licensed](LICENSE). Weather data and third-party test fixtures belong to their respective providers.
+Code is [MIT licensed](LICENSE). Weather data and third-party test fixtures belong to their respective providers. The bundled city directory adapts [GeoNames](https://www.geonames.org/) data under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

@@ -2970,6 +2970,26 @@ values, stale-cache behavior and token-only details compatible.
 or offline upgrade checks fail. Revisit the generated contract if an endpoint
 can describe its response more directly with its domain model.
 
+## 56. Resolve the city before choosing the forecast sources
+
+A new browser opens city selection before it asks for weather. City choice and
+up to five recent named places live on the device. The GPS action is explicit.
+The bundled GeoNames directory serves capitals during geocoder refusals, and
+search leaves tokens in the shared budget for the forecast that follows it.
+
+Coordinate requests use Open-Meteo and its timezone. Verified registered
+cities keep the existing provider routes and identity checks. A source with
+no configured route is outside the health calculation. The forecast shows a
+credit for one connected provider and a selector for several, with a disabled
+slot for a temporary failure. Source preference still applies when the
+preferred provider is connected and available.
+
+**What would reverse it.** Add a regional route after a provider answers for
+representative cities and local times through the deployment's normal network
+path. Keep the provider's own timestamps and check place identity before
+enabling it in the selector. Revisit the local directory if its forecast
+requests regularly hit the shared budget or the city data drifts.
+
 ## Traps that cost real time
 
 Kept because each was invisible until it wasn't.

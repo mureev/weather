@@ -8,12 +8,16 @@ export type Day = Schemas['Day'];
 export type Current = Schemas['Current'];
 export type City = Schemas['City'];
 export type SearchCity = Schemas['SearchCity'];
+type CityQuery = NonNullable<paths['/api/cities']['get']['parameters']['query']>;
+export type Region = NonNullable<CityQuery['region']>;
 export type SourceKey = ForecastSource['key'];
 
 export interface PlaceChoice {
   slug: string;
   name?: string;
   name_en?: string | null;
+  subtitle?: string | null;
+  subtitle_en?: string | null;
   lat?: number;
   lon?: number;
   adhoc?: boolean;

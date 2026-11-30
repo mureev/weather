@@ -261,9 +261,18 @@ FIXTURE_NOW = _fixture_now()
 FIXTURE_DAY = FIXTURE_NOW.astimezone(zone(cities.get("yoshkar-ola").tz)).date()
 
 
+def _resume_forecast(pg):
+    pg.add_init_script("""try {
+        if (localStorage.getItem('yw.place') === null) {
+            localStorage.setItem('yw.place', JSON.stringify({slug: 'yoshkar-ola'}));
+        }
+    } catch { /* storage can be deliberately blocked in this context */ }""")
+    return pg
+
+
 def _pin(pg):
     pg.clock.set_fixed_time(FIXTURE_NOW)
-    return pg
+    return _resume_forecast(pg)
 
 
 @pytest.fixture
@@ -572,6 +581,30 @@ class TestPrivacy:
         ctx.close()
         assert seen, "no requests captured -- the test is not testing anything"
         assert foreign == [], f"cross-origin requests: {foreign}"
+
+
+def test_first_visit_starts_with_world_cities_and_remembers_the_selection(browser, server):
+    ctx = browser.new_context(locale="en-GB", viewport={"width": 320, "height": 760})
+    forecasts = []
+    try:
+        pg = ctx.new_page()
+        pg.on("request", lambda req: forecasts.append(req.url) if "/api/weather" in req.url else None)
+        pg.goto(server, wait_until="networkidle")
+        pg.get_by_role("dialog", name="Choose a city").wait_for()
+        pg.get_by_role("heading", name="Capitals").wait_for()
+        assert forecasts == []
+        pg.get_by_role("combobox", name="Region").select_option("AS")
+        pg.get_by_role("button", name="Tokyo Japan").click()
+        pg.wait_for_function("() => document.querySelector('#city').textContent === 'Tokyo'")
+        pg.locator(".source-credit", has_text="Open-Meteo").wait_for()
+        assert pg.locator("#content .src").count() == 0
+        pg.locator("#screen").wait_for(state="hidden")
+        pg.reload(wait_until="networkidle")
+        assert pg.locator("#city").inner_text() == "Tokyo"
+        pg.locator("#btn-place").click()
+        pg.locator("[data-recent]").get_by_role("button", name="Tokyo Japan").wait_for()
+    finally:
+        ctx.close()
 
 
 class TestSourceSwitching:
@@ -1656,7 +1689,7 @@ class TestItIsLegibleInDaylight:
 class TestWeatherScenes:
     def test_the_city_clock_changes_art_in_place_and_source_changes_weather(self, browser, server):
         ctx = browser.new_context()
-        pg = ctx.new_page()
+        pg = _resume_forecast(ctx.new_page())
         pg.clock.install(time=FIXTURE_NOW)
         pg.goto(server, wait_until="networkidle")
         pg.wait_for_selector(".hero .t")
@@ -2371,7 +2404,7 @@ class TestEachAnswerBelongsToItsQuestion:
         assert not pg.locator("#pin").is_visible(), "a searched city wears the pin"
         pg.click("#btn-place")
         pg.wait_for_selector(".screen.open")
-        assert pg.locator(".geolink .on").count() == 0
+        assert pg.locator(".geolink[aria-current]").count() == 0
 
     def test_a_refresh_does_not_replace_the_search_field(self, quiet):
         """`render()` redrew the open screen, and for the place screen that is
@@ -2588,6 +2621,8 @@ class TestTheEnglishScreen:
         try:
             pg.goto(server + "?lang=en")
             pg.wait_for_function("() => document.documentElement.lang === 'en'")
+            pg.get_by_role("dialog", name="Choose a city").wait_for()
+            pg.locator("#close").click()
             pg.locator("#btn-lang").click()
             pg.wait_for_url("**/?lang=ru")
             pg.wait_for_function("() => document.documentElement.lang === 'ru'")

@@ -1,120 +1,186 @@
-"""Text city search.
+"""City search with a local capital directory and the Open-Meteo geocoder.
 
-Two design notes worth stating, because both were choices rather than defaults.
-
-**Why not Yandex's own search?** `yandex.ru/robots.txt` disallows
-`/pogoda/search` specifically -- one of only four disallowed paths under
-`/pogoda`. Scraping the thing they explicitly asked us not to scrape, in a
-project whose legal footing rests on robots.txt permitting the rest, would be
-silly.
-
-**Why no reverse geocoder for GPS?** Because we don't need one. A GPS fix goes
-to Yandex as lat/lon, and the Yandex page *tells us which city it thinks that
-is*. Asking a fourth party to name the user's coordinates would add a data
-recipient to a project whose entire point is reducing the number of parties who
-learn where the phone is.
-
-Results are cached, so the second search for "казань" costs nothing.
-
-**Why two requests per search.** The geocoder answers in one language per
-request, and the interface now speaks two. Asking only in the language the
-phone prefers would tell a fourth party what that is -- the same signal as an
-`Accept-Language` header, which invariant 5 keeps on the phone. So every
-search asks in both, whoever is asking, and the two answers are joined by the
-geocoder's own id. A Russian reader sees «Париж», an English one Paris, and
-upstream cannot tell them apart.
+Every upstream query asks in Russian and English and merges by GeoNames ID.
+The language of the phone never decides which requests go upstream.
 """
 
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
+import re
+import unicodedata
+from pathlib import Path
 from typing import Any
 
 import httpx2
 
+from .. import cities
 from ..cache import TTLCache
-from ..cities import ad_hoc, slugify_ru
 from ..config import settings
+from ..contract import Region, SearchCity
 from ..models import Place
 from ..ru_text import latin
 
 log = logging.getLogger(__name__)
 
-_cache: TTLCache[list[dict[str, Any]]] = TTLCache(ttl_s=7 * 86400, grace_s=30 * 86400)
+Row = dict[str, Any]
+_cache: TTLCache[list[Row]] = TTLCache(ttl_s=7 * 86400, grace_s=30 * 86400)
+_CAPITALS: list[Row] = json.loads(
+    Path(__file__).resolve().parents[1].joinpath("capitals.json").read_text(encoding="utf-8")
+)
+_FEATURED = ("GB", "EG", "JP", "MX", "KE", "BR", "AU", "NZ")
+_BY_COUNTRY = {r["country_code"]: r for r in _CAPITALS if r.get("capital", True)}
 
-# Country codes we surface first. Not a filter -- a sort key. Searching for
-# "Париж" should still find Paris.
-_PREFERRED = ("RU", "BY", "KZ")
+
+class Unavailable(Exception):
+    """Neither language of the upstream geocoder answered."""
+
+
+def _fold(value: str) -> str:
+    folded = unicodedata.normalize("NFKD", value.casefold())
+    letters = "".join(ch for ch in folded if not unicodedata.combining(ch))
+    return " ".join(re.findall(r"[^\W_]+", letters, re.UNICODE))
+
+
+def _names(row: Row) -> set[str]:
+    return {_fold(n) for n in (row.get("name"), row.get("name_en"), *row.get("aliases", ())) if n}
+
+
+_LOCAL = [(r, _names(r)) for r in _CAPITALS]
+
+
+def _registry_row(p: Place) -> Row:
+    return {
+        "name": p.name, "name_en": p.name_en, "latitude": p.lat, "longitude": p.lon,
+        "registry": p.slug, "id": p.slug,
+    }
+
+
+def _match(names: set[str], name: str) -> int:
+    if name in names:
+        return 0
+    if any(n.startswith(name) for n in names):
+        return 1
+    return 2
+
+
+def _countries(row: Row) -> set[str]:
+    names = {_fold(row.get(k) or "") for k in ("country", "country_en", "country_code")}
+    return names | {"GB": {"uk"}, "US": {"usa"}}.get(row.get("country_code"), set())
+
+
+def _registered(row: Row) -> str | None:
+    candidate = cities.nearest(row["latitude"], row["longitude"], max_km=5.0)
+    if candidate and _names(row) & _names(_registry_row(candidate)):
+        return candidate.slug
+    return None
 
 
 async def search(client: httpx2.AsyncClient, q: str, limit: int = 8,
-                 allow_fetch=lambda: True) -> list[Place] | None:
-    """Places matching `q`, or None when `allow_fetch` refused a cache miss."""
-    q = (q or "").strip()
-    if len(q) < 2:
+                 allow_fetch=lambda: True) -> list[SearchCity] | None:
+    """Return None when an uncached search is refused by the fetch budget."""
+    q = q.strip()
+    name, _, qualifier = q.partition(",")
+    name, qualifier = _fold(name), _fold(qualifier)
+    full_name = _fold(q)
+    if len(name) < 2:
         return []
+
+    local = [r for r, names in _LOCAL if full_name in names
+             or (_match(names, name) < 2 and (not qualifier or qualifier in _countries(r)))]
+    if not qualifier:
+        registry = map(_registry_row, cities.listing())
+        local.extend(r for r in registry if _match(_names(r), name) < 2)
+        if not local:
+            local = [r for r in _BY_COUNTRY.values() if name in _countries(r)]
+            if local:
+                return _results(local, name, limit)
 
     key = q.casefold()
     hit = _cache.get_fresh(key) or _cache.get_stale(key)
     if hit is not None:
-        return [_to_place(r) for r in hit.value][:limit]
+        return _results(local + hit.value, name, limit)
 
+    # Exact local city names already resolve to coordinates. The qualifier
+    # still lets someone find Paris, Texas via the full upstream catalogue.
+    if any(name in _names(r) or full_name in _names(r) for r in local):
+        return _results(local, name, limit)
     if not allow_fetch():
-        return None
+        return _results(local, name, limit) if local else None
+
     ru, en = await asyncio.gather(_ask(client, q, "ru"), _ask(client, q, "en"))
-    if ru is None:
-        return []
-    by_id = {r.get("id"): r for r in en or [] if r.get("id") is not None}
-    for r in ru:
-        twin = by_id.get(r.get("id")) or {}
-        for k in ("name", "admin1", "country"):
-            if twin.get(k):
-                r[k + "_en"] = twin[k]
+    if ru is None and en is None:
+        if local:
+            return _results(local, name, limit)
+        raise Unavailable
 
-    rows = [r for r in ru if r.get("latitude") is not None]
-    rows.sort(key=_rank)
-    _cache.put(key, rows)
-    return [_to_place(r) for r in rows][:limit]
+    by_id = {r["id"]: r for r in en or []}
+    rows = [{**r, **{k + "_en": twin[k] for k in ("name", "admin1", "country") if twin.get(k)}}
+            for r in ru or [] for twin in [by_id.pop(r["id"], {})]]
+    rows.extend({**r, **{k + "_en": r[k] for k in ("name", "admin1", "country") if r.get(k)}}
+                for r in by_id.values())
+    if ru is not None and en is not None:
+        _cache.put(key, rows)
+    return _results(local + rows, name, limit)
 
 
-async def _ask(client: httpx2.AsyncClient, q: str, lang: str) -> list | None:
+async def _ask(client: httpx2.AsyncClient, q: str, lang: str) -> list[Row] | None:
     params = {"name": q, "count": 20, "language": lang, "format": "json"}
     try:
         r = await client.get(settings.geocode_url, params=params,
                              timeout=settings.upstream_timeout_s)
         r.raise_for_status()
-        return (r.json() or {}).get("results") or []
+        return [row for row in (r.json().get("results") or [])
+                if isinstance(row.get("id"), int)
+                and isinstance(row.get("latitude"), (int, float))
+                and isinstance(row.get("longitude"), (int, float))
+                and -90 <= row["latitude"] <= 90 and -180 <= row["longitude"] <= 180]
     except Exception as e:
-        log.warning("geocode (%s) failed for %r: %s", lang, q, e)
+        log.warning("geocode (%s) failed: %s", lang, type(e).__name__)
         return None
 
 
-def _rank(row: dict[str, Any]) -> tuple[int, float]:
-    cc = (row.get("country_code") or "").upper()
-    pref = _PREFERRED.index(cc) if cc in _PREFERRED else len(_PREFERRED)
-    # Bigger places first within a country band.
-    return pref, -float(row.get("population") or 0)
+def _rank(row: Row, name: str) -> tuple[int, int, float]:
+    return (_match(_names(row), name), not row.get("capital"), -float(row.get("population") or 0))
 
 
-def _to_place(row: dict[str, Any]) -> Place:
+def _results(rows: list[Row], name: str, limit: int) -> list[SearchCity]:
+    hits: dict[int | str, SearchCity] = {}
+    for row in sorted(rows, key=lambda r: _rank(r, name)):
+        registry = row.get("registry") or _registered(row)
+        if (key := registry or row["id"]) not in hits:
+            hits[key] = _to_hit(row, registry)
+        if len(hits) == limit:
+            break
+    return list(hits.values())
+
+
+def _to_hit(row: Row, registry: str | None = None) -> SearchCity:
     name = row.get("name") or "?"
-    admin = row.get("admin1") or ""
-    country = row.get("country") or ""
-    # Disambiguating label, because there are eleven Александровskys.
-    label = name
-    extra = ", ".join(x for x in (admin, country) if x and x != name)
-    p = ad_hoc(row["latitude"], row["longitude"], name=label)
-    p.slug = f"{slugify_ru(name)}@{p.lat:.2f},{p.lon:.2f}"
-    p.tz = row.get("timezone") or "Europe/Moscow"
-    p.name_en = row.get("name_en") or latin(name)
-    # Stash the disambiguator where the UI can show it without it becoming the
-    # displayed city name.
-    p.__dict__["subtitle"] = extra
-    en = [row.get("admin1_en") or latin(admin), row.get("country_en") or latin(country)]
-    p.__dict__["subtitle_en"] = ", ".join(x for x in en if x and x != p.name_en)
-    return p
+    name_en = row.get("name_en") or latin(name)
+    admin, country = row.get("admin1") or "", row.get("country") or ""
+    admin_en = row.get("admin1_en") or latin(admin)
+    country_en = row.get("country_en") or latin(country)
+    p = cities.ad_hoc(row["latitude"], row["longitude"], name=name)
+
+    def subtitle(parts: tuple[str, str], label: str) -> str:
+        return ", ".join(dict.fromkeys(v for v in parts if v and v != label))
+
+    hit: SearchCity = {
+        "slug": registry or f"{cities.slugify_ru(name)}@{p.lat:.2f},{p.lon:.2f}",
+        "name": name, "name_en": name_en,
+        "subtitle": subtitle((admin, country), name),
+        "subtitle_en": subtitle((admin_en, country_en), name_en),
+        "lat": p.lat, "lon": p.lon,
+    }
+    if registry:
+        hit["registered"] = True
+    return hit
 
 
-def subtitle(p: Place, lang: str = "ru") -> str | None:
-    return p.__dict__.get("subtitle_en" if lang == "en" else "subtitle")
+def capitals(region: Region | None) -> list[SearchCity]:
+    rows = ([_BY_COUNTRY[code] for code in _FEATURED] if region is None else
+            [r for r in _CAPITALS if r.get("region") == region])
+    return [_to_hit(r, _registered(r)) for r in rows]

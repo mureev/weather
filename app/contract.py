@@ -7,12 +7,14 @@ from typing import Literal, NotRequired, TypedDict
 from .models import Current, Day, Hour, Place, Status
 
 Source = Literal["yandex", "gismeteo", "openmeteo"]
+Region = Literal["EU", "AS", "AF", "AM", "OC"]
 
 
 class ForecastSource(TypedDict):
     key: Source
     label: str
     available: bool
+    supported: NotRequired[bool]
     reason: NotRequired[str]
     current: NotRequired[Current]
     hourly: list[Hour]
@@ -52,16 +54,18 @@ class City(TypedDict):
     name_en: str | None
 
 
-class Cities(TypedDict):
-    default: str
-    cities: list[City]
-
-
 class SearchCity(City):
     lat: float
     lon: float
     subtitle: str | None
     subtitle_en: str | None
+    registered: NotRequired[bool]
+
+
+class Cities(TypedDict):
+    default: str
+    cities: list[City]
+    capitals: list[SearchCity]
 
 
 class SearchResults(TypedDict):

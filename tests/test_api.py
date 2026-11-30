@@ -181,6 +181,27 @@ class TestWeatherEndpoint:
         d = client_.get("/weather/api/weather?lat=55.03&lon=82.92").json()
         assert d["place"]["tz"] == "Asia/Novosibirsk"
 
+    def test_a_named_global_city_uses_only_its_connected_source(self, client_, monkeypatch):
+        from app import service
+
+        async def unexpected(*_a, **_kw):
+            pytest.fail("an unconfigured source was asked for a global city")
+
+        async def forecast(*_a, **_kw):
+            return {"timezone": "Asia/Tokyo", "utc_offset_seconds": 32400,
+                    "current": {"time": "2026-11-15T17:00", "temperature_2m": 13.0}}
+
+        monkeypatch.setattr(openmeteo, "fetch", forecast)
+        monkeypatch.setattr(service, "_yandex", unexpected)
+        monkeypatch.setattr(service, "fetch_gismeteo", unexpected)
+        response = client_.get("/weather/api/weather?lat=35.68&lon=139.69&exact=true")
+        assert response.status_code == 200
+        forecast = response.json()
+        assert forecast["selected"] == "openmeteo"
+        assert forecast["health"]["status"] == "ok"
+        assert forecast["sources"]["yandex"]["supported"] is False
+        assert forecast["sources"]["gismeteo"]["supported"] is False
+
     def test_open_meteo_is_asked_to_resolve_the_zone(self):
         import asyncio
 
@@ -1163,25 +1184,49 @@ class TestTwoLanguages:
 
         async def fake_get(self, url, params=None, **_kw):
             asked.append(dict(params))
-            name, admin, country = (("Париж", "Иль-де-Франс", "Франция")
+            name, admin, country = (("Лион", "Овернь — Рона — Альпы", "Франция")
                                     if params["language"] == "ru"
-                                    else ("Paris", "Île-de-France", "France"))
-            return Answer([{"id": 2988507, "name": name, "admin1": admin,
+                                    else ("Lyon", "Auvergne-Rhône-Alpes", "France"))
+            return Answer([{"id": 2996944, "name": name, "admin1": admin,
                             "country": country, "country_code": "FR",
-                            "latitude": 48.85, "longitude": 2.35,
-                            "timezone": "Europe/Paris", "population": 2_100_000}])
+                            "latitude": 45.75, "longitude": 4.85,
+                            "timezone": "Europe/Lyon", "population": 2_100_000}])
 
         monkeypatch.setattr(geocode._cache, "get_fresh", lambda _k: None)
         monkeypatch.setattr(geocode._cache, "get_stale", lambda _k: None)
         import httpx2
         monkeypatch.setattr(httpx2.AsyncClient, "get", fake_get)
-        hit = client_.get("/weather/api/search?q=paris",
+        hit = client_.get("/weather/api/search?q=lyon",
                           headers={"Accept-Language": "en-US"}).json()["results"][0]
-        assert (hit["name"], hit["name_en"]) == ("Париж", "Paris")
-        assert hit["subtitle_en"] == "Île-de-France, France"
+        assert (hit["name"], hit["name_en"]) == ("Лион", "Lyon")
+        assert hit["subtitle_en"] == "Auvergne-Rhône-Alpes, France"
         assert sorted(a["language"] for a in asked) == ["en", "ru"]
         assert len({tuple(sorted((k, v) for k, v in a.items() if k != "language"))
                     for a in asked}) == 1
+
+    def test_capital_search_works_without_upstream_budget(self, client_, monkeypatch):
+        from app import main, service
+
+        budget = service.Budget(per_hour=0)
+        budget.tokens = 5
+        monkeypatch.setattr(main, "cold", budget)
+        r = client_.get("/weather/api/search", params={"q": "Сан-Хосе, Коста-Рика"})
+        assert r.status_code == 200
+        city = r.json()["results"][0]
+        assert city["name_en"] == "San José"
+        assert city["subtitle_en"] == "Costa Rica"
+        for query, name in (("北京", "Beijing"), ("東京", "Tokyo"), ("القاهرة", "Cairo"),
+                            ("Washington, DC", "Washington, DC"), ("Fiji", "Suva")):
+            result = client_.get("/weather/api/search", params={"q": query}).json()
+            assert result["results"][0]["name_en"] == name
+        assert client_.get("/weather/api/search", params={"q": "Charlotte, NC"}).status_code == 429
+        assert budget.take()
+
+    def test_canonical_registered_city_keeps_its_sources_after_search(self, client_):
+        city = client_.get("/weather/api/search?q=moscow").json()["results"][0]
+        assert city["slug"] == "moscow"
+        assert city["registered"] is True
+        assert city["subtitle_en"] == "Russia"
 
     def test_the_installed_name_follows_the_page_not_a_header(self, client_):
         assert client_.get("/weather/manifest.webmanifest?lang=en").json()["name"] \

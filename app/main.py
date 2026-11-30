@@ -30,7 +30,7 @@ from starlette.middleware.gzip import GZipMiddleware
 
 from . import cities
 from .config import settings
-from .contract import Cities, DayDetail, Forecast, SearchResults
+from .contract import Cities, DayDetail, Forecast, Region, SearchResults
 from .models import Status, prune
 from .service import (
     ORDER,
@@ -135,7 +135,7 @@ async def weather(request: Request,
                   force: bool = False):
     """One normalized shape, carrying every source.
 
-    All three readings are taken at the same moment and shipped together, so
+    Connected sources are fetched at the same moment and shipped together, so
     the switcher in the UI is a client-side choice with no refetch -- and, more
     importantly, so that comparing them compares like with like.
 
@@ -154,7 +154,8 @@ async def weather(request: Request,
     and the caller keeps a copy to hand the next visitor.
     """
     token = _has_token(request)
-    w = await get_weather(_resolve(city, lat, lon, exact=exact), force=force and token)
+    place = _resolve(city, lat, lon, exact=exact)
+    w = await get_weather(place, force=force and token)
     status = 200 if w.health.status is not Status.DOWN else 503
     return JSONResponse(w.to_dict(detail=token), status_code=status,
                         headers={"Cache-Control": "no-store" if token else "no-cache"})
@@ -193,27 +194,29 @@ async def day_detail(date: str,
 
 
 @api.get("/api/cities", response_model=Cities)
-async def city_list():
+async def city_list(region: Region | None = None):
     return {"default": settings.default_city,
             "cities": [{"slug": p.slug, "name": p.name, "name_en": p.name_en}
-                       for p in cities.listing()]}
+                       for p in cities.listing()],
+            "capitals": geocode.capitals(region)}
 
 
-@api.get("/api/search", response_model=SearchResults, responses={429: {"model": SearchResults}})
+@api.get("/api/search", response_model=SearchResults,
+         responses={429: {"model": SearchResults}, 503: {"model": SearchResults}})
 async def search(q: str = Query(min_length=2, max_length=64)):
     async with client() as c:
-        found = await geocode.search(c, q, allow_fetch=cold.take)
+        try:
+            # Search shares the upstream budget and leaves capacity for the
+            # forecast someone asks for after finding a city.
+            found = await geocode.search(c, q, allow_fetch=lambda: cold.take(reserve=5))
+        except geocode.Unavailable:
+            return JSONResponse({"results": []}, status_code=503)
     if found is None:
         # The cold-fetch budget is spent (`COLD_FETCHES_PER_HOUR`). `results`
         # stays a list, which is all the client reads.
         return JSONResponse({"results": [], "detail": "слишком часто"},
                             status_code=429, headers={"Retry-After": "60"})
-    return {"results": [
-        {"slug": p.slug, "name": p.name, "subtitle": geocode.subtitle(p),
-         "name_en": p.name_en, "subtitle_en": geocode.subtitle(p, "en"),
-         "lat": p.lat, "lon": p.lon}
-        for p in found
-    ]}
+    return {"results": found}
 
 
 @api.get("/api/health")

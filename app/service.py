@@ -1,8 +1,7 @@
 """Source orchestration.
 
-Three sources, fetched concurrently, all three returned. The switcher in the UI
-is a client-side choice between readings that were all taken at the same
-moment — which is the only way a comparison between them means anything.
+Connected sources are fetched concurrently and returned together. The
+switcher compares readings from the same fetch round.
 
 What changed when the third source arrived, and why:
 
@@ -47,7 +46,6 @@ from .config import settings
 from .http import client
 from .models import Day, Health, ParseError, Place, SourceView, Status, Weather
 from .routing import fetch_gismeteo, label_route, sticky_route
-from .ru_text import latin
 from .series import align_to_now
 from .sources import openmeteo, yandex_day, yandex_html
 from .sun import hour_times, is_night, light_schedule, local_now, nightify, zone
@@ -89,11 +87,11 @@ class Budget:
         self.tokens = float(burst)
         self.at = time.monotonic()
 
-    def take(self) -> bool:
+    def take(self, reserve: int = 0) -> bool:
         now = time.monotonic()
         self.tokens = min(self.burst, self.tokens + (now - self.at) * self.rate)
         self.at = now
-        if self.tokens < 1.0:
+        if self.tokens < 1.0 + reserve:
             return False
         self.tokens -= 1.0
         return True
@@ -220,12 +218,15 @@ async def _build(place: Place, key: str) -> Weather:
     # others use whatever httpx2 negotiates) and it may have to try several
     # egress routes, each of which needs a client of its own.
     async with client() as c:
-        ya, gm, om_raw = await asyncio.gather(
-            _yandex(c, place),
-            fetch_gismeteo(place, today=local_now(place.tz).date()),
-            openmeteo.fetch(c, place),
-            return_exceptions=False,
-        )
+        if place.ad_hoc:
+            ya = gm = (None, "нет подключения")
+            om_raw = await openmeteo.fetch(c, place)
+        else:
+            ya, gm, om_raw = await asyncio.gather(
+                _yandex(c, place),
+                fetch_gismeteo(place, today=local_now(place.tz).date()),
+                openmeteo.fetch(c, place),
+            )
 
     weather = Weather(place=place, fetched_at=now.isoformat(timespec="seconds"),
                       health=Health())
@@ -236,17 +237,14 @@ async def _build(place: Place, key: str) -> Weather:
     if isinstance(resolved, str) and _known_zone(resolved):
         place.tz = resolved
 
-    # The place a source actually resolved is a better label than the one we
-    # guessed -- particularly for a GPS fix, where we had no name at all.
-    if ya[0] is not None and ya[0].ident.name and (place.ad_hoc or not place.name):
-        place.name = ya[0].ident.name
-        place.name_en = latin(place.name)
-    weather.place = place
-
     weather.sources["yandex"] = _safely(
         "yandex", _view_from_scrape, "yandex", ya, previous, place.tz)
     weather.sources["gismeteo"] = _safely(
         "gismeteo", _view_from_scrape, "gismeteo", gm, previous, place.tz)
+    if place.ad_hoc:
+        weather.sources["yandex"].supported = False
+    if place.ad_hoc or gm == (None, "нет города"):
+        weather.sources["gismeteo"].supported = False
     weather.sources["openmeteo"] = _safely(
         "openmeteo", _view_from_openmeteo, om_raw, place.tz)
 
@@ -269,7 +267,7 @@ async def _build(place: Place, key: str) -> Weather:
     for k in available:
         if weather.sources[k].warnings or weather.sources[k].dropped_fields:
             worst = Status.DEGRADED
-    if len(available) < len(ORDER):
+    if any(not s.available and s.supported is not False for s in weather.sources.values()):
         worst = Status.DEGRADED
     weather.health.status = worst
 

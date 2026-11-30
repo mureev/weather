@@ -80,7 +80,7 @@ export interface paths {
          * Weather
          * @description One normalized shape, carrying every source.
          *
-         *     All three readings are taken at the same moment and shipped together, so
+         *     Connected sources are fetched at the same moment and shipped together, so
          *     the switcher in the UI is a client-side choice with no refetch -- and, more
          *     importantly, so that comparing them compares like with like.
          *
@@ -113,6 +113,8 @@ export interface components {
     schemas: {
         /** Cities */
         Cities: {
+            /** Capitals */
+            capitals: components["schemas"]["SearchCity"][];
             /** Cities */
             cities: components["schemas"]["City"][];
             /** Default */
@@ -316,6 +318,8 @@ export interface components {
             };
             /** Reason */
             reason?: string;
+            /** Supported */
+            supported?: boolean;
             /** Warnings */
             warnings: string[];
         };
@@ -384,6 +388,8 @@ export interface components {
             name: string;
             /** Name En */
             name_en: string | null;
+            /** Registered */
+            registered?: boolean;
             /** Slug */
             slug: string;
             /** Subtitle */
@@ -425,7 +431,9 @@ export type $defs = Record<string, never>;
 export interface operations {
     city_list_api_cities_get: {
         parameters: {
-            query?: never;
+            query?: {
+                region?: ("EU" | "AS" | "AF" | "AM" | "OC") | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -439,6 +447,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Cities"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -516,6 +533,15 @@ export interface operations {
             };
             /** @description Too Many Requests */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchResults"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
