@@ -2483,10 +2483,12 @@ class TestItWorksWithoutAFingerOrALargeScreen:
         page.click("#btn-place")
         page.wait_for_selector(".screen.open")
         seen = []
-        for _ in range(12):
+        controls = page.locator("#screen button:enabled, #screen input, #screen select")
+        for _ in range(controls.count()):
             page.keyboard.press("Tab")
             seen.append(page.evaluate("document.activeElement.className"))
         assert seen.count("nm") >= 5, f"tab order never reaches a city: {seen}"
+        assert seen.count("bookmark") == seen.count("nm"), seen
 
     def test_reduced_motion_stops_the_sheet_too(self, browser, server):
         """`.screen.open` outranked the reduced-motion rule for `.screen`."""
