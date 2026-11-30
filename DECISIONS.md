@@ -3159,6 +3159,10 @@ observation and hourly series were fresh, but the 10-minute tolerance dropped
 the entire source. Allow up to 20 minutes for the daily bulletin only. Keep
 the hourly window and the observation and old-bulletin limits.
 
+**What would reverse it.** Restore the tighter tolerance if Citypage reports
+actual publication time, or use separate publication and validity timestamps
+if both become available in the feed.
+
 ## Traps that cost real time
 
 Kept because each was invisible until it wasn't.
