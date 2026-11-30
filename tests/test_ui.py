@@ -715,17 +715,25 @@ def test_units_change_the_forecast_and_persist_without_a_weather_request(english
     raw = pg.evaluate("state.data.sources.yandex.current.temp_c")
     calls = []
     pg.on("request", lambda req: calls.append(req.url) if "/api/weather" in req.url else None)
-    pg.locator("#btn-units").click()
+    unit = pg.locator("#btn-units")
+    number = pg.locator("#reading .t")
+    bounds = unit.bounding_box()
+    temperature = number.bounding_box()
+    assert abs(bounds["x"] - temperature["x"] - temperature["width"]) < 1
+    assert bounds["width"] >= 44 and bounds["height"] >= 44
+    unit.click()
     pg.locator(".unit-options label", has_text="°F").click()
     pg.locator(".unit-options label", has_text="mph").click()
     pg.locator("#close").click()
     pg.locator("#screen").wait_for(state="hidden")
-    assert pg.locator("#reading .t").inner_text() == f"{int(raw * 1.8 + 32 + .5)}°"
+    assert number.inner_text() == f"{int(raw * 1.8 + 32 + .5)}°"
     assert "mph" in pg.locator("#hero-facts").inner_text()
-    assert pg.locator("#btn-units").inner_text() == "°F"
+    assert unit.inner_text() == "F"
+    assert unit.get_attribute("aria-description") == "°F"
+    assert unit.evaluate("el => el === document.activeElement")
     assert calls == []
     pg.reload(wait_until="networkidle")
-    assert pg.locator("#btn-units").inner_text() == "°F"
+    assert unit.inner_text() == "F"
     assert "mph" in pg.locator("#hero-facts").inner_text()
 
 

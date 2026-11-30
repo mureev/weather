@@ -445,11 +445,16 @@ html.locked{overflow:hidden;overscroll-behavior:none}
 .hero[data-scene="frost"]{--art-crop:30%;--art-wash-edge:#d9ddee80;--art-wash-end:96%}
 .hero[data-scene="sleet"]{--art-crop:36%}
 .hero:not([data-low-light]):is([data-scene="wind"],[data-scene="blizzard"]){--art-wash:#e9e9dedb}
-.hero-conditions{display:flex;justify-content:space-between;gap:4px}
-#reading{min-width:0;padding:24px 0 18px 5px}
-#btn-units{flex:0 0 44px;min-height:44px;align-self:flex-start;margin-top:24px;
-  color:inherit;font-size:15px;font-weight:680;border-radius:12px;
-  background:color-mix(in srgb,currentColor 10%,transparent)}
+.hero-conditions{display:grid;grid-template-columns:minmax(0,max-content) minmax(44px,1fr);
+  align-items:start;padding:24px 0 18px 5px}
+#reading{display:contents}
+#reading .t{grid-area:1/1}
+#reading .feels,#reading .hero-precip{grid-column:1/-1}
+#btn-units{grid-area:1/2;justify-self:start;display:grid;place-items:center start;
+  width:44px;min-height:44px;padding:0 0 2px 5px;color:inherit;
+  font-size:clamp(15px,4vw,19px);font-weight:650;border-radius:10px}
+#btn-units:active{opacity:.65}
+#reading:not(:has(.t)) + #btn-units{visibility:hidden}
 .hero .t,.hero .feels{width:max-content;max-width:100%}
 .hero .t{font-size:clamp(55px,17vw,79px);font-weight:710;letter-spacing:-.035em;
   font-variant-numeric:tabular-nums;line-height:.98}
@@ -649,11 +654,17 @@ html.locked{overflow:hidden;overscroll-behavior:none}
 
 .screen:is([data-screen="install"],[data-screen="units"]){top:auto;max-height:calc(100% - var(--sheet-top))}
 .screen:is([data-screen="install"],[data-screen="units"]) .body{padding-bottom:var(--sheet-fade)}
-.unit-options{border:0;margin:14px 0 0;padding:0;display:flex;gap:4px}
-.unit-options legend{color:var(--dim);font-size:14px;margin-bottom:8px}
+.screen[data-screen="units"] .body{padding-top:6px}
+.unit-options{border:0;margin:12px 0 0;padding:0;min-inline-size:0}
+.unit-options:first-child{margin-top:0}
+.unit-options legend{color:var(--dim);font-size:13px;margin-bottom:6px}
+.unit-choices{display:flex;gap:3px;padding:3px;border-radius:13px;
+  background:color-mix(in srgb,var(--fg) 5%,var(--bg));border:1px solid var(--line)}
 .unit-options label{display:grid;place-items:center;flex:1;min-height:44px;border-radius:9px;
-  background:color-mix(in srgb,var(--fg) 6%,transparent);cursor:pointer}
-.unit-options label:has(:checked){background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent)}
+  color:var(--dim);cursor:pointer;font-size:14px;font-weight:550}
+.unit-options label:has(:checked){background:color-mix(in srgb,var(--accent) 14%,var(--bg));
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 28%,transparent);
+  color:var(--fg);font-weight:690}
 .unit-options label:has(:focus-visible){outline:2px solid var(--accent);outline-offset:-2px}
 .install-guide{padding:3px 6px 8px}
 .install-intro{display:flex;align-items:center;gap:14px;padding:12px;margin-bottom:12px;
@@ -731,7 +742,7 @@ html.locked{overflow:hidden;overscroll-behavior:none}
 
     <div class="hero-conditions">
       <div id="reading"></div>
-      <button id="btn-units" aria-haspopup="dialog">°C</button>
+      <button id="btn-units" aria-haspopup="dialog">C</button>
     </div>
     <dl class="hero-facts" id="hero-facts" hidden></dl>
   </section>

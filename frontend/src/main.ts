@@ -504,9 +504,16 @@ function boot() {
   // Paint whatever we had last, immediately, before any network happens.
   restoreForecast();
   const unitButton = $('btn-units');
-  unitButton.textContent = '°' + units.temperature;
+  const showUnit = () => {
+    unitButton.textContent = units.temperature;
+    unitButton.setAttribute('aria-description', '°' + units.temperature);
+  };
+  showUnit();
   unitButton.setAttribute('aria-label', t('units'));
-  unitButton.addEventListener('click', () => push('units'));
+  unitButton.addEventListener('click', () => {
+    unitButton.focus({ preventScroll: true });
+    push('units');
+  });
   try { if (state.data) render(state.data); } catch { /* an older cache may be incomplete */ }
 
   loadCities();
@@ -591,7 +598,7 @@ function boot() {
     if (e.target instanceof HTMLInputElement && e.target.closest('.unit-options')) {
       const id = e.target.id;
       setUnit(e.target.value);
-      unitButton.textContent = '°' + units.temperature;
+      showUnit();
       if (state.data) render(state.data);
       document.getElementById(id)?.focus({ preventScroll: true });
       return;
