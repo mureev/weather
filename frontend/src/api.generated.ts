@@ -267,7 +267,7 @@ export interface components {
              * Selected
              * @enum {string}
              */
-            selected: "yandex" | "gismeteo" | "openmeteo" | "nws" | "eccc";
+            selected: "yandex" | "gismeteo" | "openmeteo" | "nws" | "eccc" | "dwd";
             /** Sources */
             sources: {
                 [key: string]: components["schemas"]["ForecastSource"];
@@ -309,7 +309,7 @@ export interface components {
              * Key
              * @enum {string}
              */
-            key: "yandex" | "gismeteo" | "openmeteo" | "nws" | "eccc";
+            key: "yandex" | "gismeteo" | "openmeteo" | "nws" | "eccc" | "dwd";
             /** Label */
             label: string;
             /** Nowcast */
@@ -320,6 +320,8 @@ export interface components {
             };
             /** Reason */
             reason?: string;
+            /** Site Label */
+            site_label?: string;
             /** Supported */
             supported?: boolean;
             /** Warnings */

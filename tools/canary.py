@@ -172,6 +172,8 @@ REGIONAL = (
     (Point("Ottawa", "America/Toronto", (45.40, -75.69)), "eccc"),
     (Point("Vancouver", "America/Vancouver", (49.24, -123.12)), "eccc"),
     (Point("Iqaluit", "America/Iqaluit", (63.75, -68.52)), "eccc"),
+    (Point("Berlin", "Europe/Berlin", (52.52, 13.41)), "dwd"),
+    (Point("Munich", "Europe/Berlin", (48.14, 11.58)), "dwd"),
     (Point("Windsor", "America/Toronto", (42.31, -83.04)), None),
 )
 
@@ -186,7 +188,7 @@ def regional(site: str, timeout: float) -> int:
             problems = check_point(payload, point, now)
             sources = payload["sources"]
             if key is None:
-                if any(name in sources for name in ("nws", "eccc")):
+                if any(name in sources for name in ("nws", "eccc", "dwd")):
                     problems.append("unexpected regional provider outside coverage")
             else:
                 source = sources.get(key) or {}
@@ -201,7 +203,7 @@ def regional(site: str, timeout: float) -> int:
                         problems.append(f"{key} current time is missing or stale")
                     if type(current.get("temp_c")) not in (int, float) or len(hours) < 12 or len(days) < 4:
                         problems.append(f"{key} has no current reading or enough forecast periods")
-                    if bool(source.get("current_forecast")) != (key == "nws"):
+                    if bool(source.get("current_forecast")) != (key in ("nws", "dwd")):
                         problems.append(f"{key} has the wrong current-temperature attribution")
         except (OSError, ValueError, TypeError, KeyError, AttributeError) as error:
             print(f"{point.name}: request or forecast failure ({error})")

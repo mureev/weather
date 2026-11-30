@@ -31,7 +31,7 @@ Use this guide before changing the forecast, sheets, illustrations or icons. The
   the current selection in each group and apply changes to the forecast
   immediately. Keep the selected temperature unit visible on the forecast.
 - **City picker.** Open the picker at the large detent on the first visit. Use the illustrated Earth header with room for the title on the left. Keep search and the explicit location action on a shared surface below it. Use the forecast’s location arrow for the latter and a narrow separator between the controls. On an empty query, place explicitly saved cities above recent choices and the capital directory. Keep the city button and bookmark separate. Use a filled bookmark for saved cities and the existing checkmark for the open forecast.
-  Put saved weather at the trailing edge of its row, with its actual update
+  Put saved weather and its temperature unit at the trailing edge of its row, with the actual update
   time beneath the reading. Keep the refresh action on the saved section's
   heading. The region control filters the directory in place. Use single rows for cities, with a country or region below the name. Mark the selected city, give names room to wrap, and keep scrolling and the on-screen keyboard independent of the forecast behind the sheet.
 - **Install offer.** Align the compact row with the plot and daily list. Use the app icon, a clear action and an independent dismissal target. In Safari, keep the guide to three ordered steps with action headings, brief location hints and recognizable Safari symbols. Size the sheet to its content within the available viewport and leave room below the last line for the bottom fade.

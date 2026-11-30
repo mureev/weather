@@ -6,7 +6,7 @@ from typing import Literal, NotRequired, TypedDict
 
 from .models import Current, Day, Hour, Place, Status
 
-Source = Literal["yandex", "gismeteo", "openmeteo", "nws", "eccc"]
+Source = Literal["yandex", "gismeteo", "openmeteo", "nws", "eccc", "dwd"]
 Region = Literal["EU", "AS", "AF", "AM", "OC"]
 
 
@@ -16,6 +16,7 @@ class ForecastSource(TypedDict):
     available: bool
     supported: NotRequired[bool]
     current_forecast: NotRequired[bool]
+    site_label: NotRequired[str]
     reason: NotRequired[str]
     current: NotRequired[Current]
     hourly: list[Hour]

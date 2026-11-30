@@ -5,14 +5,20 @@ from __future__ import annotations
 import datetime as dt
 import math
 import re
-from collections import defaultdict
 from zoneinfo import ZoneInfo
 
 from ..cache import TTLCache
 from ..config import settings
-from ..models import Current, Day, Hour, ParseError, Place
+from ..models import Current, Hour, ParseError, Place
 from ..ru_text import wind_dir_from_bearing
-from .regional import DIRECTIONS, Forecast, condition, instant, number
+from .regional import (
+    DIRECTIONS,
+    Forecast,
+    condition,
+    daily_from_hourly,
+    instant,
+    number,
+)
 
 ORIGIN = "https://api.weather.gov"
 HEADERS = {"Accept": "application/geo+json", "User-Agent": "CMWeather/1.0"}
@@ -110,7 +116,6 @@ def parse(raw, place: Place, now: dt.datetime, preferred_tz: str | None) -> Fore
     if not dt.timedelta(minutes=-10) <= now - instant(props["updateTime"]) <= dt.timedelta(hours=12):
         raise ParseError("stale NWS hourly issuance")
 
-    grouped: dict[dt.date, list[Hour]] = defaultdict(list)
     hours, current, prev_end = [], None, None
     for row in props["periods"]:
         start, end = instant(row["startTime"]), instant(row["endTime"])
@@ -125,28 +130,13 @@ def parse(raw, place: Place, now: dt.datetime, preferred_tz: str | None) -> Fore
         prev_end = utc_end
         hour = _hour(row, local)
         hours.append(hour)
-        grouped[local.date()].append(hour)
         if utc_start <= now < utc_end:
             current = Current(temp_c=hour.temp_c, condition=hour.condition, icon=hour.icon,
                               humidity_pct=_percent(row.get("relativeHumidity")),
                               wind_ms=hour.wind_ms, wind_dir=hour.wind_dir,
                               observed_at=hour.time, observed_epoch=hour.at)
 
-    daily = []
-    today = now.astimezone(tz).date()
-    for date, rows in grouped.items():
-        first = dt.datetime.combine(date, dt.time(), tzinfo=tz).timestamp()
-        last = dt.datetime.combine(date + dt.timedelta(days=1), dt.time(), tzinfo=tz).timestamp()
-        full_day = len(rows) * 3600 == last - first
-        if date < today or (date > today and not full_day):
-            continue
-        temps = [hour.temp_c for hour in rows]
-        noon = dt.datetime.combine(date, dt.time(12), tzinfo=tz).timestamp()
-        sample = min(rows, key=lambda hour: abs(hour.at - noon))
-        daily.append(Day(date.isoformat(), temp_min_c=min(temps) if full_day else None,
-                         temp_max_c=max(temps) if full_day else None,
-                         condition=sample.condition, icon=sample.icon))
-
+    daily = daily_from_hourly(hours, tz, now)
     if current is None or len(daily) < 4:
         raise ParseError("NWS has no current hourly forecast or too few days")
     return Forecast(current, hours, daily, tz.key, estimated=True)

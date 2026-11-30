@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { City, PlaceChoice, Region, SearchCity } from '../api';
+  import { units } from '../storage';
   import type { SavedReading } from '../storage';
   import Icon from './Icon.svelte';
   import { EN, LOCALE, fmtT, placeName, t, tf } from '../locale';
@@ -40,7 +41,7 @@
       {#if reading}
         {@const stale = reading.stale || Date.now() - Date.parse(reading.at) >= 3600000}
         <span class="city-reading">
-          <span>{#if reading.icon}<Icon name={reading.icon}/>{/if}{fmtT(reading.temp)}</span>
+          <span>{#if reading.icon}<Icon name={reading.icon}/>{/if}{fmtT(reading.temp)}{units.temperature}</span>
           <time datetime={reading.at}>{stale ? t('stale') + ' · ' : ''}{tf('updated', updatedAt(reading.at))}</time>
         </span>
       {/if}

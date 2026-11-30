@@ -175,7 +175,7 @@ const tf = (k: string, ...a: (string | number)[]) => t(k).replace(/%(\d)/g, (_, 
 const COND: Record<string, string> = { 'clear': 'Clear', 'partly': 'Partly cloudy', 'cloudy': 'Cloudy',
   'overcast': 'Overcast', 'fog': 'Fog', 'drizzle': 'Drizzle', 'rain-light': 'Light rain',
   'rain': 'Rain', 'rain-heavy': 'Heavy rain', 'thunder': 'Thunderstorm', 'hail': 'Hail',
-  'sleet': 'Sleet', 'snow-light': 'Light snow', 'snow': 'Snow', 'snow-heavy': 'Heavy snow' };
+  'sleet': 'Sleet', 'freezing': 'Freezing precipitation', 'snow-light': 'Light snow', 'snow': 'Snow', 'snow-heavy': 'Heavy snow' };
 const cond = (x?: { icon?: string | null; condition?: string | null } | null) => (!x ? '' : !EN ? x.condition || ''
   : COND[String(x.icon || '').replace('-night', '')] || '');
 // The server's own words, Russian in, English out; the rest stays as said.

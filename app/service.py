@@ -47,7 +47,7 @@ from .http import client
 from .models import Day, Health, ParseError, Place, SourceView, Status, Weather
 from .routing import fetch_gismeteo, label_route, sticky_route
 from .series import align_to_now
-from .sources import eccc, nws, openmeteo, yandex_day, yandex_html
+from .sources import dwd, eccc, nws, openmeteo, yandex_day, yandex_html
 from .sun import hour_times, is_night, light_schedule, local_now, nightify, zone
 from .validation import (
     Report,
@@ -101,7 +101,7 @@ cold = Budget(settings.cold_fetches_per_hour)
 
 # Preference order. The first available one is what a fresh install shows;
 # after that the choice is the user's and lives in localStorage.
-REGIONAL = {"nws": ("NWS", nws), "eccc": ("ECCC", eccc)}
+REGIONAL = {"nws": ("NWS", nws), "eccc": ("ECCC", eccc), "dwd": ("DWD", dwd)}
 BASE_SOURCES = ("yandex", "gismeteo", "openmeteo")
 ORDER = (*BASE_SOURCES[:2], *REGIONAL, "openmeteo")
 LABELS = {"yandex": "Яндекс", "gismeteo": "Gismeteo", "openmeteo": "Open-Meteo",
@@ -369,6 +369,7 @@ def _view_from_regional(view: SourceView, adapter, raw, place: Place,
         # to the previous hour, so trim against the server's current hour.
         view.hourly = align_to_now(hours, cur, int(now.timestamp()), parsed.timezone)
         view.current_forecast = True if parsed.estimated else None
+        view.site_label = parsed.site_label
         view.available, view.reason = True, None
         view.provenance = {"temp_c": 1}
         view.dropped_fields, view.warnings = rep.dropped, list(rep.warnings)

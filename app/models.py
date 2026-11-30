@@ -176,6 +176,7 @@ class SourceView:
     # integration has no route for this place.
     supported: bool | None = None
     current_forecast: bool | None = None
+    site_label: str | None = None
     # Why not, in Russian, when available is False. Shown on the disabled tab.
     reason: str | None = None
     current: Current | None = None

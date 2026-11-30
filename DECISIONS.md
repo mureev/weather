@@ -3081,6 +3081,22 @@ the existing path shows that it is slow or downloads excessive data at
 ordinary saved-list sizes. Revisit device-local storage if the app gains
 account-based settings sync.
 
+## 62. Name the station for DWD MOSMIX (2026-11-30)
+
+German metro areas with a verified route get Deutscher Wetterdienst MOSMIX.
+The forecast model is calibrated to individual stations, so show the named
+station with the publisher credit. The server keys the bounded raw cache by
+station rather than by visitor coordinates. Parse one size-limited KML member,
+check the station code and coordinates, and apply the common forecast checks.
+The current reading comes from the current forecast hour. MOSMIX timestamps
+rain at the end of the hour, so place the accumulation and probability on the
+interval ending there. Use complete local days for day ranges.
+
+**What would reverse it.** Expand coverage when the published catalogue and
+verified geographic routing can replace the initial city selection. Retire
+the station route if an official local grid offers better locality and valid
+hourly periods under a suitable licence.
+
 ## Traps that cost real time
 
 Kept because each was invisible until it wasn't.
