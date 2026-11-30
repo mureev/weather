@@ -441,7 +441,7 @@ app/
     openmeteo.py     the JSON API; no key
     regional.py       shared values and contract helpers for regional feeds
     nws.py            US point routing and hourly forecasts
-    dwd.py            German station forecasts from bounded MOSMIX archives
+    dwd.py            station forecasts from bounded MOSMIX archives
     eccc.py           Canadian City Page Weather by verified city ID
     geocode.py       text city search
 frontend/src/        Svelte components, TypeScript controllers and generated API types

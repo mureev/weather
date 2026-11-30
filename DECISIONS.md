@@ -3097,6 +3097,20 @@ verified geographic routing can replace the initial city selection. Retire
 the station route if an official local grid offers better locality and valid
 hourly periods under a suitable licence.
 
+## 63. Extend MOSMIX only to verified city and station pairs (2026-11-30)
+
+Enable DWD in six African and six Asian cities where the official station
+archive has the expected coordinates, fits the existing distance limit,
+and passes decoding with a usable current forecast and timestamped hours.
+Keep the station timezone with each record so DWD can serve verified local
+dates during a global-source outage. The existing German routes use the
+same check. The regional canary now visits Africa and Asia as well.
+
+**What would reverse it.** Remove an individual route when the archive or
+station identity changes and cannot be confirmed. Replace the curated routes
+with verified catalogue imports once nearest-station matches can be checked
+for identity, distance, elevation and actual data availability.
+
 ## Traps that cost real time
 
 Kept because each was invisible until it wasn't.

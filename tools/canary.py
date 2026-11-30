@@ -174,6 +174,10 @@ REGIONAL = (
     (Point("Iqaluit", "America/Iqaluit", (63.75, -68.52)), "eccc"),
     (Point("Berlin", "Europe/Berlin", (52.52, 13.41)), "dwd"),
     (Point("Munich", "Europe/Berlin", (48.14, 11.58)), "dwd"),
+    (Point("Dakar", "Africa/Dakar", (14.69, -17.44)), "dwd"),
+    (Point("Nairobi", "Africa/Nairobi", (-1.29, 36.82)), "dwd"),
+    (Point("Seoul", "Asia/Seoul", (37.57, 126.98)), "dwd"),
+    (Point("Kathmandu", "Asia/Kathmandu", (27.72, 85.32)), "dwd"),
     (Point("Windsor", "America/Toronto", (42.31, -83.04)), None),
 )
 

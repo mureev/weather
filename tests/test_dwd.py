@@ -11,7 +11,8 @@ from app.models import ParseError
 from app.sources import dwd
 
 
-def recording(issued: dt.datetime, station_code: str = "10382", *, incomplete: bool = False):
+def recording(issued: dt.datetime, station_code: str = "10382", *,
+              coordinates: str = "13.32,52.57,37", incomplete: bool = False):
     count = 144
     stamps = "".join(
         f"<d:TimeStep>{(issued + dt.timedelta(hours=i + 1)).isoformat()}</d:TimeStep>"
@@ -26,7 +27,7 @@ def recording(issued: dt.datetime, station_code: str = "10382", *, incomplete: b
           <d:ForecastTimeSteps>{stamps}</d:ForecastTimeSteps>
         </d:ProductDefinition></k:ExtendedData>
         <k:Placemark><k:name>{station_code}</k:name>
-          <k:Point><k:coordinates>13.32,52.57,37</k:coordinates></k:Point>
+          <k:Point><k:coordinates>{coordinates}</k:coordinates></k:Point>
           <k:ExtendedData>
             <d:Forecast d:elementName="TTT"><d:value>{temperatures}</d:value></d:Forecast>
             <d:Forecast d:elementName="RR1c"><d:value>{rain}</d:value></d:Forecast>
@@ -61,3 +62,19 @@ def test_dwd_rejects_a_different_station_and_a_shifted_forecast_column():
         dwd.parse((recording(issued, "10147"), dwd.station_for(place)), place, now, None)
     with pytest.raises(ParseError, match="does not line up"):
         dwd.parse((recording(issued, incomplete=True), dwd.station_for(place)), place, now, None)
+
+
+def test_dwd_uses_the_station_timezone_when_the_global_feed_cannot_resolve_it():
+    place = cities.ad_hoc(27.72, 85.32)
+    issued = dt.datetime(2026, 11, 30, 17, tzinfo=dt.UTC)
+    now = issued + dt.timedelta(hours=1, minutes=25)
+    archive = recording(issued, "44454", coordinates="85.37,27.70,1337")
+    forecast = dwd.parse((archive, dwd.station_for(place)), place, now, None)
+    assert forecast.timezone == "Asia/Kathmandu"
+    assert forecast.current.observed_at == "2026-11-30T23:45:00+05:45"
+    assert forecast.daily[0].date == "2026-12-01"
+
+
+def test_dwd_never_routes_an_archive_beyond_the_verified_station_radius():
+    assert dwd.station_for(cities.ad_hoc(-1.29, 36.82)).code == "63740"
+    assert dwd.station_for(cities.ad_hoc(-1.29, 36.72)) is None

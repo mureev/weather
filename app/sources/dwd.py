@@ -1,9 +1,10 @@
-"""Deutscher Wetterdienst MOSMIX_L for verified German station forecasts."""
+"""Deutscher Wetterdienst MOSMIX_L for verified station forecasts."""
 
 from __future__ import annotations
 
 import datetime as dt
 import math
+from dataclasses import dataclass
 from io import BytesIO
 from itertools import pairwise
 from xml.etree import ElementTree
@@ -19,24 +20,45 @@ from .regional import Forecast, daily_from_hourly, instant, number
 ROOT = "https://opendata.dwd.de/weather/local_forecasts/mos/MOSMIX_L/single_stations/"
 NS = {"k": "http://www.opengis.net/kml/2.2",
       "d": "https://opendata.dwd.de/weather/lib/pointforecast_dwd_extension_V1_0.xsd"}
-# Each city uses a known station from the MOSMIX catalogue. The current
+@dataclass(frozen=True)
+class Station:
+    code: str
+    label: str
+    lat: float
+    lon: float
+    timezone: str
+
+
+# Each city uses a verified station from the MOSMIX catalogue. The current
 # reading is a model prediction at that station, so the UI names the station.
 STATIONS = (
-    ("10382", "Berlin-Tegel", 52.57, 13.32),
-    ("10147", "Hamburg-Fuhlsbüttel", 53.63, 10.00),
-    ("10637", "Frankfurt am Main", 50.05, 8.60),
-    ("10738", "Stuttgart-Echterdingen", 48.68, 9.22),
-    ("10865", "München Stadt", 48.17, 11.53),
-    ("10400", "Düsseldorf", 51.30, 6.77),
-    ("10469", "Leipzig-Schkeuditz", 51.42, 12.23),
+    Station("10382", "Berlin-Tegel", 52.57, 13.32, "Europe/Berlin"),
+    Station("10147", "Hamburg-Fuhlsbüttel", 53.63, 10.00, "Europe/Berlin"),
+    Station("10637", "Frankfurt am Main", 50.05, 8.60, "Europe/Berlin"),
+    Station("10738", "Stuttgart-Echterdingen", 48.68, 9.22, "Europe/Berlin"),
+    Station("10865", "München Stadt", 48.17, 11.53, "Europe/Berlin"),
+    Station("10400", "Düsseldorf", 51.30, 6.77, "Europe/Berlin"),
+    Station("10469", "Leipzig-Schkeuditz", 51.42, 12.23, "Europe/Berlin"),
+    Station("62366", "Cairo Airport", 30.13, 31.40, "Africa/Cairo"),
+    Station("61641", "Dakar-Yoff", 14.73, -17.50, "Africa/Dakar"),
+    Station("65472", "Accra", 5.60, -0.17, "Africa/Accra"),
+    Station("63740", "Nairobi", -1.32, 36.92, "Africa/Nairobi"),
+    Station("63450", "Addis Ababa", 8.98, 38.80, "Africa/Addis_Ababa"),
+    Station("65201", "Lagos/Ikeja", 6.58, 3.33, "Africa/Lagos"),
+    Station("47108", "Seoul", 37.57, 126.97, "Asia/Seoul"),
+    Station("42182", "New Delhi/Safdarjung", 28.58, 77.20, "Asia/Kolkata"),
+    Station("44454", "Kathmandu", 27.70, 85.37, "Asia/Kathmandu"),
+    Station("48455", "Bangkok", 13.73, 100.57, "Asia/Bangkok"),
+    Station("98429", "Manila/Ninoy Aquino", 14.52, 121.00, "Asia/Manila"),
+    Station("36870", "Almaty", 43.23, 76.93, "Asia/Almaty"),
 )
 _archives = TTLCache[bytes](900, 900, len(STATIONS))
 
 
-def station_for(place: Place):
+def station_for(place: Place) -> Station | None:
     return next((station for station in STATIONS
-                 if math.hypot(place.lat - station[2], (place.lon - station[3])
-                               * math.cos(math.radians(station[2]))) <= 0.15), None)
+                 if math.hypot(place.lat - station.lat, (place.lon - station.lon)
+                               * math.cos(math.radians(station.lat))) <= 0.15), None)
 
 
 def covers(place: Place) -> bool:
@@ -45,7 +67,9 @@ def covers(place: Place) -> bool:
 
 async def fetch(client, place: Place):
     station = station_for(place)
-    code = station[0]
+    if station is None:
+        raise ParseError("place outside DWD station coverage")
+    code = station.code
     entry = _archives.get_fresh(code)
     if entry is not None:
         return entry.value, station
@@ -74,7 +98,6 @@ def _condition(weather: float | None, cloud: float | None):
 
 def parse(raw, place: Place, now: dt.datetime, preferred_tz: str | None) -> Forecast:
     archive, station = raw
-    code, label, lat, lon = station
     if station != station_for(place):
         raise ParseError("wrong place for DWD route")
     with ZipFile(BytesIO(archive)) as zipped:
@@ -84,11 +107,12 @@ def parse(raw, place: Place, now: dt.datetime, preferred_tz: str | None) -> Fore
         root = ElementTree.fromstring(zipped.read(files[0]))
     doc = root.find("k:Document", NS)
     marks = doc.findall("k:Placemark", NS)
-    if len(marks) != 1 or marks[0].findtext("k:name", namespaces=NS) != code:
+    if len(marks) != 1 or marks[0].findtext("k:name", namespaces=NS) != station.code:
         raise ParseError("wrong station in DWD single-station archive")
     mark = marks[0]
     xlon, xlat, _ = map(float, mark.findtext("k:Point/k:coordinates", namespaces=NS).split(","))
-    if not (math.isclose(xlat, lat, abs_tol=0.01) and math.isclose(xlon, lon, abs_tol=0.01)):
+    if not (math.isclose(xlat, station.lat, abs_tol=0.01)
+            and math.isclose(xlon, station.lon, abs_tol=0.01)):
         raise ParseError("wrong station coordinates in DWD single-station archive")
 
     product = doc.find("k:ExtendedData/d:ProductDefinition", NS)
@@ -121,7 +145,7 @@ def parse(raw, place: Place, now: dt.datetime, preferred_tz: str | None) -> Fore
     def get(name, i):
         return values[name][i] if name in values and i < len(utc) else None
 
-    tz = ZoneInfo(preferred_tz or "Europe/Berlin")
+    tz = ZoneInfo(preferred_tz or station.timezone)
     hours, current = [], None
     for i, stamp in enumerate(utc):
         local = stamp.astimezone(tz)
@@ -141,4 +165,4 @@ def parse(raw, place: Place, now: dt.datetime, preferred_tz: str | None) -> Fore
     if current is None or current.temp_c is None:
         raise ParseError("DWD MOSMIX has no temperature for the current hour")
     return Forecast(current, hours, daily_from_hourly(hours, tz, now),
-                    tz.key, estimated=True, site_label=label)
+                    tz.key, estimated=True, site_label=station.label)
