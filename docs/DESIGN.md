@@ -55,4 +55,10 @@ Use the base scene when the weather or location has no regional match, and fall
 back to it when the regional image is unavailable. Load only the active art and
 cache it on demand. Review both sides of the date line for South Pacific scenes.
 
+Keep the wash over the city and reading and give the metrics their own fade at
+the foot of the card. The sky and landscape between them should retain their
+texture, especially when daytime art is darkened for night. Place the focal
+detail within the portrait crop. In the day sheet, let the solid surface carry
+wrapped conditions before fading into the artwork.
+
 Review any visible change at 320 and 393 CSS pixels in light and dark mode. Include a bright scene, a night scene, precipitation, a long city name, and a day sheet. Check the minimum range fit, four complete hours, shared graph and list edges, focus and reduced motion. Run `make check`, `make typecheck` when changing JavaScript, and `python -m tools.phone` for the installed layout approximation. Use Chromium and WebKit when changing geometry or navigation. A browser harness can verify safe-area geometry. On-device system compositing requires a device check.

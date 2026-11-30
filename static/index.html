@@ -226,7 +226,7 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
 #retry-place{min-height:44px;padding:0 6px;color:var(--accent);font-size:14px;font-weight:650;flex:none}
 .screen[data-screen="place"] .navbar{
   min-height:132px;align-items:flex-end;padding-bottom:20px;
-  background:linear-gradient(90deg,#101d3370,transparent 78%),
+  background:radial-gradient(ellipse 115% 105% at 0% 100%,#101d33a8 50%,transparent 94%),
     #142137 url("scenes/v2/earth.webp") center 51%/cover no-repeat;color:#fff8ed}
 .screen[data-screen="place"] .navbar .t{
   font-size:clamp(26px,7.4vw,35px);letter-spacing:-.044em;text-shadow:0 1px 10px #102135}
@@ -311,9 +311,8 @@ html.locked{overflow:hidden;overscroll-behavior:none}
   box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--fg) 9%,transparent),
     0 4px 0 color-mix(in srgb,var(--line) 60%,var(--bg))}
 .dayhero::before{content:'';position:absolute;inset:0;z-index:-1;
-  background:linear-gradient(90deg,var(--card) 37%,color-mix(in srgb,var(--card) 92%,transparent) 55%,
-    color-mix(in srgb,var(--card) 35%,transparent) var(--day-wash-edge,77%),transparent)}
-.dayhero[data-scene="andes-clouds"]{--day-wash-edge:84%}
+  background:linear-gradient(90deg,var(--card) 43%,color-mix(in srgb,var(--card) 92%,transparent) 60%,
+    color-mix(in srgb,var(--card) 35%,transparent) 83%,transparent)}
 .dayhero img{position:absolute;inset:0;z-index:-2;width:100%;height:100%;object-fit:cover;
   object-position:74% 58%;pointer-events:none}
 .dayhero .r{width:max-content;max-width:100%;font-size:clamp(32px,9vw,42px);
@@ -361,19 +360,20 @@ html.locked{overflow:hidden;overscroll-behavior:none}
   box-shadow:inset 0 0 0 1px #f1edf469,0 6px 0 #737e98,0 13px 15px #26354e34,
     0 17px 21px #39445e20}
 .hero::before{content:'';position:absolute;inset:0;pointer-events:none;z-index:-1;
-  background:radial-gradient(ellipse at 8% 18%,var(--art-wash,#e9e9deaf) 0%,
-    var(--art-wash-edge,#d9ddee55) 44%,transparent var(--art-wash-end,75%)),
-    linear-gradient(0deg,#172235ef,#222c43dd 18%,#323b5552 29%,transparent 42%)}
+  background:radial-gradient(ellipse 107% 53% at 6% 30%,var(--art-wash,#e9e9deba) 0%,
+    var(--art-wash-edge,#e1e4eca8) var(--art-wash-mid,54%),transparent 94%),
+    linear-gradient(0deg,#172235f5,#202b40e8 16%,#303b5140 26%,transparent 36%)}
 .sky-art{position:absolute;inset:0;width:100%;height:100%;z-index:-2;object-fit:cover;
   object-position:var(--art-crop,51%) center;pointer-events:none}
 .hero:is([data-low-light],[data-scene="clear-night"],[data-scene="pacific-northwest-night"],[data-scene="cloudy-night"],
   [data-scene="night-rain"],[data-scene="dusk"],[data-scene="rain"],[data-scene="showers"],
   [data-scene="south-pacific-showers"],
   [data-scene="thunderstorm"],[data-scene="hail"],[data-scene="sleet"]){
-  --art-wash:#171e36e8;--art-wash-edge:#181e3694;color:#fff8ed}
-.hero[data-low-light] .sky-art{filter:brightness(.63) saturate(.78)}
+  --art-wash:#152135de;--art-wash-edge:#17243ab0;color:#fff8ed}
+.hero[data-low-light] .sky-art{filter:brightness(.75) saturate(.9)}
+.hero[data-low-light][data-scene="overcast"]{--art-crop:76%}
 .hero[data-scene="clear-day"]{--art-crop:89%}
-.hero[data-scene="frost"]{--art-crop:30%;--art-wash-edge:#d9ddee80;--art-wash-end:96%}
+.hero[data-scene="frost"]{--art-crop:30%}
 .hero[data-scene="sleet"]{--art-crop:36%}
 .hero:not([data-low-light]):is([data-scene="wind"],[data-scene="blizzard"]){--art-wash:#e9e9dedb}
 .hero-conditions{display:grid;grid-template-columns:minmax(0,max-content) minmax(44px,1fr);
@@ -401,6 +401,9 @@ html.locked{overflow:hidden;overscroll-behavior:none}
   line-height:1.17;letter-spacing:-.023em;white-space:nowrap;font-variant-numeric:tabular-nums}
 @media (prefers-color-scheme:dark){
   .hero{box-shadow:inset 0 0 0 1px #f1edf469,0 6px 0 #65718d,0 13px 15px #11182bd0}
+}
+@media (max-width:360px){
+  .hero{--art-wash-mid:64%}
 }
 @media (max-width:460px) and (orientation:portrait){
   .wrap{max-width:none}

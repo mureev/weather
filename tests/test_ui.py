@@ -1772,7 +1772,7 @@ def light_page(browser, server):
 class TestItIsLegibleInDaylight:
     ON_SHEET = ("#screen-title", ".dayhero .r", ".dayhero .c",
                 ".screen .src:not(.sel)", ".screen .src.sel b")
-    BARE = ("#content *,.hero *,.foot *{color:transparent!important;"
+    BARE = ("#content *,.hero *,.foot *,.dayhero *,#screen-title{color:transparent!important;"
             "-webkit-text-fill-color:transparent!important}")
 
     def test_both_overcast_shapes_are_clear_in_the_light_theme(self, light_page):
@@ -1850,6 +1850,66 @@ class TestItIsLegibleInDaylight:
         assert not low, f"{scheme}: below WCAG AA on the pixels: {low}"
         assert pg.locator(".sky-art").evaluate("e => e.getAnimations().length") == 0
         ctx.close()
+
+    @pytest.mark.parametrize(("scene", "icon", "lat", "lon"), [
+        ("clear-day", "clear", 56.63, 47.89),
+        ("west-africa-rain", "rain", 6.45, 3.39),
+    ])
+    def test_precipitation_timing_reads_over_art_on_a_narrow_phone(
+            self, installed, scene, icon, lat, lon):
+        from PIL import Image
+
+        pg = installed
+        pg.set_viewport_size({"width": 320, "height": 852})
+        pg.add_style_tag(content=":root{--safe-top:59px}")
+        pg.evaluate("""([icon, lat, lon]) => {
+          const d = state.data;
+          const now = Math.floor(Date.now() / 1000);
+          Object.assign(d.place, {lat, lon});
+          d.sunlight = [[now - 60, 'day']];
+          chooseSource('yandex');
+          const source = d.sources.yandex;
+          Object.assign(source.current, {icon, temp_c: 22, feels_like_c: 18, wind_ms: 2});
+          source.nowcast = '';
+          source.hourly = [{...source.hourly[0], at: now + 8 * 3600, time: '07:00',
+                            icon: 'snow', temp_c: 22}];
+          render(d);
+        }""", [icon, lat, lon])
+        pg.locator(f'#hero[data-scene="{scene}"]').wait_for()
+        got, need = self._worst(pg, (".hero-precip span",), Image)[".hero-precip span"]
+        assert got >= need, f"Precipitation timing on {scene}: {got:.2f}:1"
+
+    def test_wrapped_condition_reads_over_frost_in_the_day_sheet(self, page):
+        from PIL import Image
+
+        page.emulate_media(reduced_motion="reduce")
+        page.evaluate("""() => {
+          chooseSource('yandex');
+          Object.assign(state.data.sources.yandex.daily[0], {
+            icon: 'clear', temp_max_c: -3, temp_min_c: -5, wind_ms: 2,
+            condition: 'Переменная облачность с прояснениями'
+          });
+          render(state.data);
+        }""")
+        page.locator(".day[data-day]").first.click()
+        art = page.locator('.dayhero[data-scene="frost"] img')
+        assert art.evaluate("img => img.decode().then(() => img.naturalWidth)") > 0
+        got, need = self._worst(page, (".dayhero .c",), Image)[".dayhero .c"]
+        assert got >= need, f"Wrapped condition on frost: {got:.2f}:1"
+
+    def test_city_picker_title_reads_where_it_crosses_earth(self, page):
+        from PIL import Image
+
+        page.set_viewport_size({"width": 320, "height": 852})
+        page.emulate_media(reduced_motion="reduce")
+        page.locator("#city").click()
+        page.evaluate("""() => {
+          const art = new Image();
+          art.src = 'scenes/v2/earth.webp';
+          return art.decode();
+        }""")
+        got, need = self._worst(page, ("#screen-title",), Image)["#screen-title"]
+        assert got >= need, f"City picker title over Earth: {got:.2f}:1"
 
     def test_the_cloud_art_is_in_the_offline_shell(self, page):
         page.wait_for_function("navigator.serviceWorker.controller !== null")

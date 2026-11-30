@@ -3233,6 +3233,25 @@ unconfirmed and link to the applicable provider statements.
 **What would reverse it.** Change the product links and disclosure if an
 upstream adapter switches product, or if permission to republish is clarified.
 
+## 70. Keep the forecast readable and the night landscape visible
+
+The night treatment for overcast hid the river and banks under the upper wash
+and the metrics fade. Fog, wet snow and other daytime paintings used at night
+lost the same depth. Reduce the blanket dimming, shape the upper wash to cover
+the precipitation text, and keep the footer fade near the metrics. Shift the
+night overcast crop toward the bend in the river. Keep the same paintings for
+both appearances and the existing solar selection.
+
+The day sheet uses a stronger left wash so a wrapped condition stays readable
+over bright detail, such as the stems in frost. The Earth header carries its
+wash behind the title at the lower left, where the edge of the planet crosses
+it on narrow screens. Check the composited artwork behind text. The ink and
+the panel colour alone miss the drop in contrast.
+
+**What would reverse it.** Give a scene dedicated night artwork if its weather
+cues are still hard to read at the installed phone crop, or if it needs so much
+correction that it loses its atmosphere.
+
 ## Traps that cost real time
 
 Kept because each was invisible until it wasn't.
