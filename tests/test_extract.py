@@ -427,6 +427,18 @@ class TestHourly:
         assert re.fullmatch(r"[0-2]\d:[0-5]\d", h.time), h.time
         assert h.condition and h.condition[0].isupper()
 
+    def test_uses_the_probability_label_from_the_same_hour(self):
+        raw = (FIXTURES / "latlon.html").read_text(encoding="utf-8")
+        labelled = {when: float(chance) for when, chance in re.findall(
+            r'visuallyHidden">(\d{1,2}:\d\d):[^<]+?Вероятность осадков (\d+)%</p>', raw)}
+        assert labelled
+        hours = X.parse(raw).hourly
+        assert {hour.time: hour.precip_prob for hour in hours if hour.precip_prob is not None} == labelled
+
+    def test_humidity_is_not_a_precipitation_probability(self):
+        hour = X._hour_from_prose("15:00: −4°, небольшой снег, влажность 90%.")
+        assert hour and hour.precip_prob is None
+
     def test_the_source_timestamp_survives_midnight(self, parsed):
         stamped = [dt.datetime.fromtimestamp(h.at, MSK) for h in parsed.hourly]
         assert [stamp.strftime("%H:%M") for stamp in stamped] == [h.time for h in parsed.hourly]

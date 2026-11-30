@@ -750,6 +750,8 @@ def _hours(doc: Any) -> tuple[list[Hour], dict[str, int]]:
 
 
 _TIME_RE = re.compile(r"(?<!\d)(\d{1,2}:\d{2})")
+_HOURLY_PRECIP_PROB_RE = re.compile(
+    r"\bвероятность\s+осадков\s*:?\s*([−-]?\d{1,3}(?:[.,]\d+)?)\s*%", re.I)
 
 
 def _hour_from_prose(prose: str) -> Hour | None:
@@ -769,12 +771,14 @@ def _hour_from_prose(prose: str) -> Hour | None:
     cond = R.condition(body)
     if cond:
         cond = R.sentence(cond)
+    chance = _HOURLY_PRECIP_PROB_RE.search(body)
     # Day or night is decided once, centrally, in `service._sunlit` -- computed
     # from the place and the clock rather than guessed here. This line used to
     # read `hour >= 21 or hour < 5`, which is right in Yoshkar-Ola in August
     # and puts a sun in the sky at 07:00 in January.
     return Hour(time=m.group(1), temp_c=temp, feels_like_c=feels,
-                condition=cond, icon=R.icon_key(cond))
+                condition=cond, icon=R.icon_key(cond),
+                precip_prob=R.to_float(chance.group(1)) if chance else None)
 
 
 def _hour_from_dom(item: Any) -> Hour | None:

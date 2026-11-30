@@ -3013,6 +3013,23 @@ and contains location metadata. Forecasts still use the existing caches.
 **What would reverse it.** Add cross-device storage if users need to share
 their list and accept the corresponding account and privacy changes.
 
+## 59. Use the hourly provider’s own precipitation reading
+
+Yandex labels the probability in the accessibility text for an individual
+hour. Read that clause from the same item as the time and pass it through the
+existing probability bounds check. The visible percentage has a generic
+class, so the label is what identifies the metric.
+
+The hourly chart already places the percentage below its time. Gismeteo’s
+hourly page through Meteofor lists precipitation in millimetres and relative
+humidity as a percentage. Show the measured unit from the selected source.
+Missing probability remains unset, since neither the volume nor a separate
+forecast tells us what probability this provider assigned.
+
+**What would reverse it.** Read a Gismeteo percentage once its connected page
+publishes a labelled or typed probability tied to the same hour. If Yandex
+moves the label, confirm the replacement’s unit and hour before using it.
+
 ## Traps that cost real time
 
 Kept because each was invisible until it wasn't.
