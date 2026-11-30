@@ -1,13 +1,24 @@
 <script lang="ts">
   import type { City, PlaceChoice, Region, SearchCity } from '../api';
-  import { EN, placeName, t, tf } from '../locale';
+  import type { SavedReading } from '../storage';
+  import Icon from './Icon.svelte';
+  import { EN, LOCALE, fmtT, placeName, t, tf } from '../locale';
 
   const regions: Region[] = ['EU', 'AS', 'AF', 'AM', 'OC'];
-  let { cities, capitals, recent, saved, found, searching, message, chosen, gps, region, regionMessage }: {
+  let { cities, capitals, recent, saved, found, searching, message, chosen, gps, region, regionMessage, readings, refreshingCities }: {
     cities: City[]; capitals: SearchCity[]; recent: PlaceChoice[]; saved: PlaceChoice[]; found: SearchCity[];
     searching: boolean; message: string; chosen?: string; gps: boolean;
     region: Region | ''; regionMessage: string;
+    readings: Record<string, SavedReading>; refreshingCities: boolean;
   } = $props();
+
+  function updatedAt(at: string) {
+    const date = new Date(at);
+    const older = date.toDateString() !== new Date().toDateString();
+    return date.toLocaleString(LOCALE, { day: older ? 'numeric' : undefined,
+      month: older ? 'short' : undefined, hour: '2-digit', minute: '2-digit' });
+  }
+
 </script>
 
 {#snippet rowContent(city: PlaceChoice)}
@@ -21,10 +32,19 @@
 {#snippet row(city: PlaceChoice, kind: string, key: string | number)}
   {@const selected = city.slug === chosen && !gps}
   {@const bookmarked = saved.some(place => place.slug === city.slug)}
+  {@const reading = kind === 'saved' && readings[city.slug]}
   <li class:sel={selected} data-find={kind === 'find' ? key : undefined}
     data-saved={kind === 'saved' ? key : undefined} data-recent={kind === 'recent' ? key : undefined}
     data-capital={kind === 'capital' ? key : undefined} data-slug={kind === 'slug' ? key : undefined}>
-    <button class="nm" aria-current={selected ? 'true' : undefined}>{@render rowContent(city)}</button>
+    <button class="nm" aria-current={selected ? 'true' : undefined}>{@render rowContent(city)}
+      {#if reading}
+        {@const stale = reading.stale || Date.now() - Date.parse(reading.at) >= 3600000}
+        <span class="city-reading">
+          <span>{#if reading.icon}<Icon name={reading.icon}/>{/if}{fmtT(reading.temp)}</span>
+          <time datetime={reading.at}>{stale ? t('stale') + ' · ' : ''}{tf('updated', updatedAt(reading.at))}</time>
+        </span>
+      {/if}
+    </button>
     <button type="button" class="bookmark" data-bookmark={city.slug} aria-pressed={bookmarked}
       aria-label={tf('saveCity', placeName(city))}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z"/></svg>
@@ -45,7 +65,12 @@
   {/if}
 {:else}
   {#if saved.length}
-    <h3 class="my-cities-heading">{t('myCities')}</h3>
+    <div class="place-section">
+      <h3>{t('myCities')}</h3>
+      <button id="refresh-cities" aria-disabled={refreshingCities}>
+        {t(refreshingCities ? 'refreshingCities' : 'refresh')}
+      </button>
+    </div>
     <ul class="group my-cities">
       {#each saved as city (city.slug)}
         {@render row(city, 'saved', city.slug)}

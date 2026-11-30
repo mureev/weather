@@ -1,4 +1,4 @@
-import { LS } from './storage';
+import { LS, WIND_UNITS, units } from './storage';
 
 /* ---- language: Russian or English, chosen on the device ---------------------
  * The footer's switch, else the browser's first preference that is one of the
@@ -131,6 +131,13 @@ const STR: Record<string, readonly [string, string]> = {
   daylight: ['Долгота дня', 'Daylight'],
   magnetic: ['Магнитное поле', 'Magnetic field'],
   ms: ['м/с', 'm/s'],
+  kmh: ['км/ч', 'km/h'],
+  mph: ['ми/ч', 'mph'],
+  units: ['Единицы измерения', 'Units'],
+  temperature: ['Температура', 'Temperature'],
+  updated: ['Обновлено {0}', 'Updated {0}'],
+  refreshingCities: ['Обновляем…', 'Refreshing…'],
+  citiesRefreshed: ['Городов обновлено {0} из {1}', 'Cities updated {0} of {1}'],
   hourEstimate: ['Прогноз на этот час', 'Forecast for this hour'],
   mm: ['мм', 'mm'],
   mmHg: ['мм', 'mmHg'],
@@ -208,6 +215,7 @@ const placeName = (p?: { name?: string; name_en?: string | null } | null) => (!p
 
 const fmtT = (v?: number | null) => {
   if (v === null || v === undefined) return '—';
+  if (units.temperature === 'F') v = v * 9 / 5 + 32;
   const m = Math.round(Math.abs(v));
   return (m && v > 0 ? '+' : m && v < 0 ? '−' : '') + m + '°';
 };
@@ -232,6 +240,8 @@ function ago(iso?: string) {
 }
 
 const num = (v: number) => (Math.round(v * 10) / 10).toString().replace('.', EN ? '.' : ',');
+const windValue = (v: number) => num(v * WIND_UNITS[units.wind]);
+const windUnit = () => t(units.wind);
 const shortTime = (time = '') => time.includes('T') ? time.slice(11, 16) : time;
 const WIND_DIRECTIONS: Record<string, [string, string, string]> = {
   'северный': ['С', 'N', 'north'],
@@ -249,4 +259,4 @@ const shortDir = (d?: string | null) => d === 'штиль' ? (EN ? 'calm' : d)
 const A2HS_ICON = 'icons/icon-192.png?v=sun';
 
 export { COND, A2HS_ICON, LANG, EN, STR, LOCALE, DOW, MON, t, tf, en, enValue,
-  cond, warnText, placeName, fmtT, ago, num, shortTime, shortDir, WIND_DIRECTIONS };
+  cond, warnText, placeName, fmtT, ago, num, windValue, windUnit, shortTime, shortDir, WIND_DIRECTIONS };

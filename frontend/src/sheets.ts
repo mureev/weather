@@ -20,7 +20,7 @@ import { t } from './locale';
  * that can only ever hold one thing should say so rather than carry the
  * bookkeeping for a case that does not exist.
  */
-export type ScreenName = 'place' | 'day' | 'install';
+export type ScreenName = 'place' | 'day' | 'install' | 'units';
 export interface ScreenSpec {
   title: string;
   sub?: string;
@@ -255,7 +255,7 @@ function openScreen(name: ScreenName, arg?: string) {
   const visibleAtMid = body.clientHeight - detentY('mid') - $('sheetfade').offsetHeight;
   const needsRoom = guide && guide.getBoundingClientRect().bottom
     - body.getBoundingClientRect().top > visibleAtMid;
-  goDetent(name === 'place' || needsRoom ? 'large' : 'mid');
+  goDetent(name === 'place' || name === 'units' || needsRoom ? 'large' : 'mid');
   document.querySelector<HTMLElement>('.wrap')!.inert = true;
   // Pin the page underneath -- `overflow: hidden` on the root, which changes
   // no geometry and therefore costs no reflow. It used to switch <body> to

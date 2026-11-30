@@ -1,5 +1,5 @@
 import type { Day } from './api';
-import { cond, en, enValue, fmtT, num, shortDir, t, tf } from './locale';
+import { cond, en, enValue, fmtT, num, shortDir, t, tf, windUnit, windValue } from './locale';
 
 export function dayParts(day: Day | null) {
   return (day?.parts || []).map((p) => {
@@ -9,8 +9,8 @@ export function dayParts(day: Day | null) {
         // own: "3 м/с, порывы до 8" is one fact about how it will feel outside, and
         // the gust alone means nothing without the speed beside it.
         const gust = p.wind_gust_ms != null && p.wind_gust_ms > p.wind_ms
-          ? ', ' + tf('gustsTo', num(p.wind_gust_ms)) : '';
-        bits.push(`${num(p.wind_ms)} ${t('ms')}${gust}${p.wind_dir ? ', ' + shortDir(p.wind_dir) : ''}`);
+          ? ', ' + tf('gustsTo', windValue(p.wind_gust_ms)) : '';
+        bits.push(`${windValue(p.wind_ms)} ${windUnit()}${gust}${p.wind_dir ? ', ' + shortDir(p.wind_dir) : ''}`);
       } else if (p.wind_dir === 'штиль') {
         // Gismeteo publishes a direction of «штиль» and *no speed at all* for
         // a calm part of the day. Gating the whole cell on the speed dropped
@@ -21,7 +21,7 @@ export function dayParts(day: Day | null) {
       // No humidity or pressure: a bare "91%" under «Небольшой дождь» read as
       // its chance, and 744/745/745/745 says nothing about a morning.
       const feels = p.feels_like_c != null
-        && (p.temp_c == null || Math.round(p.feels_like_c) !== Math.round(p.temp_c))
+        && (p.temp_c == null || fmtT(p.feels_like_c) !== fmtT(p.temp_c))
         ? tf('feels', fmtT(p.feels_like_c)) : '';
       return { name: en(p.name), icon: p.icon, temperature: fmtT(p.temp_c),
         condition: cond(p), note: [...bits, feels].filter(Boolean)
@@ -48,12 +48,12 @@ export function dayMetrics(day: Day | null) {
   // other way round it reads "3 З м/с", and Cyrillic З next to a digit is a 3
   // at a glance -- the cell said "3 3 м/с" and I had to look twice.
   if (day.wind_ms != null) {
-    add(t('wind'), num(day.wind_ms),
-        ` ${t('ms')}${day.wind_dir ? ', ' + shortDir(day.wind_dir) : ''}`);
+    add(t('wind'), windValue(day.wind_ms),
+        ` ${windUnit()}${day.wind_dir ? ', ' + shortDir(day.wind_dir) : ''}`);
   } else if (day.wind_dir) {
     add(t('wind'), shortDir(day.wind_dir));
   }
-  if (day.wind_gust_ms != null) add(t('gusts'), num(day.wind_gust_ms), ' ' + t('ms'));
+  if (day.wind_gust_ms != null) add(t('gusts'), windValue(day.wind_gust_ms), ' ' + windUnit());
   if (day.humidity_pct != null) add(t('humidity'), Math.round(day.humidity_pct), '%');
   const p = range(day.pressure_min_mmhg != null ? Math.round(day.pressure_min_mmhg) : null,
                   day.pressure_max_mmhg != null ? Math.round(day.pressure_max_mmhg) : null);

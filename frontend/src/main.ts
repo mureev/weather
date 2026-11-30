@@ -7,7 +7,7 @@ import { bindSheets, current, dragging, dragBelongsToSheet, goDetent, openScreen
 import type { ScreenName, ScreenSpec } from './sheets';
 import { cityHour, cityToday, dayLabel, dayOn, forecastTitle, hourOf, hoursOn, pickSource, precipitationMessage } from './forecast';
 import { ago, COND, EN, fmtT, LANG, placeName, STR, t, tf } from './locale';
-import { LS, recentPlaces, rememberForecast, rememberPlace, restoreForecast, restoreSavedPlaces, savedPlaces, state, toggleSavedPlace } from './storage';
+import { LS, readings, recentPlaces, rememberForecast, rememberPlace, rememberReading, restoreForecast, restoreSavedPlaces, savedPlaces, saveReadings, state, setUnit, toggleSavedPlace, units } from './storage';
 import DayScreen from './components/DayScreen.svelte';
 import ForecastContent from './components/ForecastContent.svelte';
 import ForecastWarnings from './components/ForecastWarnings.svelte';
@@ -17,6 +17,7 @@ import HourlyForecast from './components/HourlyForecast.svelte';
 import InstallGuide from './components/InstallGuide.svelte';
 import PlacePicker from './components/PlacePicker.svelte';
 import PlaceResults from './components/PlaceResults.svelte';
+import UnitSettings from './components/UnitSettings.svelte';
 import UnavailableForecast from './components/UnavailableForecast.svelte';
 
 function chooseSource(key: unknown) {
@@ -55,6 +56,10 @@ function render(forecast: Forecast | null) {
   $('pin').style.visibility = place?.gps ? '' : 'hidden';
   renderHealth(forecast, source);
 
+  if (place) {
+    keepReading(place, forecast);
+    saveReadings();
+  }
   if (current?.name === 'place') refreshPlaceList();
   else if (current) openScreen(current.name, current.arg);
 }
@@ -197,6 +202,8 @@ function useGeolocation() {
 
 function screenSpec(name: ScreenName, date?: string): ScreenSpec | null {
   switch (name) {
+    case 'units': return { title: t('units'),
+      draw: (target) => show(target, UnitSettings, {}) };
     case 'place': return { title: t('place'), draw: (target) => {
       show(target, PlacePicker, {
         query: lastQuery, gps: !!state.place?.gps, canLocate: window.YW_GEO !== false,
@@ -220,6 +227,42 @@ let found: SearchCity[] = [];
 let searchRequest = 0;
 let searchMessage = '';
 let lastQuery = '';
+let refreshingCities = false;
+
+function keepReading(place: PlaceChoice, forecast: Forecast): boolean {
+  const key = pickSource(forecast);
+  const reading = key && forecast.sources[key].current;
+  if (!reading || reading.temp_c == null) return false;
+  const stale = forecast.health.status === 'stale';
+  rememberReading(place.slug, { temp: reading.temp_c, icon: reading.icon,
+    at: forecast.fetched_at, stale });
+  return !stale;
+}
+
+async function refreshSavedCities() {
+  if (refreshingCities) return;
+  refreshingCities = true;
+  const places = savedPlaces().slice();
+  const picker = current;
+  let updated = 0;
+  refreshPlaceList();
+  const read = async (place: PlaceChoice) => {
+    try {
+      const response = await request('/api/weather', placeQuery(place));
+      if (response.ok && keepReading(place, await readJson('/api/weather', response))) ++updated;
+    } catch { /* keep the previous reading and its actual timestamp */ }
+  };
+  for (let i = 0; i < places.length && current === picker; i += 2) {
+    await Promise.all(places.slice(i, i + 2).map(read));
+    saveReadings();
+    refreshPlaceList();
+  }
+  refreshingCities = false;
+  if (current === picker) {
+    refreshPlaceList();
+    $('saved-status').textContent = tf('citiesRefreshed', updated, places.length);
+  }
+}
 
 function setThemeColor(color: string) {
   const meta = $('theme-color');
@@ -238,7 +281,7 @@ function refreshPlaceList() {
   show(list, PlaceResults, { cities: savedCities.filter(p => !seen.has(p.slug)),
     capitals: region ? regionalCapitals.filter(p => !bookmarked.has(p.slug))
       : capitals.filter(p => !seen.has(p.slug)), recent, saved, found,
-    searching: lastQuery.trim().length >= 2, message: searchMessage,
+    searching: lastQuery.trim().length >= 2, message: searchMessage, readings, refreshingCities,
     chosen: state.place?.slug, gps: !!state.place?.gps, region, regionMessage });
 
   if (active) {
@@ -248,7 +291,7 @@ function refreshPlaceList() {
       ? list.querySelector(`[data-bookmark="${CSS.escape(bookmark)}"]`)
       : key ? list.querySelector(`[data-${key}="${CSS.escape(row[key] || '')}"] .nm`)
         : list.querySelector('#place-region');
-    const target = replacement || $('q');
+    const target = (active.id === 'refresh-cities' ? document.getElementById(active.id) : replacement) || $('q');
     if (target instanceof HTMLElement) target.focus({ preventScroll: true });
   }
   $('place-status').textContent = lastQuery.trim().length < 2 ? ''
@@ -456,6 +499,10 @@ function boot() {
   applyLang();
   // Paint whatever we had last, immediately, before any network happens.
   restoreForecast();
+  const unitButton = $('btn-units');
+  unitButton.textContent = '°' + units.temperature;
+  unitButton.setAttribute('aria-label', t('units'));
+  unitButton.addEventListener('click', () => push('units'));
   try { if (state.data) render(state.data); } catch { /* an older cache may be incomplete */ }
 
   loadCities();
@@ -475,7 +522,7 @@ function boot() {
   bindHourControls();
   window.addEventListener('resize', fitCity);
   window.addEventListener('storage', (event) => {
-    if (event.key === LS.saved || event.key === null) {
+    if (event.key === LS.saved || event.key === LS.readings || event.key === null) {
       restoreSavedPlaces();
       refreshPlaceList();
     }
@@ -490,6 +537,7 @@ function boot() {
   $('screen').addEventListener('click', (e) => {
     if (!(e.target instanceof Element)) return;
     if (e.target.closest('[data-act="geo"]')) { useGeolocation(); return; }
+    if (e.target.closest('#refresh-cities')) { void refreshSavedCities(); return; }
     const src = e.target.closest('.src');
     if (src instanceof HTMLButtonElement) {
       if (src.disabled) return;
@@ -510,6 +558,10 @@ function boot() {
       const result = toggleSavedPlace(place);
       if (result === 'full') $('place-feedback').textContent = t('savedFull');
       else if (result) {
+        if (result === 'saved' && state.place?.slug === place.slug && state.data) {
+          keepReading(place, state.data);
+          saveReadings();
+        }
         $('place-feedback').textContent = '';
         $('saved-status').textContent = tf(result === 'saved' ? 'citySaved' : 'cityRemoved',
                                             placeName(place));
@@ -531,6 +583,14 @@ function boot() {
   $('screen').addEventListener('input', searchInput);
   $('screen').addEventListener('compositionend', searchInput);
   $('screen').addEventListener('change', (e) => {
+    if (e.target instanceof HTMLInputElement && e.target.closest('.unit-options')) {
+      const id = e.target.id;
+      setUnit(e.target.value);
+      unitButton.textContent = '°' + units.temperature;
+      if (state.data) render(state.data);
+      document.getElementById(id)?.focus({ preventScroll: true });
+      return;
+    }
     if (e.target instanceof HTMLSelectElement && e.target.id === 'place-region')
       void browseRegion(e.target.value as Region | '');
   });

@@ -1,10 +1,10 @@
 <script lang="ts">
   import type { Current } from '../api';
-  import { EN, num, shortDir, t, WIND_DIRECTIONS } from '../locale';
+  import { EN, shortDir, t, WIND_DIRECTIONS, windValue, windUnit } from '../locale';
 
   let { current }: { current: Current } = $props();
   const direction = $derived(WIND_DIRECTIONS[current.wind_dir || '']);
-  const speed = $derived(current.wind_ms != null ? num(current.wind_ms) + ' ' + t('ms')
+  const speed = $derived(current.wind_ms != null ? windValue(current.wind_ms) + ' ' + windUnit()
     : current.wind_dir === 'штиль' ? shortDir(current.wind_dir) : '—');
 </script>
 

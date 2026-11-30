@@ -3062,6 +3062,25 @@ reliably identify its service area or publish a fresh, decodable forecast.
 Prefer a regional station observation once its identity, locality and uptime
 have been verified across the rollout points.
 
+## 61. Keep units and saved weather on the device (2026-11-30)
+
+Temperature and wind display preferences apply across source tabs, hourly
+and daily forecasts, and saved readings. Celsius and metres per second are
+the defaults. Keep API values, chart geometry, validation and condition
+thresholds in their original units.
+
+Saved cities keep the last reading and its original fetch timestamp locally.
+Opening a saved city updates its snapshot. The saved list has a separate
+refresh action with two requests in flight at a time through the ordinary
+forecast cache and quota. Opening the picker and bookmarking a city are
+local operations. A failed refresh leaves the previously recorded value
+and timestamp in place. Weather older than an hour is labelled stale.
+
+**What would reverse it.** Add a compact multi-city endpoint if measuring
+the existing path shows that it is slow or downloads excessive data at
+ordinary saved-list sizes. Revisit device-local storage if the app gains
+account-based settings sync.
+
 ## Traps that cost real time
 
 Kept because each was invisible until it wasn't.

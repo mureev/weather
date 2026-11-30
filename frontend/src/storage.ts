@@ -7,7 +7,9 @@ export const LS = {
   source: 'yw.source',
   recent: 'yw.recent',
   saved: 'yw.savedPlaces',
+  readings: 'yw.savedReadings',
   lang: 'yw.lang',
+  units: 'yw.units',
   a2hs: 'yw.a2hs',
 };
 
@@ -26,7 +28,21 @@ function cached<T>(key: string): T | null {
   }
 }
 
+export const WIND_UNITS = { ms: 1, kmh: 3.6, mph: 2.236936 };
+export type WindUnit = keyof typeof WIND_UNITS;
+export const units: { temperature: 'C' | 'F'; wind: WindUnit } = { temperature: 'C', wind: 'ms' };
+
+export function setUnit(value: string) {
+  if (value === 'C' || value === 'F') units.temperature = value;
+  else if (Object.hasOwn(WIND_UNITS, value)) units.wind = value as WindUnit;
+  else return;
+  try { localStorage.setItem(LS.units, JSON.stringify(units)); } catch { /* session only */ }
+}
+
 export function restoreForecast() {
+  const stored = cached<typeof units>(LS.units);
+  if (stored?.temperature === 'F') units.temperature = 'F';
+  if (stored && Object.hasOwn(WIND_UNITS, stored.wind)) units.wind = stored.wind;
   state.place = cached<PlaceChoice>(LS.place);
   state.data = cached<Forecast>(LS.payload);
   restoreSavedPlaces();
@@ -64,6 +80,23 @@ export function rememberPlace(place: PlaceChoice) {
 
 const SAVED_LIMIT = 30;
 let saved: PlaceChoice[] = [];
+export interface SavedReading { temp: number; at: string; icon?: string | null; stale?: boolean }
+export let readings: Record<string, SavedReading> = {};
+let readingsDirty = false;
+
+export function rememberReading(slug: string, reading: SavedReading) {
+  if (!saved.some(p => p.slug === slug)) return;
+  const old = readings[slug];
+  if (old && (old.at > reading.at || JSON.stringify(old) === JSON.stringify(reading))) return;
+  readings[slug] = reading;
+  readingsDirty = true;
+}
+
+export function saveReadings() {
+  if (!readingsDirty) return;
+  readingsDirty = false;
+  try { localStorage.setItem(LS.readings, JSON.stringify(readings)); } catch { /* session only */ }
+}
 
 function isNamedCity(place: PlaceChoice): boolean {
   return !!place && !place.gps && typeof place.slug === 'string' && !!place.slug
@@ -78,6 +111,12 @@ export function restoreSavedPlaces() {
     ? [...new Map(stored.filter(isNamedCity).map(place => [place.slug, place])).values()]
       .slice(0, SAVED_LIMIT)
     : [];
+  const storedReadings = cached<typeof readings>(LS.readings);
+  readings = Object.fromEntries(saved.flatMap(({ slug }) => {
+    const read = storedReadings?.[slug];
+    return read && Number.isFinite(read.temp) && Number.isFinite(Date.parse(read.at))
+      ? [[slug, read]] : [];
+  }));
 }
 
 export function savedPlaces(): PlaceChoice[] {
@@ -89,6 +128,11 @@ export function toggleSavedPlace(place: PlaceChoice): 'saved' | 'removed' | 'ful
   const removing = saved.some(p => p.slug === place.slug);
   if (!removing && saved.length >= SAVED_LIMIT) return 'full';
   saved = removing ? saved.filter(p => p.slug !== place.slug) : [...saved, place];
+  if (removing && readings[place.slug]) {
+    delete readings[place.slug];
+    readingsDirty = true;
+    saveReadings();
+  }
   try { localStorage.setItem(LS.saved, JSON.stringify(saved)); } catch { /* keep the session list */ }
   return removing ? 'removed' : 'saved';
 }

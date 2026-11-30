@@ -639,6 +639,45 @@ def test_saved_cities_can_be_managed_and_switched_after_relaunch(browser, server
         ctx.close()
 
 
+def test_saved_forecasts_refresh_in_place_and_keep_their_update_time(browser, server):
+    ctx = browser.new_context(locale="en-GB", viewport={"width": 320, "height": 760})
+    try:
+        pg = ctx.new_page()
+        pg.goto(server, wait_until="networkidle")
+        pg.get_by_role("button", name="Save Tokyo", exact=True).click()
+        pg.get_by_role("button", name="Save London", exact=True).click()
+        pg.locator("#refresh-cities").click()
+        pg.get_by_text("Cities updated 2 of 2").wait_for()
+        stamps = pg.locator("[data-saved] time").evaluate_all(
+            "times => times.map(time => time.dateTime)")
+        assert len(stamps) == 2 and all(stamps)
+        assert pg.locator("#city").inner_text() == "Choose a city"
+        pg.reload(wait_until="networkidle")
+        assert pg.locator("[data-saved] time").evaluate_all(
+            "times => times.map(time => time.dateTime)") == stamps
+    finally:
+        ctx.close()
+
+
+def test_units_change_the_forecast_and_persist_without_a_weather_request(english):
+    pg = english
+    raw = pg.evaluate("state.data.sources.yandex.current.temp_c")
+    calls = []
+    pg.on("request", lambda req: calls.append(req.url) if "/api/weather" in req.url else None)
+    pg.locator("#btn-units").click()
+    pg.locator(".unit-options label", has_text="°F").click()
+    pg.locator(".unit-options label", has_text="mph").click()
+    pg.locator("#close").click()
+    pg.locator("#screen").wait_for(state="hidden")
+    assert pg.locator("#reading .t").inner_text() == f"{int(raw * 1.8 + 32 + .5)}°"
+    assert "mph" in pg.locator("#hero-facts").inner_text()
+    assert pg.locator("#btn-units").inner_text() == "°F"
+    assert calls == []
+    pg.reload(wait_until="networkidle")
+    assert pg.locator("#btn-units").inner_text() == "°F"
+    assert "mph" in pg.locator("#hero-facts").inner_text()
+
+
 class TestSourceSwitching:
     def test_every_source_has_a_tab(self, page):
         assert page.locator(".src").count() == 3

@@ -126,7 +126,8 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
   .edge-top{display:none}
 }
 
-.top{display:flex;align-items:center;min-height:50px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:4px;min-height:50px}
+#btn-units{flex:0 0 44px;min-height:44px;color:inherit;font-size:15px;font-weight:680}
 .placebtn{display:flex;align-items:center;gap:6px;min-width:0;max-width:100%;
           min-height:44px;padding:0 5px}
 .placebtn h1{font-size:clamp(20px,6vw,27px);font-weight:690;margin:0;
@@ -137,24 +138,7 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
 .placebtn .pin{width:15px;height:15px;stroke:none;fill:currentColor}
 .placebtn .pin[style*="hidden"]{display:none}
 
-/* ---- the sheet -----------------------------------------------------------
- *
- * A resizable bottom sheet, not a full-bleed push. Six attempts went into
- * making a push work here before the shape of the problem was clear: **a
- * full-screen panel promises the whole display, and this display keeps 59
- * points back** (DECISIONS.md §26). A panel that claims the glass and stops
- * short looks broken; a sheet never claimed it.
- *
- * Modelled on `UISheetPresentationController`: two detents, a grabber, a
- * dimming view behind, scroll locked at the smaller detent so a drag resizes
- * instead of scrolling. The curve is `cubic-bezier(.32,.72,0,1)` over 460ms --
- * Ionic's, matched to iOS's, already written down as `--push-ease`.
- *
- * `history.pushState` still drives dismissal, so the system edge-swipe still
- * closes it. Invariant 13 governs *horizontal* gestures, which belong to the
- * system; a vertical drag does not collide and is the one thing that makes a
- * sheet feel real rather than drawn.
- */
+/* The history-backed sheet has a medium and large detent (§26, DESIGN.md). */
 :root{
   /* The large detent: how far the sheet's top sits below the display's. Enough
      that a strip of the forecast stays visible above it, which is what tells
@@ -247,40 +231,8 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
   background:var(--sheet-surface);border-radius:inherit;
   box-shadow:inset 0 1px 0 color-mix(in srgb,var(--fg) 8%,transparent);
   position:relative}
-/* Trailing close, **not** a leading back chevron. Shipped wrong once; the rule
-   is old and explicit -- a control's side encodes how the panel arrived. Slid
-   in from the right, further into the hierarchy: «Back», on the left. Slid up
-   from the bottom, a modal over a page that is still there: dismissed, on the
-   right. A chevron here claims a navigation that did not happen.
-
-   An X rather than «Готово»: Apple's own line is "avoid using Done buttons for
-   things other than completing the task", and there is no task -- you read a
-   day and close it. `UIBarButtonItem.SystemItem.close`, which is what the App
-   Store and Photos put on a sheet you only read. Grey, not accent: it is a way
-   out, not the point of the screen.
-
-   Not redundant with the grabber. That says the sheet resizes and can be
-   flicked away; this is the explicit, reachable, labelled version. */
-/* **Out of the grid, and centred on the header's border box.**
- *
- * Twice wrong before this. First it centred on the two-line title block, which
- * put it 8pt below «Сегодня» and read as not-quite-centred. Then it centred on
- * the title's *first line*, which is where the eye pairs it — but the header is
- * taller than the title: the grabber lives above it, and the bar's padding is
- * asymmetric (22 above for the grabber, 10 below). Anything laid out by the
- * grid centres within the **content** box, and a content box with 12px more
- * padding above than below is not centred in the bar you can see.
- *
- * `position: absolute` with `top: 0; bottom: 0; margin-block: auto` centres on
- * the *padding* box — the whole header, grabber included — and does it for any
- * title height, one line or two. That is the only version of this that is
- * exact rather than tuned.
- *
- * `--nav-inset` is then the gap on all three sides at once: the button's
- * distance from the header's top, bottom and right edges are one number. It is
- * `(header height − 30) / 2` for the two-line header the day sheet always has,
- * and `debug.js` checks the three against each other on the device rather than
- * trusting this arithmetic. */
+/* The close button dismisses the sheet through history (§26). */
+/* Centre the close button on the header, with one inset on all sides. */
 .navbar .close{position:absolute;top:0;bottom:0;
   right:max(var(--nav-inset),calc((100% - var(--col))/2));
   margin-block:auto;
@@ -302,17 +254,7 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
 .navbar .t:focus{outline:none}
 .navbar .t small{display:block;margin-top:4px;font-size:12px;font-weight:540;
   color:var(--faint);letter-spacing:.01em}
-/* No bottom padding at all, and the last card carries no bottom margin, so the
-   content runs to the edge of the display.
-
-   It used to have a 28px floor, which on a phone became 34px of safe area plus
-   the card's own 10px margin: forty-odd pixels of empty sky under every day
-   screen, reported as "a tab bar that forgot to draw itself". The forecast
-   page never showed it because its footer fills that space. Reserving the
-   home-indicator inset instead still left 34px of nothing, which is the same
-   complaint one third smaller.
-   Scrollable content is allowed to pass under the home indicator -- only
-   controls are not -- and this screen is a list of numbers. */
+/* Let the scrolling content reach the bottom fade in installed mode. */
 .screen .body{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;
   overscroll-behavior:contain;padding-top:12px;padding-bottom:0;
   padding-right:max(14px,env(safe-area-inset-right),calc((100% - var(--col))/2));
@@ -385,8 +327,14 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
 .group .bookmark svg{width:17px;height:17px;stroke:currentColor}
 .group .bookmark[aria-pressed="true"]{color:var(--accent)}
 .group .bookmark[aria-pressed="true"] svg{fill:currentColor}
-.screen .my-cities-heading{color:var(--fg);font-size:17px;letter-spacing:-.018em;margin-left:5px}
-.my-cities{border-block:1px solid var(--line)}
+#refresh-cities{min-height:44px;padding:0 5px;color:var(--accent);font-size:14px;font-weight:650}
+#refresh-cities[aria-disabled="true"]{color:var(--dim)}
+.my-cities{border-bottom:1px solid var(--line)}
+.my-cities .nm{min-height:58px}
+.city-reading{flex:none;text-align:right;font-variant-numeric:tabular-nums;color:var(--fg)}
+.city-reading span{display:flex;align-items:center;justify-content:flex-end;gap:5px}
+.city-reading time{display:block;font-size:11px;font-weight:450;color:var(--dim);margin-top:1px}
+.city-reading svg{stroke:none;width:23px;height:23px}
 .capital-list .nm{min-height:52px}
 .empty{padding:20px 4px;color:var(--faint);font-size:15px}
 
@@ -631,17 +579,7 @@ html.locked{overflow:hidden;overscroll-behavior:none}
 .notes ul{margin:5px 0 0;padding-left:17px}
 .notes summary{font-weight:600;cursor:pointer}
 .hide{display:none}
-/* ---- the skeleton -------------------------------------------------------
- * What you see for the fraction of a second before the cached payload
- * renders, and for longer on a cold install. It used to be the hero at 30%
- * opacity showing "—°", which reads as a broken app rather than a loading
- * one.
- *
- * Now it is the *shape* of the answer: the icon, the temperature, the source
- * strip, two cards. Nothing pretends to be data -- there are no fake numbers
- * anywhere, which is the same rule the rest of this codebase follows about
- * plausible wrong values. It is furniture, and furniture is honest.
- */
+/* Keep the loading geometry aligned with the forecast it replaces. */
 /* Announced, not shown. The skeleton is `aria-hidden` -- a screen reader has
    no use for the shape of a card -- so something has to say what is going on,
    and "Загружаем погоду…" is that thing. */
@@ -703,8 +641,14 @@ html.locked{overflow:hidden;overscroll-behavior:none}
 .a2hs .x svg{width:14px;height:14px;fill:none;stroke:var(--dim);
   stroke-width:1.7;stroke-linecap:round}
 
-.screen[data-screen="install"]{top:auto;max-height:calc(100% - var(--sheet-top))}
-.screen[data-screen="install"] .body{padding-bottom:var(--sheet-fade)}
+.screen:is([data-screen="install"],[data-screen="units"]){top:auto;max-height:calc(100% - var(--sheet-top))}
+.screen:is([data-screen="install"],[data-screen="units"]) .body{padding-bottom:var(--sheet-fade)}
+.unit-options{border:0;margin:14px 0 0;padding:0;display:flex;gap:4px}
+.unit-options legend{color:var(--dim);font-size:14px;margin-bottom:8px}
+.unit-options label{display:grid;place-items:center;flex:1;min-height:44px;border-radius:9px;
+  background:color-mix(in srgb,var(--fg) 6%,transparent);cursor:pointer}
+.unit-options label:has(:checked){background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent)}
+.unit-options label:has(:focus-visible){outline:2px solid var(--accent);outline-offset:-2px}
 .install-guide{padding:3px 6px 8px}
 .install-intro{display:flex;align-items:center;gap:14px;padding:12px;margin-bottom:12px;
   border-radius:17px;background:var(--card)}
@@ -777,6 +721,7 @@ html.locked{overflow:hidden;overscroll-behavior:none}
         <h1 id="city">…</h1>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
       </button>
+      <button id="btn-units" aria-haspopup="dialog">°C</button>
     </div>
 
     <div id="reading"></div>
@@ -790,15 +735,7 @@ html.locked{overflow:hidden;overscroll-behavior:none}
     <p class="sr">Загружаем погоду…</p>
   </main>
 
-  <!-- Below the weather, on request. It began above it on the reasoning that a
-       degraded reading you have to scroll to find is one you will not find --
-       which is true of a *degraded reading* and false of a diagnostic. What
-       actually lands here is text like "current condition 'cloudy' disagrees
-       with the 11:00 column", which is addressed to whoever maintains this and
-       not to whoever is deciding on a coat. Above the forecast it is a banner
-       shouting about internals; below it, it is a footnote you can go and
-       read. The tab itself still says when a source is unusable, which is the
-       part that changes what you do. -->
+  <!-- Detailed source diagnostics follow the forecast and supplier choices. -->
   <div class="notes" id="notes"></div>
 
   <div class="foot">
