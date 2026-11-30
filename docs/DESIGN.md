@@ -27,9 +27,9 @@ Use this guide before changing the forecast, sheets, illustrations or icons. The
 - **Hourly strip.** Show four complete icon, temperature and time columns. Centre each curve marker under its hour. The plot begins at the leading edge shared with the daily rows. Extend the line to the plot boundaries without adding sample markers. Use one track and a recognizable mark for each continuous rain, snow, mix or hail interval. Keep the strip free of a visible scrollbar and preserve page controls for keyboard use.
 - **Daily outlook.** Use compact rows with thin dividers. Leave room for the condition to wrap at 320 px and keep both temperatures visible. Give the main strip and list accessible section titles. Show a visible cadence label in the day sheet when it helps distinguish hourly from three-hourly data.
 - **Sheets.** Day detail, city selection and installation share the inset lip and curved header. The lip moves with the sheet and stays out of hit testing. Keep the grabber, close action and heading on the front surface. Maintain the two detents, history-backed dismissal, keyboard access and focus return. The day uses a small horizontal crop of its own artwork.
-- **Units.** The temperature unit beside the city opens a compact sheet. Show
+- **Units.** The temperature unit beside the current reading opens a compact sheet. Show
   the current selection in each group and apply changes to the forecast
-  immediately. Keep the selected temperature unit visible above the reading.
+  immediately. Keep the selected temperature unit visible on the forecast.
 - **City picker.** Open the picker at the large detent on the first visit. Use the illustrated Earth header with room for the title on the left. Keep search and the explicit location action on a shared surface below it. Use the forecast’s location arrow for the latter and a narrow separator between the controls. On an empty query, place explicitly saved cities above recent choices and the capital directory. Keep the city button and bookmark separate. Use a filled bookmark for saved cities and the existing checkmark for the open forecast.
   Put saved weather at the trailing edge of its row, with its actual update
   time beneath the reading. Keep the refresh action on the saved section's

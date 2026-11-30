@@ -126,8 +126,7 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
   .edge-top{display:none}
 }
 
-.top{display:flex;align-items:center;justify-content:space-between;gap:4px;min-height:50px}
-#btn-units{flex:0 0 44px;min-height:44px;color:inherit;font-size:15px;font-weight:680}
+.top{display:flex;align-items:center;min-height:50px}
 .placebtn{display:flex;align-items:center;gap:6px;min-width:0;max-width:100%;
           min-height:44px;padding:0 5px}
 .placebtn h1{font-size:clamp(20px,6vw,27px);font-weight:690;margin:0;
@@ -446,7 +445,11 @@ html.locked{overflow:hidden;overscroll-behavior:none}
 .hero[data-scene="frost"]{--art-crop:30%;--art-wash-edge:#d9ddee80;--art-wash-end:96%}
 .hero[data-scene="sleet"]{--art-crop:36%}
 .hero:not([data-low-light]):is([data-scene="wind"],[data-scene="blizzard"]){--art-wash:#e9e9dedb}
-#reading{padding:24px 0 18px 5px}
+.hero-conditions{display:flex;justify-content:space-between;gap:4px}
+#reading{min-width:0;padding:24px 0 18px 5px}
+#btn-units{flex:0 0 44px;min-height:44px;align-self:flex-start;margin-top:24px;
+  color:inherit;font-size:15px;font-weight:680;border-radius:12px;
+  background:color-mix(in srgb,currentColor 10%,transparent)}
 .hero .t,.hero .feels{width:max-content;max-width:100%}
 .hero .t{font-size:clamp(55px,17vw,79px);font-weight:710;letter-spacing:-.075em;
   font-variant-numeric:tabular-nums;line-height:.98}
@@ -721,10 +724,12 @@ html.locked{overflow:hidden;overscroll-behavior:none}
         <h1 id="city">…</h1>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
       </button>
-      <button id="btn-units" aria-haspopup="dialog">°C</button>
     </div>
 
-    <div id="reading"></div>
+    <div class="hero-conditions">
+      <div id="reading"></div>
+      <button id="btn-units" aria-haspopup="dialog">°C</button>
+    </div>
     <dl class="hero-facts" id="hero-facts" hidden></dl>
   </section>
 
