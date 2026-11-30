@@ -126,6 +126,11 @@ def _resolve(city: str | None, lat: float | None, lon: float | None, *, exact: b
     return cities.default()
 
 
+@api.get("/credits/eccc", include_in_schema=False)
+async def eccc_licence():
+    return RedirectResponse("https://eccc-msc.github.io/open-data/licence/readme_en/")
+
+
 @api.get("/api/weather", response_model=Forecast, responses={503: {"model": Forecast}})
 async def weather(request: Request,
                   city: str | None = None,

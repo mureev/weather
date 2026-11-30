@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { SOURCES } from '../api';
+  import { BASE, SOURCES } from '../api';
   import type { Forecast, SourceKey } from '../api';
   import { dayOn } from '../forecast';
   import { en, fmtT, t } from '../locale';
@@ -27,6 +27,6 @@
 {/if}
 
 {#if !date && active === 'eccc'}
-  <div class="source-credit"><a href="https://eccc-msc.github.io/open-data/licence/readme_en/"
+  <div class="source-credit"><a href={BASE + 'credits/eccc'}
     target="_blank" rel="noopener noreferrer">Environment and Climate Change Canada</a></div>
 {/if}
