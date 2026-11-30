@@ -1,23 +1,28 @@
 """Protect against accepting another station or placing rain in the wrong hour."""
 
+import asyncio
 import datetime as dt
 from io import BytesIO
 from zipfile import ZipFile
 
 import pytest
 
-from app import cities
+from app import cities, service
 from app.models import ParseError
-from app.sources import dwd
+from app.sources import dwd, openmeteo
 
 
 def recording(issued: dt.datetime, station_code: str = "10382", *,
-              coordinates: str = "13.32,52.57,37", incomplete: bool = False):
+              coordinates: str = "13.32,52.57,37", incomplete: bool = False,
+              missing_temperature: int | None = None):
     count = 144
     stamps = "".join(
         f"<d:TimeStep>{(issued + dt.timedelta(hours=i + 1)).isoformat()}</d:TimeStep>"
         for i in range(count))
-    temperatures = " ".join(["275.15"] + ["276.15"] * (count - 1 - incomplete))
+    temps = ["275.15"] + ["276.15"] * (count - 1 - incomplete)
+    if missing_temperature is not None:
+        temps[missing_temperature] = "-"
+    temperatures = " ".join(temps)
     rain = " ".join(["0.0", "2.0"] + ["0.0"] * (count - 2))
     xml = f"""<k:kml xmlns:k="{dwd.NS['k']}" xmlns:d="{dwd.NS['d']}">
       <k:Document>
@@ -90,3 +95,52 @@ def test_dwd_never_routes_an_archive_beyond_the_verified_station_radius():
 def test_dwd_routes_verified_directory_cities(lat, lon, code, zone):
     station = dwd.station_for(cities.ad_hoc(lat, lon))
     assert (station.code, station.timezone) == (code, zone)
+
+
+def test_dwd_discovers_sydney_and_keeps_its_zone_during_a_global_source_outage(monkeypatch):
+    place = cities.ad_hoc(-33.87, 151.21)
+    station = dwd.station_for(place)
+    assert station.code == "94768" and station.timezone is None
+    issued = dt.datetime.now(dt.UTC).replace(minute=0, second=0, microsecond=0) - dt.timedelta(hours=3)
+    archive = recording(issued, station.code, coordinates="151.22,-33.87,39")
+    grid = {"latitude": -33.87, "longitude": 151.21, "elevation": 39,
+            "timezone": "Australia/Sydney", "current": {"temperature_2m": 24}}
+
+    async def global_forecast(*_):
+        return grid or None
+
+    async def station_forecast(*_):
+        return archive, station
+
+    monkeypatch.setattr(openmeteo, "fetch", global_forecast)
+    monkeypatch.setattr(dwd, "fetch", station_forecast)
+    try:
+        response = asyncio.run(service.get_weather(place, force=True))
+        assert response.sources["dwd"].available
+        assert response.sources["dwd"].site_label == station.label
+        grid.clear()
+        response = asyncio.run(service.get_weather(place, force=True))
+        assert response.sources["dwd"].available
+        assert response.selected == "dwd"
+        assert response.place.tz == "Australia/Sydney"
+    finally:
+        dwd._zones.drop(place.slug)
+        service.invalidate(place.slug)
+
+
+def test_dwd_requires_a_matching_grid_for_a_new_station():
+    place = cities.ad_hoc(34.69, 135.50)
+    grid = {"latitude": 34.69, "longitude": 135.50, "elevation": 230}
+    assert dwd.route_timezone(place, grid, "Asia/Tokyo") is None
+    grid["elevation"] = 23
+    grid["longitude"] = 135.80
+    assert dwd.route_timezone(place, grid, "Asia/Tokyo") is None
+
+
+def test_dwd_does_not_offer_a_forecast_that_skips_tomorrow():
+    place = cities.ad_hoc(11.56, 43.11)
+    issued = dt.datetime(2026, 11, 30, 15, tzinfo=dt.UTC)
+    now = issued + dt.timedelta(hours=1, minutes=45)
+    archive = recording(issued, "63125", coordinates="43.15,11.55,15", missing_temperature=6)
+    with pytest.raises(ParseError, match="no continuous local forecast"):
+        dwd.parse((archive, dwd.station_for(place)), place, now, "Africa/Djibouti")

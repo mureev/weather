@@ -3163,6 +3163,31 @@ the hourly window and the observation and old-bulletin limits.
 actual publication time, or use separate publication and validity timestamps
 if both become available in the feed.
 
+## 67. Discover station forecasts by coordinates when a place is selected
+
+Build the DWD search index from its station catalogue and MOSMIX_L directories.
+When a new coordinate is requested, try the closest candidate within about
+ten kilometres. Require the archive's identifier, coordinates and elevation
+to match. Compare the station height with the local Open-Meteo grid, check
+that the grid is close enough, and use its timezone for local dates. Existing
+verified routes keep their station and timezone. Repeat discoveries reuse a
+recently verified timezone when the global feed is down. Cache missing
+archives for the same interval as successful archive downloads.
+
+Require a current value, usable upcoming hours and a continuous range of
+local days beginning today or tomorrow. The first survey uncovered a
+Djibouti archive that omitted two overnight temperatures. DWD stays
+unavailable when the daily forecast would have to start two days late.
+
+Keep thirteen fixed checks and rotate five ordinary cities by week, one
+per inhabited region in the directory. GeoNames supplies independent
+city timezones for the rotating checks. The public test remains within
+the previous request budget.
+
+**What would reverse it.** Tighten station routing if nearby grid matches
+produce misleading local conditions. Use a provider's direct point service
+when it supplies independently verified location, timezone and forecast data.
+
 ## Traps that cost real time
 
 Kept because each was invisible until it wasn't.

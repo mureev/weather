@@ -11,6 +11,7 @@ from collections import defaultdict
 
 from app import cities
 from app.service import REGIONAL
+from app.sources import dwd
 from app.sources.geocode import _CAPITALS, _registered
 from app.sources.gismeteo import city_id
 
@@ -31,10 +32,11 @@ def city_routes() -> list[dict]:
         else:
             for key, (_, adapter) in REGIONAL.items():
                 if adapter.covers(place):
-                    # A coarse NWS bounding box may also contain a different
-                    # country. Only a successful point route proves coverage.
-                    eligible = candidates if key == "nws" and (
-                        place.lat, place.lon) not in verified_nws else sources
+                    # Bounds and publisher metadata find candidates. A
+                    # successful geographic check and forecast prove the route.
+                    unverified_nws = key == "nws" and (place.lat, place.lon) not in verified_nws
+                    unverified_dwd = key == "dwd" and not dwd.station_for(place).timezone
+                    eligible = candidates if unverified_nws or unverified_dwd else sources
                     eligible.append(key)
         routes.append({
             "city": row["name_en"],

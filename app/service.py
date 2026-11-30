@@ -247,12 +247,19 @@ async def _build(place: Place, key: str) -> Weather:
     for (provider, adapter), (raw, error) in zip(adapters.items(), regional, strict=True):
         if raw is None and error is None:
             continue
+        provider_tz = trusted_tz
+        if provider == "dwd":
+            provider_tz = dwd.route_timezone(place, om_raw, trusted_tz)
+            if provider_tz is None:
+                continue
         view = SourceView(key=provider, label=LABELS[provider], reason=_reason(error))
         if error:
             view.detail.append(error)
         else:
-            view, hint = _view_from_regional(view, adapter, raw, place, now, trusted_tz)
+            view, hint = _view_from_regional(view, adapter, raw, place, now, provider_tz)
             trusted_tz = trusted_tz or hint
+        if provider == "dwd" and not view.available and dwd.station_for(place).timezone is None:
+            continue
         weather.sources[provider] = view
     if trusted_tz:
         place.tz = trusted_tz

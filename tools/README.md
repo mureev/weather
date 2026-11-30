@@ -9,6 +9,8 @@ the browser types. The upstream canary runs on its own weekly schedule.
 | `route_probe.py` | **Start here for a dead Gismeteo tab.** Walks every (host, egress) route the app would try, in the same order, with the same parser, and prints what each one actually returns — status, city, temperature, provenance tier. Pass candidate proxies as arguments to test them before committing one. `make routes` |
 | `canary.py` | **The one that runs unattended.** The suite tests committed fixtures and so cannot notice that the live pages have moved; this reads the live forecast — `/api/weather`, the payload every phone gets — and fails when any source slips to a lower extraction tier or drops a field. Exit 1 = something drifted, 2 = nothing to measure (the site is unreachable, or no source is answering). Stdlib only. `make canary` |
 | `coverage.py` | Counts configured provider choices by region and capital using the same routes as Weather. Add `--json` for city-level details. Run `python -m tools.coverage` with the app dependencies installed. |
+| `import_dwd_stations.py` | Rebuilds the station index from DWD's published catalogue and MOSMIX_L directory. Run `python -m tools.import_dwd_stations`. |
+| `import_canary_places.py` | Rebuilds the rotating reference cities and timezones from the [GeoNames cities15000 export](https://download.geonames.org/export/dump/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Run `python -m tools.import_canary_places cities15000.zip`. |
 | `gm-probe.sh` | A source returns 403 to us and 200 to curl — is it the headers, the HTTP version, the TLS fingerprint, or the IP? Bisects all four. No dependencies. |
 | `probe403.py` | The same matrix from inside the built image, using the app's own headers. `make probe` |
 | `flight_probe.py` | Dumps Yandex's RSC flight stream and pulls out any JSON value by key. This is how the `fact` object was found in the first place. |
@@ -21,13 +23,22 @@ the browser types. The upstream canary runs on its own weekly schedule.
 
 Run `make canary` to check the default city, worldwide points and regional providers
 together. The existing weekly job runs this command. The printed summary names
-providers, control cities and failed checks. Use
+providers, control cities and failed checks. Thirteen fixed coordinate points
+and one different city each week from each of five regions fit within the
+same eighteen-request limit. For these extra cities, also check whichever
+regional forecasts are available and report any advertised secondary outages.
+Use `--sample-date YYYY-MM-DD` to replay a week's selection. Use
 `make canary CANARY_ARGS=--default-city` for the default city's extraction tiers
 and dropped fields alone.
 Run `make canary CANARY_ARGS=--world` to check current conditions, freshness,
 coordinates, local dates and hourly timestamps at seven public locations.
 The worldwide check reports request failures separately from contract failures.
 It exercises the published API through its normal cache and request budget.
+
+Maintain provider coverage using coordinate lookups or published station
+metadata. Treat its geographic matches as candidates until a live forecast
+passes the same validation. For DWD, a catalogue refresh is one import
+command regardless of the cities added or removed by the publisher.
 
 1. Identify a documented endpoint, usage terms, attribution, field coverage
    and update cadence. Record the expected contribution of the candidate.

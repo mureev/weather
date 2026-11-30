@@ -97,15 +97,29 @@ def test_scheduled_check_merges_shared_cities_without_losing_regional_expectatio
     monkeypatch.setattr(canary, "build_of", lambda *_: "test")
     monkeypatch.setattr(canary, "default_city", lambda *args: paths.append(args) or 0)
     monkeypatch.setattr(canary, "run_point_checks", lambda _, __, checks: paths.append(checks) or 1)
-    assert canary.main(["--allow-missing", "gismeteo"]) == 1
+    assert canary.main(["--allow-missing", "gismeteo", "--sample-date", "2026-12-01"]) == 1
     assert paths[0][-1] == "gismeteo"
     checks = paths[1]
     cities = {check.point.name: check for check in checks}
     assert len(checks) == len({check.point.coords for check in checks})
     assert cities["Kathmandu"].provider == "dwd"
     assert cities["Windsor"].outside_coverage
-    assert cities["Tokyo"].provider is None
     assert {check.provider for check in checks} >= {"nws", "eccc", "dwd"}
+    assert len(checks) == 18
+    assert sum(check.survey for check in checks) == 5
+
+
+def test_regional_samples_repeat_in_a_week_and_change_next_week():
+    from tools.canary import scheduled_points
+
+    monday = dt.date(2026, 11, 30)
+    first = scheduled_points(monday)
+    assert first == scheduled_points(monday + dt.timedelta(days=6))
+    second = scheduled_points(monday + dt.timedelta(days=7))
+    assert [check for check in first if not check.survey] == [
+        check for check in second if not check.survey]
+    assert {check.point.coords for check in first if check.survey}.isdisjoint(
+        check.point.coords for check in second if check.survey)
 
 
 def test_regional_check_reads_provider_fields_even_when_the_global_forecast_is_healthy():

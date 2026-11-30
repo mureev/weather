@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check live forecasts against the contracts the app relies on.
 
-    make canary                           # default city and both point sets
+    make canary                           # default city, fixed checks and rotating cities
     make canary CANARY_ARGS=--default-city # only the default city's sources
     make canary CANARY_ARGS=--world        # worldwide Open-Meteo checks
     make canary CANARY_ARGS=--regional     # regional providers and a boundary
@@ -26,6 +26,7 @@ import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from pathlib import Path
 from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
@@ -51,12 +52,13 @@ class Point:
         return urlencode({"lat": lat, "lon": lon, "exact": "true"})
 
 
+QUITO = Point("Quito", "America/Guayaquil", (-0.23, -78.52), ("pressure_mmhg",))
 WORLD = (
     Point("Tokyo", "Asia/Tokyo", (35.69, 139.69)),
     Point("Kathmandu", "Asia/Kathmandu", (27.72, 85.32)),
     Point("Nairobi", "Africa/Nairobi", (-1.29, 36.82)),
     Point("Washington", "America/New_York", (38.90, -77.04)),
-    Point("Quito", "America/Guayaquil", (-0.23, -78.52), ("pressure_mmhg",)),
+    QUITO,
     Point("Wellington", "Pacific/Auckland", (-41.29, 174.78)),
     Point("Ngerulmud", "Pacific/Palau", (7.50, 134.62)),
 )
@@ -121,10 +123,9 @@ def check_point(payload: dict, point: Point, now: dt.datetime) -> list[str]:
     return problems
 
 
-REGIONAL = (
+REGIONAL_ANCHORS = (
     (Point("Washington", "America/New_York", (38.90, -77.04)), "nws"),
     (Point("Anchorage", "America/Anchorage", (61.22, -149.90)), "nws"),
-    (Point("Honolulu", "Pacific/Honolulu", (21.31, -157.86)), "nws"),
     (Point("San Juan", "America/Puerto_Rico", (18.47, -66.11)), "nws"),
     (Point("Ottawa", "America/Toronto", (45.40, -75.69)), "eccc"),
     (Point("Vancouver", "America/Vancouver", (49.24, -123.12)), "eccc"),
@@ -133,10 +134,14 @@ REGIONAL = (
     (Point("Brasília", "America/Sao_Paulo", (-15.78, -47.93)), "dwd"),
     (Point("Wellington", "Pacific/Auckland", (-41.29, 174.78)), "dwd"),
     (Point("Dakar", "Africa/Dakar", (14.69, -17.44)), "dwd"),
-    (Point("Nairobi", "Africa/Nairobi", (-1.29, 36.82)), "dwd"),
-    (Point("Seoul", "Asia/Seoul", (37.57, 126.98)), "dwd"),
     (Point("Kathmandu", "Asia/Kathmandu", (27.72, 85.32)), "dwd"),
     (Point("Windsor", "America/Toronto", (42.31, -83.04)), None),
+)
+REGIONAL = (
+    *REGIONAL_ANCHORS,
+    (Point("Honolulu", "Pacific/Honolulu", (21.31, -157.86)), "nws"),
+    (Point("Nairobi", "Africa/Nairobi", (-1.29, 36.82)), "dwd"),
+    (Point("Seoul", "Asia/Seoul", (37.57, 126.98)), "dwd"),
 )
 
 
@@ -145,6 +150,7 @@ class PointCheck:
     point: Point
     provider: str | None = None
     outside_coverage: bool = False
+    survey: bool = False
 
 
 def point_checks(*, world: bool, regional: bool) -> tuple[PointCheck, ...]:
@@ -157,11 +163,29 @@ def point_checks(*, world: bool, regional: bool) -> tuple[PointCheck, ...]:
     return tuple(checks.values())
 
 
+def scheduled_points(day: dt.date) -> tuple[PointCheck, ...]:
+    checks = [PointCheck(QUITO), *(PointCheck(point, key, key is None)
+                                  for point, key in REGIONAL_ANCHORS)]
+    pools: dict[str, list[Point]] = {}
+    used = {check.point.coords for check in checks}
+    rows = json.loads(Path(__file__).with_name("canary_places.json").read_text(encoding="utf-8"))
+    for region, name, timezone, lat, lon, height in rows:
+        if (lat, lon) not in used:
+            drops = ("pressure_mmhg",) if height >= 1800 else ()
+            pools.setdefault(region, []).append(Point(name, timezone, (lat, lon), drops))
+            used.add((lat, lon))
+    week = (day.toordinal() - 1) // 7
+    return (*checks, *(PointCheck(pool[week % len(pool)], survey=True)
+                       for pool in pools.values()))
+
+
 def check_regional(payload: dict, check: PointCheck, now: dt.datetime) -> list[str]:
     sources = payload["sources"]
     key = check.provider
     if check.outside_coverage:
-        unexpected = set(sources) - EXPECTED_TIER.keys()
+        # Windsor checks the US forecast boundary and the verified Canadian
+        # routes. A nearby station from a worldwide provider can be valid.
+        unexpected = set(sources) & {"nws", "eccc"}
         if unexpected:
             return [f"unexpected regional provider outside coverage: {', '.join(sorted(unexpected))}"]
     if key is None:
@@ -202,11 +226,23 @@ def run_point_checks(site: str, timeout: float, checks: tuple[PointCheck, ...]) 
             payload = fetch(site + "/api/weather?" + point.query(), timeout)
             now = dt.datetime.now(dt.UTC)
             problems = check_point(payload, point, now) + check_regional(payload, check, now)
+            if check.survey:
+                for key, source in payload["sources"].items():
+                    if key not in EXPECTED_TIER and source.get("available"):
+                        problems.extend(check_regional(payload, PointCheck(point, key), now))
         except (OSError, ValueError, TypeError, KeyError, AttributeError) as error:
             return 2, f"{point.name}: request or forecast failure ({error})"
         available = ", ".join(
             key for key, source in payload["sources"].items() if source.get("available")
         )
+        if check.survey:
+            unavailable = ", ".join(
+                f"{key} ({source.get('reason') or 'unavailable'})"
+                for key, source in payload["sources"].items()
+                if key not in EXPECTED_TIER and not source.get("available")
+            )
+            if unavailable:
+                available += f"; optional routes unavailable: {unavailable}"
         if problems:
             return 1, f"{point.name} [{available or 'none'}]: " + "; ".join(problems)
         if check.outside_coverage:
@@ -253,6 +289,8 @@ def main(argv: list[str] | None = None) -> int:
                             help="check Open-Meteo at worldwide reference points")
     ap.add_argument("--allow-missing", default="",
                     help="comma-separated sources that may be unavailable in the default city")
+    ap.add_argument("--sample-date", type=dt.date.fromisoformat,
+                    help="repeat a scheduled week's selection using a UTC calendar date")
     args = ap.parse_args(argv)
     site = args.site.rstrip("/")
     print(f"Forecast canary · build {build_of(site, args.timeout)}")
@@ -262,7 +300,9 @@ def main(argv: list[str] | None = None) -> int:
         return run_point_checks(site, args.timeout,
                                 point_checks(world=args.world, regional=args.regional))
     default_result = default_city(site, args.timeout, args.allow_missing)
-    point_result = run_point_checks(site, args.timeout, point_checks(world=True, regional=True))
+    sample_date = args.sample_date or dt.datetime.now(dt.UTC).date()
+    print(f"\n  Rotating city sample · {sample_date.isoformat()} (UTC)")
+    point_result = run_point_checks(site, args.timeout, scheduled_points(sample_date))
     return max(default_result, point_result)
 
 

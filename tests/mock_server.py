@@ -255,9 +255,15 @@ async def _route_yandex(client, url):
     return await (_ya_day(client, url) if "/day-" in url else _fetch(client, url))
 
 
+async def _no_regional_forecast(_client, _place):
+    return None
+
+
 yandex_html.fetch_html = _route_yandex
 gismeteo.fetch_html = _gm_fetch
 openmeteo.fetch = _om
+for _, adapter in service.REGIONAL.values():
+    adapter.fetch = _no_regional_forecast
 service.invalidate()
 
 if __name__ == "__main__":

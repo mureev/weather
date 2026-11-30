@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import math
+from collections import defaultdict
 from dataclasses import dataclass
 from io import BytesIO
 from itertools import pairwise
@@ -14,6 +15,7 @@ from zipfile import ZipFile
 from zoneinfo import ZoneInfo
 
 from ..cache import TTLCache
+from ..config import settings
 from ..models import Current, Hour, ParseError, Place
 from ..ru_text import wind_dir_from_bearing
 from .openmeteo import WMO
@@ -30,29 +32,65 @@ class Station:
     label: str
     lat: float
     lon: float
-    timezone: str
+    timezone: str | None
+    elevation: int | None = None
 
 
-# Each city uses a verified station from the MOSMIX catalogue. The current
-# reading is a model prediction at that station, so the UI names the station.
+# These previously verified stations retain their own timezones for outages.
+# The published catalogue supplies routes anywhere else.
 STATIONS = tuple(Station(*row) for row in json.loads(
     Path(__file__).with_name("dwd_stations.json").read_text(encoding="utf-8")))
-_archives = TTLCache[bytes](900, 900, len(STATIONS))
+_catalogue: dict[int, list[Station]] = defaultdict(list)
+for _code, _label, _lat, _lon, _height in json.loads(
+    Path(__file__).with_name("dwd_catalogue.json").read_text(encoding="utf-8")
+):
+    _catalogue[math.floor(_lat)].append(Station(_code, _label, _lat, _lon, None, _height))
+
+_archives = TTLCache[bytes | None](900, 900, settings.cache_max_entries)
+_zones = TTLCache[str](86400, 86400, settings.cache_max_entries)
+DISCOVERY_RADIUS = 0.09
+
+
+def _distance(place: Place, lat: float, lon: float) -> float:
+    lon_delta = math.remainder(place.lon - lon, 360)
+    return math.hypot(place.lat - lat, lon_delta * math.cos(math.radians(lat)))
 
 
 def station_for(place: Place) -> Station | None:
-    best, best_distance = None, math.inf
-    for station in STATIONS:
-        lon_delta = math.remainder(place.lon - station.lon, 360)
-        distance = math.hypot(place.lat - station.lat,
-                              lon_delta * math.cos(math.radians(station.lat)))
-        if distance < best_distance:
-            best, best_distance = station, distance
-    return best if best_distance <= 0.15 else None
+    def distance(station: Station) -> float:
+        return _distance(place, station.lat, station.lon)
+
+    verified = min(STATIONS, key=distance, default=None)
+    if verified is not None and distance(verified) <= 0.15:
+        return verified
+    bands = range(math.floor(place.lat - DISCOVERY_RADIUS),
+                  math.floor(place.lat + DISCOVERY_RADIUS) + 1)
+    nearby = (station for band in bands for station in _catalogue.get(band, ()))
+    station = min(nearby, key=distance, default=None)
+    return station if station is not None and distance(station) <= DISCOVERY_RADIUS else None
 
 
 def covers(place: Place) -> bool:
     return station_for(place) is not None
+
+
+def route_timezone(place: Place, grid: dict | None, zone: str | None) -> str | None:
+    station = station_for(place)
+    if station is None:
+        return None
+    if station.timezone:
+        return zone or station.timezone
+    cached = _zones.get_fresh(place.slug)
+    if grid is None:
+        return cached.value if cached is not None else None
+    lat, lon, elevation = (number(grid.get(key)) for key in ("latitude", "longitude", "elevation"))
+    if (zone is None or lat is None or lon is None or elevation is None or station.elevation is None
+            or abs(lat) > 90 or abs(lon) > 180 or _distance(place, lat, lon) > DISCOVERY_RADIUS
+            or abs(elevation - station.elevation) > 150):
+        _zones.drop(place.slug)
+        return None
+    _zones.put(place.slug, zone)
+    return zone
 
 
 async def fetch(client, place: Place):
@@ -62,10 +100,13 @@ async def fetch(client, place: Place):
     code = station.code
     entry = _archives.get_fresh(code)
     if entry is not None:
-        return entry.value, station
+        return (entry.value, station) if entry.value is not None else None
     data = bytearray()
     url = f"{ROOT}{code}/kml/MOSMIX_L_LATEST_{code}.kmz"
     async with client.stream("GET", url, follow_redirects=False) as reply:
+        if reply.status_code == 404:
+            _archives.put(code, None)
+            return None
         reply.raise_for_status()
         async for chunk in reply.aiter_bytes():
             data.extend(chunk)
@@ -100,10 +141,12 @@ def parse(raw, place: Place, now: dt.datetime, preferred_tz: str | None) -> Fore
     if len(marks) != 1 or marks[0].findtext("k:name", namespaces=NS) != station.code:
         raise ParseError("wrong station in DWD single-station archive")
     mark = marks[0]
-    xlon, xlat, _ = map(float, mark.findtext("k:Point/k:coordinates", namespaces=NS).split(","))
+    xlon, xlat, height = map(float, mark.findtext("k:Point/k:coordinates", namespaces=NS).split(","))
     if not (math.isclose(xlat, station.lat, abs_tol=0.01)
             and math.isclose(xlon, station.lon, abs_tol=0.01)):
         raise ParseError("wrong station coordinates in DWD single-station archive")
+    if station.elevation is not None and not math.isclose(height, station.elevation, abs_tol=15):
+        raise ParseError("wrong station height in DWD single-station archive")
 
     product = doc.find("k:ExtendedData/d:ProductDefinition", NS)
     if (product.findtext("d:Issuer", namespaces=NS) != "Deutscher Wetterdienst"
@@ -135,7 +178,10 @@ def parse(raw, place: Place, now: dt.datetime, preferred_tz: str | None) -> Fore
     def get(name, i):
         return values[name][i] if name in values and i < len(utc) else None
 
-    tz = ZoneInfo(preferred_tz or station.timezone)
+    timezone = preferred_tz or station.timezone
+    if timezone is None:
+        raise ParseError("unverified timezone for DWD station")
+    tz = ZoneInfo(timezone)
     hours, current = [], None
     for i, stamp in enumerate(utc):
         local = stamp.astimezone(tz)
@@ -154,5 +200,15 @@ def parse(raw, place: Place, now: dt.datetime, preferred_tz: str | None) -> Fore
                               observed_at=hour.time, observed_epoch=hour.at)
     if current is None or current.temp_c is None:
         raise ParseError("DWD MOSMIX has no temperature for the current hour")
-    return Forecast(current, hours, daily_from_hourly(hours, tz, now),
-                    tz.key, estimated=True, site_label=station.label)
+    days = [day for day in daily_from_hourly(hours, tz, now) if day.temp_max_c is not None]
+    dates = [dt.date.fromisoformat(day.date) for day in days]
+    one_day = dt.timedelta(days=1)
+    for index, (previous, following) in enumerate(pairwise(dates), 1):
+        if following - previous != one_day:
+            days = days[:index]
+            break
+    if (len(days) < 4 or dates[0] > now.astimezone(tz).date() + one_day
+            or sum(hour.at >= current.observed_epoch and hour.temp_c is not None
+                   for hour in hours) < 24):
+        raise ParseError("DWD station has no continuous local forecast")
+    return Forecast(current, hours, days, tz.key, estimated=True, site_label=station.label)

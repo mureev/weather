@@ -42,9 +42,14 @@ iPhone PWA ──HTTPS──▶ mureev.com/weather ──┬─▶ yandex.ru/pog
 
 The app fetches the connected providers concurrently and returns them together.
 Switching sources uses that payload. Registered slugs can carry verified
-Yandex and Gismeteo routes. A coordinate outside the registry uses Open-Meteo
-and its automatic timezone. The response distinguishes a provider with no
-configured route from a connected provider that failed to answer.
+Yandex and Gismeteo routes. For coordinates outside that registry, the same
+request runs Open-Meteo and the applicable regional adapters. NWS confirms
+its own grid, ECCC uses known Citypage IDs, and DWD searches its published
+MOSMIX station catalogue. Weather offers discovered DWD forecasts once the
+archive and a nearby grid agree on location, elevation, local time and
+forecast continuity. The choice works for city search and coordinates,
+including places outside the capital directory. Verified sites and recent
+local timezone matches let DWD serve during an Open-Meteo outage.
 
 | source | current | hourly | 10-day | per-day detail | nowcast | any city? |
 |---|---|---|---|---|---|---|
