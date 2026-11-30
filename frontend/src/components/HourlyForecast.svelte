@@ -26,12 +26,17 @@
           {/each}
         </svg>
         {#each plot.columns as { hour, now, wet }}
-          <div class="hour" class:now data-wet={wet}>
+          <div class="hour" class:now data-wet={wet} data-at={hour.at} data-time={hour.time}>
             <Icon name={hour.icon} className="wi"/><span class="sr">{cond(hour)}</span>
             <div class="hv">{fmtT(hour.temp_c)}</div>
             <div class="hh">{now ? t('now') : shortTime(hour.time)}</div>
-            <div class="hp">{hour.precip_prob ? Math.round(hour.precip_prob) + '%'
-              : hour.precip_mm ? num(hour.precip_mm) + ' ' + t('mm') : ''}</div>
+            <div class="hp">
+              {#if hour.precip_prob}
+                <span class="sr">{t('precipProb')}{' '}</span>{Math.round(hour.precip_prob)}%
+              {:else if hour.precip_mm}
+                <span class="sr">{t('precip')}{' '}</span>{num(hour.precip_mm)} {t('mm')}
+              {/if}
+            </div>
           </div>
         {/each}
         {#each plot.runs as { kind, start, end } (start)}

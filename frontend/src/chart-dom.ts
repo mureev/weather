@@ -2,14 +2,33 @@ export function forecastPosition(container: HTMLElement) {
   const focused = document.activeElement;
   const focus = focused instanceof HTMLElement && container.contains(focused) ? focused : null;
   const hours = container.querySelector('.hours');
-  return { focus, left: hours?.scrollLeft || 0, key: container.dataset.forecastKey };
+  const left = hours?.scrollLeft || 0;
+  const columns = hours?.querySelectorAll<HTMLElement>('.hour');
+  const width = columns?.[0]?.getBoundingClientRect().width;
+  const anchor = left > 1 && width ? columns?.[Math.ceil((left - 1) / width)]?.dataset : undefined;
+  const source = container.querySelector<HTMLElement>('.src.sel')?.dataset.src;
+  return { focus, left, key: container.dataset.forecastKey, anchor, source };
 }
 
 export function restoreForecastPosition(container: HTMLElement, position: ReturnType<typeof forecastPosition> | false, key: string) {
   container.dataset.forecastKey = key;
   if (!position) return;
   const strip = container.querySelector<HTMLElement>('.hours');
-  if (strip && position.key === key) strip.scrollLeft = position.left;
+  if (strip && position.key === key && position.left > 1) {
+    const columns = Array.from(strip.querySelectorAll<HTMLElement>('.hour'));
+    const anchor = position.anchor;
+    // A bare clock label cannot distinguish today from tomorrow or the two
+    // instances of a repeated hour. Keep an exact instant where possible.
+    const index = anchor ? columns.findIndex(({ dataset }) => {
+      if (anchor.at && dataset.at) return anchor.at === dataset.at;
+      return !!anchor.time?.includes('T') && anchor.time.slice(0, 16) === dataset.time?.slice(0, 16);
+    }) : -1;
+    if (index >= 0) strip.scrollLeft = index * columns[0].getBoundingClientRect().width;
+    else if (position.source === container.querySelector<HTMLElement>('.src.sel')?.dataset.src) {
+      strip.scrollLeft = position.left;
+    }
+    updateHourEdges(strip);
+  }
   const focus = position.focus;
   if (!focus || focus.isConnected) return;
   const { src, day, hourStep } = focus.dataset;

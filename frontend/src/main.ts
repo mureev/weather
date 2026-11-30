@@ -34,6 +34,7 @@ function render(forecast: Forecast | null) {
     renderError(forecast);
     return;
   }
+  $('hero').removeAttribute('data-awaiting-place');
   refreshHeroArt(forecast, currentWeather);
 
   show($('reading'), HeroReading, { current: currentWeather, estimated: source.current_forecast,
@@ -44,7 +45,7 @@ function render(forecast: Forecast | null) {
   const position = forecastPosition(content);
   show(content, ForecastContent, { forecast, active, source,
     offer: a2hsWanted() ? (bip ? 'direct' : 'guide') : null });
-  restoreForecastPosition(content, position, `${forecast.place?.slug}|${active}`);
+  restoreForecastPosition(content, position, placeQuery(forecast.place).toString());
   observeHours();
 
   const place = state.place;
@@ -86,7 +87,10 @@ function renderError(d: Partial<Forecast> | null) {
   observeHours();
   // No reason here: «Что не так» below carries it, and the card repeated it.
   show($('content'), UnavailableForecast, {});
-  if (d && d.place) { $('city').textContent = placeName(d.place); fitCity(); }
+  if (d?.place && !$('hero').hasAttribute('data-awaiting-place')) {
+    $('city').textContent = placeName(d.place);
+    fitCity();
+  }
   if (d) renderHealth(d, null);
 }
 
@@ -407,7 +411,7 @@ function dayScreen(date: string): ScreenSpec | null {
   const hours = day ? deep?.hours || hoursOn(source.hourly || [], date, forecast.place?.tz) : [];
   const present = deep && Object.fromEntries(Object.entries(deep).filter(([, value]) => value != null));
   const details = day && present ? { ...day, ...present } : day;
-  return { title: label.a, sub: label.b, positionKey: `day|${date}|${forecast.place.slug}|${active}`,
+  return { title: label.a, sub: label.b, positionKey: key,
     draw: (target) => show(target, DayScreen, { forecast, source, active, date, day, details, hours }) };
 }
 
@@ -510,6 +514,7 @@ function boot() {
   if (state.place || state.data) {
     void load();
   } else {
+    $('hero').setAttribute('data-awaiting-place', '');
     $('city').textContent = t('place');
     $('content').replaceChildren();
     $('btn-place').focus({ preventScroll: true });

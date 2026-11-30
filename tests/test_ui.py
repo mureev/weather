@@ -454,6 +454,15 @@ def _hour(time, temp_c, icon, mm=None, prob=None):
 
 
 class TestPrecipitationRail:
+    def test_hourly_amount_and_probability_have_accessible_names(self, light_page):
+        _draw(light_page, [_hour("12:00", 12, "rain", 0.1, 60),
+                           _hour("13:00", 11, "rain", 0.7),
+                           _hour("14:00", 11, "overcast")])
+        exposed = light_page.locator(".hours").aria_snapshot()
+        assert "Вероятность осадков 60%" in exposed
+        assert "Осадки 0,7 мм" in exposed
+        assert exposed.count("Осадки") == 1
+
     def test_the_marked_hours_agree_with_each_source(self, page):
         found_wet = False
         for source in page.locator("#content .src:not([disabled])").all():
@@ -583,22 +592,63 @@ class TestPrivacy:
         assert foreign == [], f"cross-origin requests: {foreign}"
 
 
+def test_switching_sources_keeps_the_same_hour_when_it_exists(page):
+    page.evaluate("""() => {
+        const start = Math.floor(Date.now() / 3600000) * 3600;
+        const series = (offset) => Array.from({length: 12}, (_, i) => {
+            const at = start + (offset + i) * 3600;
+            return {at, time: new Date(at * 1000).toISOString().slice(11,16),
+                temp_c: 9, icon: 'overcast'};
+        });
+        state.data.sources.yandex.hourly = series(0);
+        state.data.sources.gismeteo.hourly = series(2);
+        state.data.sources.openmeteo.hourly = series(24);
+        chooseSource('yandex');
+        render(state.data);
+    }""")
+    plot = page.locator("#content .hourly")
+    plot.locator('[data-hour-step="1"]').click()
+    first = plot.locator(".hour:not([data-partial])").first
+    anchor = first.get_attribute("data-at")
+    assert first.get_attribute("data-at") != plot.locator(".hour").first.get_attribute("data-at")
+    page.locator('#content .src[data-src="gismeteo"]').click()
+    assert first.get_attribute("data-at") == anchor
+    page.locator('#content .src[data-src="openmeteo"]').click()
+    assert first.get_attribute("data-at") == plot.locator(".hour").first.get_attribute("data-at")
+
+
 def test_first_visit_starts_with_world_cities_and_remembers_the_selection(browser, server):
     ctx = browser.new_context(locale="en-GB", viewport={"width": 320, "height": 760})
     forecasts = []
     try:
         pg = ctx.new_page()
+        pg.clock.set_fixed_time(FIXTURE_NOW)
         pg.on("request", lambda req: forecasts.append(req.url) if "/api/weather" in req.url else None)
         pg.goto(server, wait_until="networkidle")
         pg.get_by_role("dialog", name="Choose a city").wait_for()
         pg.get_by_role("heading", name="Capitals").wait_for()
         assert forecasts == []
+        assert not pg.locator("#btn-place").is_visible()
+        pg.get_by_role("button", name="Close", exact=True).click()
+        recovery = pg.get_by_role("button", name="Choose a city", exact=True)
+        recovery.wait_for()
+        assert recovery.evaluate("el => el === document.activeElement")
+        assert not pg.locator("#btn-units").is_visible()
+        recovery.click()
         pg.get_by_role("combobox", name="Region").select_option("AS")
         pg.get_by_role("button", name="Tokyo Japan").click()
         pg.wait_for_function("() => document.querySelector('#city').textContent === 'Tokyo'")
         pg.locator(".source-credit", has_text="Open-Meteo").wait_for()
         assert pg.locator("#content .src").count() == 0
         pg.locator("#screen").wait_for(state="hidden")
+        assert pg.locator("#btn-units").is_visible()
+        tomorrow = pg.locator(".day .d").filter(has_text="Tomorrow")
+        assert tomorrow.evaluate("""(label) => {
+            const title = document.createRange();
+            title.selectNode(label.firstChild);
+            const icon = label.nextElementSibling.getBoundingClientRect();
+            return title.getBoundingClientRect().right + 2 <= icon.left;
+        }""")
         pg.reload(wait_until="networkidle")
         assert pg.locator("#city").inner_text() == "Tokyo"
         pg.locator("#btn-place").click()
@@ -651,7 +701,8 @@ def test_saved_forecasts_refresh_in_place_and_keep_their_update_time(browser, se
         stamps = pg.locator("[data-saved] time").evaluate_all(
             "times => times.map(time => time.dateTime)")
         assert len(stamps) == 2 and all(stamps)
-        assert pg.locator("#city").inner_text() == "Choose a city"
+        assert pg.locator("#city").text_content() == "Choose a city"
+        assert not pg.locator("#city").is_visible()
         pg.reload(wait_until="networkidle")
         assert pg.locator("[data-saved] time").evaluate_all(
             "times => times.map(time => time.dateTime)") == stamps
@@ -1685,6 +1736,17 @@ class TestItIsLegibleInDaylight:
                 ".screen .src:not(.sel)", ".screen .src.sel b")
     BARE = ("#content *,.hero *,.foot *{color:transparent!important;"
             "-webkit-text-fill-color:transparent!important}")
+
+    def test_both_overcast_shapes_are_clear_in_the_light_theme(self, light_page):
+        ink, canvas = light_page.evaluate("""() => {
+            const sample = document.createElement('span');
+            sample.style.color = 'var(--glyph-back)';
+            document.body.append(sample);
+            const color = getComputedStyle(sample).color;
+            sample.remove();
+            return [color, getComputedStyle(document.documentElement).backgroundColor];
+        }""")
+        assert _contrast(ink, canvas) >= 3
 
     def test_text_on_the_sheet_contrasts_with_the_sheet(self, light_page):
         light_page.locator(".day[data-day]").nth(2).click()
