@@ -7,7 +7,7 @@ import { bindSheets, current, dragging, dragBelongsToSheet, goDetent, openScreen
 import type { ScreenName, ScreenSpec } from './sheets';
 import { cityHour, cityToday, dayLabel, dayOn, forecastTitle, hourOf, hoursOn, pickSource, precipitationMessage } from './forecast';
 import { ago, COND, EN, fmtT, LANG, placeName, STR, t, tf } from './locale';
-import { LS, recentPlaces, rememberForecast, rememberPlace, restoreForecast, state } from './storage';
+import { LS, recentPlaces, rememberForecast, rememberPlace, restoreForecast, restoreSavedPlaces, savedPlaces, state, toggleSavedPlace } from './storage';
 import DayScreen from './components/DayScreen.svelte';
 import ForecastContent from './components/ForecastContent.svelte';
 import ForecastWarnings from './components/ForecastWarnings.svelte';
@@ -231,17 +231,23 @@ function refreshPlaceList() {
   if (!list) return;
   const active = list.contains(document.activeElement) ? document.activeElement : null;
   const row = active?.closest('li')?.dataset;
-  const recent = recentPlaces();
-  const seen = new Set(recent.map(p => p.slug));
+  const saved = savedPlaces();
+  const bookmarked = new Set(saved.map(p => p.slug));
+  const recent = recentPlaces().filter(p => !bookmarked.has(p.slug));
+  const seen = new Set([...bookmarked, ...recent.map(p => p.slug)]);
   show(list, PlaceResults, { cities: savedCities.filter(p => !seen.has(p.slug)),
-    capitals: region ? regionalCapitals : capitals.filter(p => !seen.has(p.slug)), recent, found,
+    capitals: region ? regionalCapitals.filter(p => !bookmarked.has(p.slug))
+      : capitals.filter(p => !seen.has(p.slug)), recent, saved, found,
     searching: lastQuery.trim().length >= 2, message: searchMessage,
     chosen: state.place?.slug, gps: !!state.place?.gps, region, regionMessage });
 
   if (active) {
     const key = row && Object.keys(row)[0];
-    const replacement = key ? list.querySelector(`[data-${key}="${CSS.escape(row[key] || '')}"] button`)
-      : list.querySelector('#place-region');
+    const bookmark = (active as HTMLElement).dataset.bookmark;
+    const replacement = bookmark
+      ? list.querySelector(`[data-bookmark="${CSS.escape(bookmark)}"]`)
+      : key ? list.querySelector(`[data-${key}="${CSS.escape(row[key] || '')}"] .nm`)
+        : list.querySelector('#place-region');
     const target = replacement || $('q');
     if (target instanceof HTMLElement) target.focus({ preventScroll: true });
   }
@@ -435,6 +441,17 @@ function applyLang() {
   });
 }
 
+function placeFromRow(row: HTMLLIElement): PlaceChoice | undefined {
+  const { find, capital, saved, recent, slug } = row.dataset;
+  const hit = capital ? (region ? regionalCapitals : capitals).find(c => c.slug === capital)
+    : find !== undefined ? found[Number(find)] : undefined;
+  if (hit) return { ...hit, adhoc: !hit.registered };
+  if (saved) return savedPlaces().find(p => p.slug === saved);
+  if (recent) return recentPlaces().find(p => p.slug === recent);
+  return savedCities.find(p => p.slug === slug);
+}
+
+
 function boot() {
   applyLang();
   // Paint whatever we had last, immediately, before any network happens.
@@ -457,6 +474,12 @@ function boot() {
   syncThemeColor();
   bindHourControls();
   window.addEventListener('resize', fitCity);
+  window.addEventListener('storage', (event) => {
+    if (event.key === LS.saved || event.key === null) {
+      restoreSavedPlaces();
+      refreshPlaceList();
+    }
+  });
   $('btn-refresh').addEventListener('click', () => {
     if (state.place || state.data) void load();
     else push('place');
@@ -481,18 +504,20 @@ function boot() {
     }
     const li = e.target.closest<HTMLLIElement>('li');
     if (!li) return;
-    if (li.dataset.find !== undefined || li.dataset.capital) {
-      const p = li.dataset.capital ? (region ? regionalCapitals : capitals)
-        .find(c => c.slug === li.dataset.capital)
-        : found[Number(li.dataset.find)];
-      if (p) void selectPlace({ ...p, adhoc: !p.registered });
-    } else if (li.dataset.recent) {
-      const p = recentPlaces().find(c => c.slug === li.dataset.recent);
-      if (p) void selectPlace(p);
-    } else if (li.dataset.slug) {
-      const p = savedCities.find(c => c.slug === li.dataset.slug);
-      if (p) void selectPlace(p);
+    const place = placeFromRow(li);
+    if (!place) return;
+    if (e.target.closest('.bookmark')) {
+      const result = toggleSavedPlace(place);
+      if (result === 'full') $('place-feedback').textContent = t('savedFull');
+      else if (result) {
+        $('place-feedback').textContent = '';
+        $('saved-status').textContent = tf(result === 'saved' ? 'citySaved' : 'cityRemoved',
+                                            placeName(place));
+        refreshPlaceList();
+      }
+      return;
     }
+    void selectPlace(place);
   });
 
   const searchInput = (e: Event) => {

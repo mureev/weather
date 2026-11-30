@@ -368,9 +368,9 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
   fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 
 .group{list-style:none;margin:0;padding:0}
-.group li{position:relative}
+.group li{display:flex;align-items:center;position:relative}
 .group li + li{border-top:1px solid color-mix(in srgb,var(--line) 65%,transparent)}
-.group .nm{display:flex;align-items:center;gap:12px;min-height:48px;width:100%;
+.group .nm{display:flex;align-items:center;gap:10px;min-height:48px;min-width:0;flex:1;
   padding:9px 5px;text-align:left;font-size:16px;font-weight:560;line-height:1.24}
 .group .nm:active{opacity:.58}
 .group .nm:focus-visible{outline-offset:-2px;border-radius:9px}
@@ -380,7 +380,13 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
 .group svg{width:19px;height:19px;flex:none;stroke:var(--accent);fill:none;
   stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .group .tick{width:17px;height:17px}
-.group .place-arrow{width:16px;height:16px;stroke:var(--faint)}
+.group .bookmark{display:grid;place-items:center;flex:0 0 44px;min-height:44px;
+  margin-inline-start:2px;border-radius:9px;color:var(--dim)}
+.group .bookmark svg{width:17px;height:17px;stroke:currentColor}
+.group .bookmark[aria-pressed="true"]{color:var(--accent)}
+.group .bookmark[aria-pressed="true"] svg{fill:currentColor}
+.screen .my-cities-heading{color:var(--fg);font-size:17px;letter-spacing:-.018em;margin-left:5px}
+.my-cities{border-block:1px solid var(--line)}
 .capital-list .nm{min-height:52px}
 .empty{padding:20px 4px;color:var(--faint);font-size:15px}
 

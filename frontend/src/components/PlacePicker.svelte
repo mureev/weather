@@ -28,5 +28,6 @@
 </div>
 <p id="place-hint" class="sr">{t('citySearchHint')}</p>
 <span class="sr" id="place-status" role="status"></span>
+<span class="sr" id="saved-status" role="status"></span>
 <div class="empty place-feedback" id="place-feedback" role="status"></div>
 <div id="plist" bind:this={results}></div>

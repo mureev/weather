@@ -5,6 +5,7 @@ the browser types. The upstream canary runs on its own weekly schedule.
 
 | file | the question it answers |
 |---|---|
+| `nws_probe.py` | Checks candidate NWS coverage and contracts at five US points and across the Detroit–Windsor border. Reports station observation gaps separately from forecast coverage. Run `python -m tools.nws_probe`. |
 | `route_probe.py` | **Start here for a dead Gismeteo tab.** Walks every (host, egress) route the app would try, in the same order, with the same parser, and prints what each one actually returns — status, city, temperature, provenance tier. Pass candidate proxies as arguments to test them before committing one. `make routes` |
 | `canary.py` | **The one that runs unattended.** The suite tests committed fixtures and so cannot notice that the live pages have moved; this reads the live forecast — `/api/weather`, the payload every phone gets — and fails when any source slips to a lower extraction tier or drops a field. Exit 1 = something drifted, 2 = nothing to measure (the site is unreachable, or no source is answering). Stdlib only. `make canary` |
 | `gm-probe.sh` | A source returns 403 to us and 200 to curl — is it the headers, the HTTP version, the TLS fingerprint, or the IP? Bisects all four. No dependencies. |
@@ -14,6 +15,27 @@ the browser types. The upstream canary runs on its own weekly schedule.
 | `shoot.py` | Screenshots at iPhone size, light and dark, against the mock server. `make shots` |
 | `trim_fixtures.py` | Not a diagnostic: what every recorded page goes through before it is committed. Cuts a capture down to what the parsers and tests read — the rest is somebody else's site, which a public repository must not redistribute — and writes nothing if the parsers would read the trimmed page any differently. The `make fixtures*` targets run it; `--check` says whether a page still needs it. |
 | `phone.py` | Renders the installed layout at 393×852 with simulated safe-area insets and the fixture clock. It can check geometry that fits the screen. Native status-area compositing still needs a device. `PHONE_LANG=en` renders in English. The `--readme` flag also writes the [design guide's reference captures](../docs/DESIGN.md). Run `python -m tools.phone`. |
+
+## Forecast sources
+
+Run `make canary` to check extraction tiers and dropped fields in the default city.
+Run `make canary CANARY_ARGS=--world` to check current conditions, freshness,
+coordinates, local dates and hourly timestamps at seven public locations.
+The worldwide check reports request failures separately from contract failures.
+It exercises the published API through its normal cache and request budget.
+
+1. Identify a documented endpoint, usage terms, attribution, field coverage
+   and update cadence. Record the expected contribution of the candidate.
+2. Probe public places in its coverage, at a boundary and outside it. Include
+   missing observations, dated intervals and the response when access fails.
+   Use `python -m tools.nws_probe` for NWS forecast acceptance. Add
+   `--require-station` when observation coverage is part of the acceptance check.
+3. Give each adapter deterministic fixtures for normal data, missing fields,
+   mismatched identity and invalid times. Add an acceptance case for the
+   production city forecast before exposing the provider in the picker.
+4. Diagnose live failures in order. Verify identity and transport first. For a
+   format change, capture the smallest fixture that reproduces it, repair the
+   adapter, run `make check`, then rerun the live checks after deployment.
 
 In the installed app, tap the build identifier below the forecast to run the
 on-device report. **Compare the status area** takes you back to the same point

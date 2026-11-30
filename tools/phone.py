@@ -180,10 +180,10 @@ async def main(port=8097, mode="ok"):
             strip = _rgb(await pg.evaluate(
                 "getComputedStyle(document.documentElement).backgroundColor"))
 
-            await pg.get_by_role("button", name="Yoshkar-Ola" if LOCALE.startswith("en")
-                                 else "Йошкар-Ола").wait_for()
+            default_city = pg.locator('[data-slug="yoshkar-ola"] .nm')
+            await default_city.wait_for()
             await shoot(pg, "place-picker", strip)
-            await pg.locator('[data-slug="yoshkar-ola"] button').click()
+            await default_city.click()
             await pg.locator(".hero .t").wait_for()
             await pg.wait_for_timeout(600)
             await shoot(pg, "forecast-top", strip)

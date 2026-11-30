@@ -607,6 +607,38 @@ def test_first_visit_starts_with_world_cities_and_remembers_the_selection(browse
         ctx.close()
 
 
+def test_saved_cities_can_be_managed_and_switched_after_relaunch(browser, server):
+    ctx = browser.new_context(locale="en-GB", viewport={"width": 320, "height": 760})
+    forecasts = []
+    try:
+        pg = ctx.new_page()
+        pg.on("request", lambda req: forecasts.append(req.url) if "/api/weather" in req.url else None)
+        pg.goto(server, wait_until="networkidle")
+        pg.get_by_role("button", name="Save Tokyo", exact=True).click()
+        pg.locator("[data-saved]").get_by_role("button", name="Tokyo Japan").wait_for()
+        pg.get_by_role("button", name="Save London", exact=True).click()
+        pg.get_by_role("heading", name="My cities").wait_for()
+        assert pg.locator("[data-saved]").count() == 2
+        assert not forecasts, "bookmarking cities fetched weather in the background"
+
+        pg.reload(wait_until="networkidle")
+        pg.get_by_role("heading", name="My cities").wait_for()
+        pg.locator("[data-saved]").get_by_role("button", name="London United Kingdom").click()
+        pg.locator("#screen").wait_for(state="hidden")
+        assert pg.locator("#city").inner_text() == "London"
+        pg.locator("#btn-place").click()
+        pg.locator("[data-saved]").get_by_role("button", name="Tokyo Japan").click()
+        pg.locator("#screen").wait_for(state="hidden")
+        assert pg.locator("#city").inner_text() == "Tokyo"
+
+        pg.locator("#btn-place").click()
+        pg.locator("[data-saved]").get_by_role("button", name="Save London").click()
+        assert pg.locator("[data-saved]").count() == 1
+        assert pg.locator("#city").inner_text() == "Tokyo"
+    finally:
+        ctx.close()
+
+
 class TestSourceSwitching:
     def test_every_source_has_a_tab(self, page):
         assert page.locator(".src").count() == 3

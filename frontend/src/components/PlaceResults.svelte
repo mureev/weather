@@ -1,10 +1,10 @@
 <script lang="ts">
   import type { City, PlaceChoice, Region, SearchCity } from '../api';
-  import { EN, placeName, t } from '../locale';
+  import { EN, placeName, t, tf } from '../locale';
 
   const regions: Region[] = ['EU', 'AS', 'AF', 'AM', 'OC'];
-  let { cities, capitals, recent, found, searching, message, chosen, gps, region, regionMessage }: {
-    cities: City[]; capitals: SearchCity[]; recent: PlaceChoice[]; found: SearchCity[];
+  let { cities, capitals, recent, saved, found, searching, message, chosen, gps, region, regionMessage }: {
+    cities: City[]; capitals: SearchCity[]; recent: PlaceChoice[]; saved: PlaceChoice[]; found: SearchCity[];
     searching: boolean; message: string; chosen?: string; gps: boolean;
     region: Region | ''; regionMessage: string;
   } = $props();
@@ -15,9 +15,21 @@
   <span>{placeName(city)}{#if subtitle}<small class="sub">{subtitle}</small>{/if}</span>
   {#if city.slug === chosen && !gps}
     <svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg>
-  {:else}
-    <svg class="place-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
   {/if}
+{/snippet}
+
+{#snippet row(city: PlaceChoice, kind: string, key: string | number)}
+  {@const selected = city.slug === chosen && !gps}
+  {@const bookmarked = saved.some(place => place.slug === city.slug)}
+  <li class:sel={selected} data-find={kind === 'find' ? key : undefined}
+    data-saved={kind === 'saved' ? key : undefined} data-recent={kind === 'recent' ? key : undefined}
+    data-capital={kind === 'capital' ? key : undefined} data-slug={kind === 'slug' ? key : undefined}>
+    <button class="nm" aria-current={selected ? 'true' : undefined}>{@render rowContent(city)}</button>
+    <button type="button" class="bookmark" data-bookmark={city.slug} aria-pressed={bookmarked}
+      aria-label={tf('saveCity', placeName(city))}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z"/></svg>
+    </button>
+  </li>
 {/snippet}
 
 {#if searching}
@@ -25,20 +37,26 @@
     <h3>{t('found')}</h3>
     <ul class="group">
       {#each found as city, index}
-        {@const selected = city.slug === chosen && !gps}
-        <li data-find={index} class:sel={selected}><button class="nm" aria-current={selected ? 'true' : undefined}>{@render rowContent(city)}</button></li>
+        {@render row(city, 'find', index)}
       {/each}
     </ul>
   {:else}
     <div class="empty">{t(message || 'nothing')}</div>
   {/if}
 {:else}
+  {#if saved.length}
+    <h3 class="my-cities-heading">{t('myCities')}</h3>
+    <ul class="group my-cities">
+      {#each saved as city (city.slug)}
+        {@render row(city, 'saved', city.slug)}
+      {/each}
+    </ul>
+  {/if}
   {#if recent.length}
     <h3>{t('recentPlaces')}</h3>
     <ul class="group">
       {#each recent as city (city.slug)}
-        {@const selected = city.slug === chosen && !gps}
-        <li data-recent={city.slug} class:sel={selected}><button class="nm" aria-current={selected ? 'true' : undefined}>{@render rowContent(city)}</button></li>
+        {@render row(city, 'recent', city.slug)}
       {/each}
     </ul>
   {/if}
@@ -60,8 +78,7 @@
   {:else}
     <ul class="group capital-list">
       {#each capitals as city (city.slug)}
-        {@const selected = city.slug === chosen && !gps}
-        <li data-capital={city.slug} class:sel={selected}><button class="nm" aria-current={selected ? 'true' : undefined}>{@render rowContent(city)}</button></li>
+        {@render row(city, 'capital', city.slug)}
       {/each}
     </ul>
   {/if}
@@ -69,8 +86,7 @@
     <h3>{t('localCities')}</h3>
     <ul class="group">
       {#each cities as city (city.slug)}
-        {@const selected = city.slug === chosen && !gps}
-        <li data-slug={city.slug} class:sel={selected}><button class="nm" aria-current={selected ? 'true' : undefined}>{@render rowContent(city)}</button></li>
+        {@render row(city, 'slug', city.slug)}
       {/each}
     </ul>
   {/if}

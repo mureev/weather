@@ -2990,6 +2990,29 @@ path. Keep the provider's own timestamps and check place identity before
 enabling it in the selector. Revisit the local directory if its forecast
 requests regularly hit the shared budget or the city data drifts.
 
+## 57. Check providers against real points and recorded failures
+
+Keep the ordinary canary for extraction tiers in the default city. Use the
+worldwide canary for Open-Meteo identity, freshness, local dates and hourly
+coverage. Candidate probes document coverage before forecasting code depends
+on it. The NWS probe checks forecast intervals and station observations
+independently, so a station's empty temperature cannot be mistaken for a
+missing forecast.
+
+**What would reverse it.** Replace a location or threshold when a documented
+provider contract changes. Retain a fixture that distinguishes that change
+from a transport failure or a forecast for the wrong place.
+
+## 58. Keep an explicit list of saved cities on the device
+
+Bookmark controls save a named city without fetching its forecast. The
+picker places saved cities first, keeps them separate from recents, and
+opens a forecast when the user selects a city. The stored list is bounded
+and contains location metadata. Forecasts still use the existing caches.
+
+**What would reverse it.** Add cross-device storage if users need to share
+their list and accept the corresponding account and privacy changes.
+
 ## Traps that cost real time
 
 Kept because each was invisible until it wasn't.

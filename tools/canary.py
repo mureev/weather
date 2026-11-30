@@ -3,6 +3,7 @@
 
     make canary                       # against the live site
     make canary SITE=http://localhost:8080/weather
+    make canary CANARY_ARGS=--world   # worldwide location and time checks
 
 The test suite runs against committed fixtures, which is what makes it fast and
 offline -- and also means it is, by construction, incapable of noticing that
@@ -40,9 +41,14 @@ job, or a laptop with nothing installed.
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import json
+import math
 import urllib.error
 import urllib.request
+from dataclasses import dataclass
+from urllib.parse import urlencode
+from zoneinfo import ZoneInfo
 
 # What each source is expected to manage on a good day. Tier 1 is an embedded
 # JSON contract, 2 is labelled/accessible markup, 3 is content-shaped DOM.
@@ -52,6 +58,107 @@ EXPECTED_TIER = {"yandex": 2, "gismeteo": 2, "openmeteo": 1}
 
 TIER_NAME = {0: "absent", 1: "NAMED (embedded JSON)",
              2: "LABELLED (a11y/labelled markup)", 3: "SHAPE (DOM shape)"}
+
+
+@dataclass(frozen=True)
+class Point:
+    name: str
+    tz: str
+    coords: tuple[float, float]
+    allowed_drops: tuple[str, ...] = ()
+
+    def query(self) -> str:
+        lat, lon = self.coords
+        return urlencode({"lat": lat, "lon": lon, "exact": "true"})
+
+
+WORLD = (
+    Point("Tokyo", "Asia/Tokyo", (35.69, 139.69)),
+    Point("Kathmandu", "Asia/Kathmandu", (27.72, 85.32)),
+    Point("Nairobi", "Africa/Nairobi", (-1.29, 36.82)),
+    Point("Washington", "America/New_York", (38.90, -77.04)),
+    Point("Quito", "America/Guayaquil", (-0.23, -78.52), ("pressure_mmhg",)),
+    Point("Wellington", "Pacific/Auckland", (-41.29, 174.78)),
+    Point("Ngerulmud", "Pacific/Palau", (7.50, 134.62)),
+)
+
+
+def instant(value: str | None) -> dt.datetime:
+    if not isinstance(value, str):
+        raise ValueError("missing timestamp")
+    stamp = dt.datetime.fromisoformat(value)
+    if stamp.tzinfo is None:
+        raise ValueError("timestamp has no time zone")
+    return stamp
+
+
+def check_point(payload: dict, point: Point, now: dt.datetime) -> list[str]:
+    place = payload.get("place") or {}
+    problems = []
+    if (place.get("lat"), place.get("lon")) != point.coords or not place.get("ad_hoc"):
+        problems.append("identity: response coordinates differ")
+    if place.get("tz") != point.tz:
+        problems.append(f"identity: expected {point.tz}, got {place.get('tz')}")
+    try:
+        fetched = instant(payload.get("fetched_at"))
+        if not dt.timedelta(minutes=-5) <= now - fetched <= dt.timedelta(minutes=30):
+            problems.append("freshness: forecast fetch is outside the 30-minute window")
+    except ValueError:
+        problems.append("freshness: missing or invalid fetched_at")
+        fetched = now
+    if (payload.get("health") or {}).get("status") not in ("ok", "degraded"):
+        problems.append("availability: live forecast unavailable")
+    sources = payload.get("sources") or {}
+    source = sources.get("openmeteo") or {}
+    if not source.get("available"):
+        problems.append("availability: Open-Meteo did not answer")
+        return problems
+
+    temperature = (source.get("current") or {}).get("temp_c")
+    if type(temperature) not in (int, float) or not math.isfinite(temperature):
+        problems.append("contract: current temperature missing")
+    dates = [row.get("date") for row in source.get("daily") or []]
+    today = fetched.astimezone(ZoneInfo(point.tz)).date()
+    want = [(today + dt.timedelta(days=i)).isoformat() for i in range(10)]
+    if dates != want:
+        problems.append(f"contract: expected 10 local dates from {today}, got {dates}")
+    hours = source.get("hourly") or []
+    if sum(type(row.get("temp_c")) in (int, float) and math.isfinite(row["temp_c"])
+           for row in hours) < 24:
+        problems.append("contract: fewer than 24 usable hourly temperatures")
+    epochs = [row.get("at") for row in hours]
+    if len(epochs) < 24 or any(type(epoch) is not int for epoch in epochs):
+        problems.append("contract: at least 24 timestamped hours required")
+    elif epochs != sorted(set(epochs)) or abs(
+            epochs[0] - fetched.timestamp()) > 2 * 3600:
+        problems.append("contract: hourly times are out of order or detached from the current hour")
+
+    tiers = source.get("provenance") or {}
+    if tiers.get("temp_c") != EXPECTED_TIER["openmeteo"]:
+        problems.append("contract: Open-Meteo temperature provenance changed")
+    dropped = set(source.get("dropped_fields") or ()) - set(point.allowed_drops)
+    if dropped:
+        problems.append(f"contract: Open-Meteo dropped {', '.join(sorted(dropped))}")
+    return problems
+
+
+def world(site: str, timeout: float) -> int:
+    print(f"Worldwide forecast · build {build_of(site, timeout)}")
+    exit_code = 0
+    for point in WORLD:
+        try:
+            payload = fetch(site + "/api/weather?" + point.query(), timeout)
+            problems = check_point(payload, point, dt.datetime.now(dt.UTC))
+        except (OSError, ValueError, TypeError, AttributeError) as e:
+            print(f"{point.name}: request or JSON failure ({e})")
+            exit_code = 2
+            continue
+        if problems:
+            print(f"{point.name}: " + "; ".join(problems))
+            exit_code = max(exit_code, 1)
+        else:
+            print(f"{point.name}: {point.tz}, current conditions and 10 local days")
+    return exit_code
 
 
 def fetch(url: str, timeout: float) -> dict:
@@ -73,12 +180,16 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--site", default="https://mureev.com/weather")
     ap.add_argument("--timeout", type=float, default=30.0)
+    ap.add_argument("--world", action="store_true",
+                    help="check Open-Meteo at seven fixed public coordinates")
     ap.add_argument("--allow-missing", default="",
                     help="comma-separated sources that may be unavailable "
                          "without failing, e.g. gismeteo on a blocked box")
     args = ap.parse_args(argv)
 
     site = args.site.rstrip("/")
+    if args.world:
+        return world(site, args.timeout)
     url = site + "/api/weather"
     try:
         payload = fetch(url, args.timeout)

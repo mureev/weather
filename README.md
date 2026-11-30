@@ -15,6 +15,8 @@ An illustrated, self-hosted weather app for iPhone and the web. Find a city worl
 
 ![Three scenes from Weather showing morning fog, a thunderstorm and snowfall](docs/weather-scenes.webp)
 
+Bookmark cities in the picker to keep them in **My cities**. The list stays on the device.
+
 ## Run it locally
 
 Use Python 3.14 and Node.js 24 LTS.
