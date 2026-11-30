@@ -72,13 +72,13 @@ def test_eccc_route_requires_the_correct_city_not_a_nearby_foreign_result():
 
 
 def test_regional_failure_cannot_hide_the_global_forecast(monkeypatch):
-    place = cities.ad_hoc(38.90, -77.04)
+    place = cities.ad_hoc(61.22, -149.90)
 
     async def reject(client, place):
         raise TimeoutError
 
     async def global_forecast(client, place):
-        return {"timezone": "America/New_York", "current": {"temperature_2m": 17}}
+        return {"timezone": "America/Anchorage", "current": {"temperature_2m": 17}}
 
     monkeypatch.setattr(nws, "fetch", reject)
     monkeypatch.setattr(openmeteo, "fetch", global_forecast)

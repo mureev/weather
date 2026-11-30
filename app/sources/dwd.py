@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import datetime as dt
+import json
 import math
 from dataclasses import dataclass
 from io import BytesIO
 from itertools import pairwise
+from pathlib import Path
 from xml.etree import ElementTree
 from zipfile import ZipFile
 from zoneinfo import ZoneInfo
@@ -20,6 +22,8 @@ from .regional import Forecast, daily_from_hourly, instant, number
 ROOT = "https://opendata.dwd.de/weather/local_forecasts/mos/MOSMIX_L/single_stations/"
 NS = {"k": "http://www.opengis.net/kml/2.2",
       "d": "https://opendata.dwd.de/weather/lib/pointforecast_dwd_extension_V1_0.xsd"}
+
+
 @dataclass(frozen=True)
 class Station:
     code: str
@@ -31,34 +35,20 @@ class Station:
 
 # Each city uses a verified station from the MOSMIX catalogue. The current
 # reading is a model prediction at that station, so the UI names the station.
-STATIONS = (
-    Station("10382", "Berlin-Tegel", 52.57, 13.32, "Europe/Berlin"),
-    Station("10147", "Hamburg-Fuhlsbüttel", 53.63, 10.00, "Europe/Berlin"),
-    Station("10637", "Frankfurt am Main", 50.05, 8.60, "Europe/Berlin"),
-    Station("10738", "Stuttgart-Echterdingen", 48.68, 9.22, "Europe/Berlin"),
-    Station("10865", "München Stadt", 48.17, 11.53, "Europe/Berlin"),
-    Station("10400", "Düsseldorf", 51.30, 6.77, "Europe/Berlin"),
-    Station("10469", "Leipzig-Schkeuditz", 51.42, 12.23, "Europe/Berlin"),
-    Station("62366", "Cairo Airport", 30.13, 31.40, "Africa/Cairo"),
-    Station("61641", "Dakar-Yoff", 14.73, -17.50, "Africa/Dakar"),
-    Station("65472", "Accra", 5.60, -0.17, "Africa/Accra"),
-    Station("63740", "Nairobi", -1.32, 36.92, "Africa/Nairobi"),
-    Station("63450", "Addis Ababa", 8.98, 38.80, "Africa/Addis_Ababa"),
-    Station("65201", "Lagos/Ikeja", 6.58, 3.33, "Africa/Lagos"),
-    Station("47108", "Seoul", 37.57, 126.97, "Asia/Seoul"),
-    Station("42182", "New Delhi/Safdarjung", 28.58, 77.20, "Asia/Kolkata"),
-    Station("44454", "Kathmandu", 27.70, 85.37, "Asia/Kathmandu"),
-    Station("48455", "Bangkok", 13.73, 100.57, "Asia/Bangkok"),
-    Station("98429", "Manila/Ninoy Aquino", 14.52, 121.00, "Asia/Manila"),
-    Station("36870", "Almaty", 43.23, 76.93, "Asia/Almaty"),
-)
+STATIONS = tuple(Station(*row) for row in json.loads(
+    Path(__file__).with_name("dwd_stations.json").read_text(encoding="utf-8")))
 _archives = TTLCache[bytes](900, 900, len(STATIONS))
 
 
 def station_for(place: Place) -> Station | None:
-    return next((station for station in STATIONS
-                 if math.hypot(place.lat - station.lat, (place.lon - station.lon)
-                               * math.cos(math.radians(station.lat))) <= 0.15), None)
+    best, best_distance = None, math.inf
+    for station in STATIONS:
+        lon_delta = math.remainder(place.lon - station.lon, 360)
+        distance = math.hypot(place.lat - station.lat,
+                              lon_delta * math.cos(math.radians(station.lat)))
+        if distance < best_distance:
+            best, best_distance = station, distance
+    return best if best_distance <= 0.15 else None
 
 
 def covers(place: Place) -> bool:

@@ -636,8 +636,8 @@ def test_first_visit_starts_with_world_cities_and_remembers_the_selection(browse
         assert not pg.locator("#btn-units").is_visible()
         recovery.click()
         pg.get_by_role("combobox", name="Region").select_option("AS")
-        pg.get_by_role("button", name="Tokyo Japan").click()
-        pg.wait_for_function("() => document.querySelector('#city').textContent === 'Tokyo'")
+        pg.get_by_role("button", name="Thimphu Bhutan").click()
+        pg.wait_for_function("() => document.querySelector('#city').textContent === 'Thimphu'")
         pg.locator(".source-credit", has_text="Open-Meteo").wait_for()
         assert pg.locator("#content .src").count() == 0
         pg.locator("#screen").wait_for(state="hidden")
@@ -650,9 +650,9 @@ def test_first_visit_starts_with_world_cities_and_remembers_the_selection(browse
             return title.getBoundingClientRect().right + 2 <= icon.left;
         }""")
         pg.reload(wait_until="networkidle")
-        assert pg.locator("#city").inner_text() == "Tokyo"
+        assert pg.locator("#city").inner_text() == "Thimphu"
         pg.locator("#btn-place").click()
-        pg.locator("[data-recent]").get_by_role("button", name="Tokyo Japan").wait_for()
+        pg.locator("[data-recent]").get_by_role("button", name="Thimphu Bhutan").wait_for()
     finally:
         ctx.close()
 

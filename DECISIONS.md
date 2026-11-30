@@ -3130,6 +3130,27 @@ and freshness separately from the configured coverage counts.
 scheduled probes if a larger set needs more than the existing request or
 runtime budget. Keep the default-city-only mode for parser diagnosis.
 
+## 65. Import verified DWD stations from the MOSMIX catalogue
+
+Store station code, display name, coordinates and timezone alongside the
+adapter. Accept a city–station pair after checking its geographic identity,
+distance, elevation and a current single-station archive. The 146 new
+pairs match the city or a named nearby station, fall within the existing
+radius, and have an elevation difference of at most 150 m against the
+city forecast grid. Each archive supplied an identifiable station with a
+current model value, ordered hours and local daily periods.
+
+Choose the nearest verified station within the same radius. Mark its
+current value as a forecast and keep the station name visible. Check DWD
+in Brasília and Wellington in the same canary that covers Africa, Asia
+and Europe.
+
+**What would reverse it.** Remove a pair if a station moves, no longer
+publishes or is a poor fit for the city. A nearby station can still miss
+local conditions, particularly near coasts or abrupt terrain.
+
+[DWD station catalogue](https://www.dwd.de/DE/leistungen/met_verfahren_mosmix/mosmix_stationskatalog.cfg?view=nasPublication&nn=16102) · [MOSMIX KML format](https://www.dwd.de/EN/ourservices/met_application_mosmix/mosmix_kml_format_description.pdf?__blob=publicationFile&v=4)
+
 ## Traps that cost real time
 
 Kept because each was invisible until it wasn't.

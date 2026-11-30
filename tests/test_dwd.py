@@ -78,3 +78,15 @@ def test_dwd_uses_the_station_timezone_when_the_global_feed_cannot_resolve_it():
 def test_dwd_never_routes_an_archive_beyond_the_verified_station_radius():
     assert dwd.station_for(cities.ad_hoc(-1.29, 36.82)).code == "63740"
     assert dwd.station_for(cities.ad_hoc(-1.29, 36.72)) is None
+
+
+@pytest.mark.parametrize(("lat", "lon", "code", "zone"), [
+    (14.69, -17.44, "61641", "Africa/Dakar"),
+    (-15.78, -47.93, "83377", "America/Sao_Paulo"),
+    (35.69, 139.69, "47687", "Asia/Tokyo"),
+    (52.52, 13.41, "10382", "Europe/Berlin"),
+    (-41.29, 174.78, "93436", "Pacific/Auckland"),
+])
+def test_dwd_routes_verified_directory_cities(lat, lon, code, zone):
+    station = dwd.station_for(cities.ad_hoc(lat, lon))
+    assert (station.code, station.timezone) == (code, zone)
