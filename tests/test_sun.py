@@ -109,6 +109,17 @@ def test_art_light_can_differ_between_cities_at_the_same_instant():
     assert sun.light_schedule(*vladivostok, now)[0][1] == 'night'
 
 
+def test_art_schedule_is_reused_within_a_minute_without_sharing_a_mutable_list():
+    now = msk(2026, 8, 1, 12)
+    schedule = sun.light_schedule(*YO, now)
+    modified = sun.light_schedule(*YO, now + dt.timedelta(seconds=30))
+    assert modified == schedule
+    modified.clear()
+    assert sun.light_schedule(*YO, now) == schedule
+    next_minute = sun.light_schedule(*YO, now + dt.timedelta(minutes=1))
+    assert next_minute[0][0] == schedule[0][0] + 60
+
+
 class TestNightify:
     def test_it_adds_the_night_form(self):
         assert sun.nightify("clear", True) == "clear-night"

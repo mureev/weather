@@ -2898,6 +2898,38 @@ precaches the original fallback with the shell.
 regularly disagrees with local light. Revisit scene weights or art caching
 if changing source or opening a day becomes perceptibly slower.
 
+## 52. Let the portrait artwork meet the viewport edges
+
+On narrow portrait screens the main artwork uses the full viewport width.
+In installed mode the painting starts at the top. The reading keeps its
+safe-area inset and the same position relative to the rest of the forecast.
+A short wash carries the system indicators. The rounded lower edge retains
+the separation from the source comparison.
+
+Use one inset for the hourly plot and daily separators. Extend the curve
+through both half-columns to the plot edges. Keep the same four complete
+hourly columns and one marker per sample, centred beneath its time.
+
+**What would reverse it.** Revisit the full-width artwork if it reduces
+status-bar contrast on a device or crowds the forecast at narrow widths.
+Revisit the endpoints if they make the time coverage ambiguous.
+
+## 53. Check browser JavaScript and reuse the solar scan
+
+TypeScript checks the existing scripts with no output. Use the DOM types in
+the page and diagnostics and strict worker types for caching. Browser delivery
+stays build-free. Keep the command separate from the Python-only test gate.
+
+A fixture profile found the solar schedule being rescanned on every cached
+forecast request. Memoize the immutable transitions for 128 combinations of
+coordinates and UTC minute. Give each response a fresh list. Compare response
+values against the original scan at a fixed clock before making further
+changes. The fixture profile did not identify a reason to port the backend.
+
+**What would reverse it.** Revisit the tooling if typing across modules would
+pay for compiled TypeScript. Revisit the cache if its input gains state beyond
+coordinates and time or if measurements show it is rarely reused.
+
 ## Traps that cost real time
 
 Kept because each was invisible until it wasn't.

@@ -3,7 +3,7 @@
 `python -m tools.phone` -> screenshots/phone-*.png
 `PHONE_LANG=en python -m tools.phone` -> the same, in English
 `python -m tools.phone --readme` -> also docs/forecast.png and docs/day.png,
-    the two pictures at the top of the README, in English
+    the English reference captures linked from the design guide
 `PHONE_AT=2026-10-08T10:00:00+00:00 python -m tools.phone` -> at another instant
 
 Six attempts at one bug were spent looking at a desktop window and reasoning
@@ -211,9 +211,7 @@ async def main(port=8097, mode="ok"):
 
 
 def _readme():
-    """Half the phone's pixels and 256 colours: the README shows them at 295pt
-    wide, and a 3x full-colour PNG is 600 kB of page weight for a picture of a
-    forecast."""
+    """Keep the reference captures small enough to open side by side."""
     docs = pathlib.Path(__file__).resolve().parent.parent / "docs"
     for src, dst in (("forecast-top", "forecast"), ("sheet-mid", "day")):
         im = Image.open(OUT / f"phone-{src}.png").convert("RGB")

@@ -6,7 +6,8 @@
 
 const VERSION = '__SHELL_VERSION__';
 const BUILD = __BUILD_VERSION__;
-const SCOPE = new URL(self.registration.scope).pathname;
+const worker = /** @type {ServiceWorkerGlobalScope} */ (/** @type {unknown} */ (self));
+const SCOPE = new URL(worker.registration.scope).pathname;
 const OWNER = 'cm-weather:' + SCOPE + ':';
 const SHELL = OWNER + VERSION + '-' + BUILD + '-shell';
 const DATA = OWNER + 'forecast';
@@ -17,22 +18,25 @@ const DATA_PATHS = ['api/weather', 'api/cities'].map((path) => SCOPE + path);
 const CORE = ['', 'app.js', 'clouds.avif', 'config.js', 'manifest.webmanifest',
   'manifest.webmanifest?lang=en', 'icons/icon-192.png'].map((path) => SCOPE + path);
 
-const cacheable = (response) => response?.ok
+/** @param {Response | undefined} response @returns {response is Response} */
+const cacheable = (response) => !!response?.ok
   && !/\bno-store\b/i.test(response.headers.get('cache-control') || '');
 
-self.addEventListener('install', (event) => {
+worker.addEventListener('install', (event) => {
   // An old window must keep its old HTML and JS together. Let the waiting
   // worker activate after those windows close instead of claiming them here.
   event.waitUntil(caches.open(SHELL).then((cache) =>
     cache.addAll(CORE.map((path) => new Request(path, { cache: 'reload' })))));
 });
 
+/** @param {Cache} cache @param {Request} request @param {Response} response */
 async function remember(cache, request, response, limit = 8) {
   await cache.put(request, response);
   const keys = await cache.keys();
   await Promise.all(keys.slice(0, -limit).map((key) => cache.delete(key)));
 }
 
+/** @param {Request} request */
 async function sceneResponse(request) {
   const cache = await caches.open(ART);
   const cached = await cache.match(request);
@@ -44,6 +48,7 @@ async function sceneResponse(request) {
   return response;
 }
 
+/** @param {string} name */
 async function adoptLegacy(name) {
   const legacy = await caches.open(name);
   const target = await caches.open(DATA);
@@ -57,7 +62,7 @@ async function adoptLegacy(name) {
   }
 }
 
-self.addEventListener('activate', (event) => {
+worker.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const names = await caches.keys();
     // Legacy names all belonged to Weather. Preserve public data before
@@ -68,11 +73,11 @@ self.addEventListener('activate', (event) => {
     await Promise.all(names.filter((name) => LEGACY.test(name)
       || (name.startsWith(OWNER) && name !== SHELL && name !== DATA && name !== ART))
       .map((name) => caches.delete(name)));
-    await self.clients.claim();
+    await worker.clients.claim();
   })());
 });
 
-self.addEventListener('fetch', (event) => {
+worker.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
 
@@ -114,6 +119,7 @@ self.addEventListener('fetch', (event) => {
   }
 });
 
+/** @param {URL} url */
 function shellKey(url) {
   if (url.pathname === SCOPE + 'index.html') return SCOPE;
   if (url.pathname === SCOPE + 'manifest.webmanifest' && url.searchParams.get('lang') === 'en') {

@@ -49,6 +49,9 @@
   --glyph-warm:#dfa75b; --glyph-moon:#b9c9ef;
   --visible-hours:4;
   --r:20px; --col:430px;
+  --gutter-left:max(14px,env(safe-area-inset-left));
+  --gutter-right:max(14px,env(safe-area-inset-right));
+  --forecast-inset:11px;
   --safe-top:env(safe-area-inset-top,0px);
   --content-top:max(10px,var(--safe-top));
   /* How long the sheet takes to arrive, and on what curve. Read back by
@@ -100,9 +103,9 @@ body{
   font:400 16px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;
   /* Horizontal insets matter in landscape, where the notch eats a side. */
   padding:var(--content-top)
-          max(14px,env(safe-area-inset-right))
+          var(--gutter-right)
           max(28px,env(safe-area-inset-bottom))
-          max(14px,env(safe-area-inset-left));
+          var(--gutter-left);
   -webkit-font-smoothing:antialiased;
 }
 .wrap{max-width:var(--col);margin:0 auto}
@@ -453,7 +456,7 @@ html.locked{overflow:hidden;overscroll-behavior:none}
     0 17px 21px #39445e20}
 .hero::before{content:'';position:absolute;inset:0;pointer-events:none;z-index:-1;
   background:radial-gradient(ellipse at 8% 18%,var(--art-wash,#e9e9deaf) 0%,
-    var(--art-wash-edge,#d9ddee55) 44%,transparent 75%),
+    var(--art-wash-edge,#d9ddee55) 44%,transparent var(--art-wash-end,75%)),
     linear-gradient(0deg,#172235ef,#222c43dd 18%,#323b5552 29%,transparent 42%)}
 .sky-art{position:absolute;inset:0;width:100%;height:100%;z-index:-2;object-fit:cover;
   object-position:var(--art-crop,51%) center;pointer-events:none}
@@ -463,6 +466,7 @@ html.locked{overflow:hidden;overscroll-behavior:none}
   --art-wash:#171e36e8;--art-wash-edge:#181e3694;color:#fff8ed}
 .hero[data-low-light] .sky-art{filter:brightness(.63) saturate(.78)}
 .hero[data-scene="clear-day"]{--art-crop:89%}
+.hero[data-scene="frost"]{--art-crop:30%;--art-wash-edge:#d9ddee80;--art-wash-end:96%}
 .hero[data-scene="sleet"]{--art-crop:36%}
 .hero:not([data-low-light]):is([data-scene="wind"],[data-scene="blizzard"]){--art-wash:#e9e9dedb}
 #reading{padding:24px 0 18px 5px}
@@ -482,6 +486,21 @@ html.locked{overflow:hidden;overscroll-behavior:none}
 @media (prefers-color-scheme:dark){
   .hero{box-shadow:inset 0 0 0 1px #f1edf469,0 6px 0 #65718d,0 13px 15px #11182bd0}
 }
+@media (max-width:460px) and (orientation:portrait){
+  .wrap{max-width:none}
+  .hero{margin-inline:calc(-1 * var(--gutter-left)) calc(-1 * var(--gutter-right));
+    padding-inline:calc(17px + var(--gutter-left)) calc(17px + var(--gutter-right));
+    border-radius:0 0 36px 36px}
+}
+@media (display-mode:standalone){
+  @media (max-width:460px) and (orientation:portrait){
+    .hero{margin-top:calc(-1 * var(--content-top));padding-top:calc(8px + var(--content-top));
+      min-height:calc(clamp(398px,118vw,482px) + var(--content-top))}
+    .hero::after{content:'';position:absolute;inset:0 0 auto;z-index:-1;pointer-events:none;
+      height:calc(var(--safe-top) + 10px);
+      background:linear-gradient(#172235b8 0%,#17223565 55%,transparent)}
+  }
+}
 
 .srcs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:19px 1px 12px}
 #content > .srcs{margin-bottom:18px}
@@ -496,7 +515,7 @@ html.locked{overflow:hidden;overscroll-behavior:none}
 .src[disabled]{opacity:.68}
 
 .card.hourly,.card.outlook{border:0;border-radius:0;background:none;backdrop-filter:none}
-.card.hourly{padding:0 18px 4px;position:relative}
+.card.hourly{padding:0 var(--forecast-inset) 4px;position:relative}
 .hours{overflow:auto hidden;scrollbar-width:none;overscroll-behavior-x:contain;scroll-snap-type:x mandatory}
 .hours::-webkit-scrollbar{display:none}
 .hstrip{display:flex;position:relative;width:calc(var(--hours) * 100% / var(--visible-hours))}
@@ -530,7 +549,7 @@ html.locked{overflow:hidden;overscroll-behavior:none}
 .wet-run[data-mark] span{visibility:visible}
 .wet-run[data-mark]::after{left:calc(var(--lead,0px) + 18px)}
 
-.card.outlook{padding:0 11px}
+.card.outlook{padding:0 var(--forecast-inset)}
 .day{display:grid;grid-template-columns:65px 32px minmax(0,1fr) auto 14px;
   align-items:center;gap:8px;min-height:58px;padding:8px 0;width:100%;text-align:left;
   border-top:1px solid var(--line)}
@@ -549,7 +568,7 @@ html.locked{overflow:hidden;overscroll-behavior:none}
 }
 @media (forced-colors:active){
   .hero,.hero-facts,.hero-facts dt{color:CanvasText;background:Canvas}
-  .sky-art,.hero::before,.dayhero img,.dayhero::before{display:none}
+  .sky-art,.hero::before,.hero::after,.dayhero img,.dayhero::before{display:none}
 }
 
 /* ---- footer / health ---------------------------------------------------- */

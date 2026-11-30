@@ -357,6 +357,12 @@ class TestRendersAtAll:
         worst = max(abs(a - b) for a, b in zip(cx, mid, strict=True))
         assert worst < 1.5, f"the curve drifts off its labels by {worst:.1f}px"
 
+    def test_the_curve_starts_on_the_daily_lists_leading_edge(self, page):
+        forecast = page.locator("#content .hcurve polyline").evaluate(
+            "line => line.points.getItem(0).matrixTransform(line.getScreenCTM()).x")
+        day = page.locator("#content .day").first.bounding_box()
+        assert abs(forecast - day["x"]) < 1
+
     def test_a_flat_forecast_still_draws_a_line(self, page):
         """With the default objectBoundingBox units, a gradient over a
         zero-height box makes the element vanish -- so 24 identical hours
@@ -1394,7 +1400,9 @@ class TestTheInstalledAppsStatusBar:
     def test_the_art_scrolls_through_the_status_area_in_the_installed_app(self, installed):
         installed.add_style_tag(content=":root{--safe-top:59px}")
         assert installed.locator(".edge-top").bounding_box() is None
-        assert installed.locator(".hero").bounding_box()["y"] == 59
+        box = installed.locator(".hero").bounding_box()
+        assert (box["x"], box["y"], box["width"]) == (0, 0, 393)
+        assert installed.locator("#btn-place").bounding_box()["y"] >= 59
 
         after = installed.evaluate("""() => {
           document.scrollingElement.scrollTop = 120;
@@ -1403,7 +1411,7 @@ class TestTheInstalledAppsStatusBar:
           return {scroll: scrollY, top: box.top,
                   reachesArt: !!document.elementFromPoint(30, 28).closest('.hero')};
         }""")
-        assert after == {"scroll": 120, "top": -61, "reachesArt": True}
+        assert after == {"scroll": 120, "top": -120, "reachesArt": True}
 
     def test_the_canvas_dims_with_the_sheet_and_comes_back(self, installed):
         """A sheet puts the scrim over the sky, so the sky under the clock is

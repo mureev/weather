@@ -1,0 +1,13 @@
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "strict": true,
+    "target": "ES2023",
+    "module": "ESNext",
+    "lib": ["ES2023", "WebWorker"],
+    "types": []
+  },
+  "include": ["../../static/sw.js", "worker.d.ts"]
+}

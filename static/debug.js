@@ -119,8 +119,9 @@
         b ? `top ${r1(b.top)} h ${r1(b.height)}  ${rgb(sel)}` : 'нет элемента');
     }
     const art = document.querySelector('.sky-art');
-    say(art && art.naturalWidth ? OK : BAD, 'арт загружен',
-      art ? art.naturalWidth + ' × ' + art.naturalHeight : 'нет элемента');
+    const picture = art instanceof HTMLImageElement ? art : null;
+    say(picture?.naturalWidth ? OK : BAD, 'арт загружен',
+      picture ? picture.naturalWidth + ' × ' + picture.naturalHeight : 'нет элемента');
 
     // The walk. Only transitions are printed: a run of identical owners is
     // one line, so this stays short enough to photograph.
@@ -232,7 +233,9 @@
   function chrome() {
     const c = box('#screen .close'), g = document.querySelector('#screen .close svg');
     const t = box('#screen-title');
-    if (!c || !g || !t) { say(BAD, 'шапка', 'элементы не найдены'); return; }
+    if (!c || !(g instanceof SVGSVGElement) || !t) {
+      say(BAD, 'шапка', 'элементы не найдены'); return;
+    }
     // getBBox is the *ink*, not the box: a path that uses the middle of its
     // viewBox draws an icon smaller than its own width, which is how a 15px
     // glyph turned out to be a 7.5pt mark inside a 30pt circle.
@@ -286,6 +289,7 @@
   // verify the geometry, but only an iPhone shows whether iOS changes its blur.
   function compareScrollEdge(english, opener) {
     const wrap = document.querySelector('.wrap');
+    if (!(wrap instanceof HTMLElement)) return;
     const oldStyle = wrap.getAttribute('style');
     const controls = document.createElement('div');
     controls.id = 'edge-comparison';
@@ -336,14 +340,16 @@
     document.body.append(controls);
     setPressed(false);
     const card = document.querySelector('.hero');
-    if (card) scrollTo(0, scrollY + card.getBoundingClientRect().top + card.offsetHeight * .44);
+    if (card instanceof HTMLElement) scrollTo(0, scrollY + card.getBoundingClientRect().top + card.offsetHeight * .44);
     normal.focus({ preventScroll: true });
   }
 
   function render() {
     const english = document.documentElement.lang === 'en';
-    const opener = document.activeElement;
+    const active = document.activeElement;
+    const opener = active instanceof HTMLElement ? active : null;
     const wrap = document.querySelector('.wrap');
+    if (!(wrap instanceof HTMLElement)) return;
     const comparison = document.getElementById('edge-comparison');
     const el = document.createElement('div');
     el.id = 'dbg';
@@ -432,7 +438,7 @@
     // A real day, opened the way a finger opens it, so nothing here is a
     // special path that behaves better than the one that ships.
     const row = document.querySelector('.day[data-day]');
-    if (!row) { say(BAD, 'запуск', 'нет строки дня'); render(); return; }
+    if (!(row instanceof HTMLButtonElement)) { say(BAD, 'запуск', 'нет строки дня'); render(); return; }
 
     const innerBefore = window.innerHeight;
     const opening = watch(900);

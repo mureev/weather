@@ -5,9 +5,14 @@ you will probably be gone in an hour. This file is what one session leaves the
 next, whichever agent that turns out to be. Read it before you touch anything;
 it is short on purpose.
 
-`README.md` explains the system to a human. `DECISIONS.md` explains *why* it is
+`README.md` introduces the app. [The architecture guide](docs/ARCHITECTURE.md)
+documents its internals. `DECISIONS.md` explains *why* it is
 the way it is, and is the file that actually matters — the code has already been
 lost once and rebuilt from documentation in an afternoon.
+
+Read [the design system](docs/DESIGN.md) before changing any visible UI or
+artwork. Use it with the current CSS and fixture screenshots to preserve the
+approved visual hierarchy, geometry and interaction patterns.
 
 ---
 
@@ -282,11 +287,12 @@ reversal condition becomes dogma, and there is a test for that too.
 
 - `make check` is green, with no new skips. A known failure is marked
   `xfail(strict=True)` with its reason; it is never skipped.
+- Run `make typecheck` when changing the browser scripts or service worker.
 - Anything visible has been looked at with `python -m tools.phone`, and the
   pictures read rather than merely produced.
-- The docs name what you added: modules in `README.md`'s layout, `make` targets
-  in the Makefile's header, diagnostics in `tools/README.md`, settings in
-  `.env.example`. `tests/test_docs.py` fails rather than let them drift.
+- Keep the module inventory in the architecture guide, `make` targets in the
+  Makefile header, diagnostics in `tools/README.md`, and configuration in
+  `.env.example`. `tests/test_docs.py` verifies these inventories.
 - A choice a future session might reasonably undo has a `DECISIONS.md` entry,
   with what would reverse it.
 - No budget was raised and no invariant changed without the owner's yes.

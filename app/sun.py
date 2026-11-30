@@ -28,6 +28,7 @@ the point where anyone can tell by looking out of the window.
 from __future__ import annotations
 
 import datetime as dt
+from functools import lru_cache
 from math import asin, atan2, cos, degrees, radians, sin
 
 # Sunrise and sunset are defined at the moment the sun's *upper limb* touches
@@ -75,6 +76,14 @@ def is_night(lat: float, lon: float, when: dt.datetime) -> bool:
 
 def light_schedule(lat: float, lon: float, now: dt.datetime) -> list[tuple[int, str | None]]:
     """Scene light at this location, with transitions usable from a cached forecast."""
+    # Converting to UTC before rounding also distinguishes repeated local hours.
+    start = now.astimezone(dt.UTC).replace(second=0, microsecond=0)
+    return list(_light_schedule(lat, lon, start))
+
+
+@lru_cache(maxsize=128)
+def _light_schedule(lat: float, lon: float, start: dt.datetime) -> tuple[tuple[int, str | None], ...]:
+    """Reuse the minute's scan during repeated requests for the same place."""
     def phase(when: dt.datetime) -> str:
         altitude = altitude_deg(lat, lon, when)
         if altitude >= 2:
@@ -86,7 +95,6 @@ def light_schedule(lat: float, lon: float, now: dt.datetime) -> list[tuple[int, 
 
     # Step on the UTC timeline so a daylight-saving change cannot skip or
     # repeat part of the forecast city's local night.
-    start = now.astimezone(dt.UTC).replace(second=0, microsecond=0)
     step = dt.timedelta(minutes=5)
     end = start + dt.timedelta(hours=36)
     previous = phase(start)
@@ -105,7 +113,7 @@ def light_schedule(lat: float, lon: float, now: dt.datetime) -> list[tuple[int, 
             changes.append((int(hi.timestamp()), light))
             previous = light
         probe += step
-    return [*changes, (int(end.timestamp()), None)]
+    return (*changes, (int(end.timestamp()), None))
 
 
 def _event(lat: float, lon: float, day: dt.date, *, rising: bool) -> dt.datetime | None:

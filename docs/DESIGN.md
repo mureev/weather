@@ -1,0 +1,36 @@
+# Weather design system
+
+Use this guide before changing the forecast, sheets, illustrations or icons. The running app and [the CSS in static/index.html](../static/index.html) are the visual reference. [The README composition](weather-overview.webp) shows the intended hierarchy. Use the [forecast](forecast.png) and [day sheet](day.png) fixture captures for layout comparisons.
+
+## Visual direction
+
+**An illustrated forecast with one clear reading order.** The city, temperature and next useful weather event sit in the artwork. A compact row holds wind, humidity and pressure. Sources, hourly changes and daily summaries follow in that order. Keep decoration sparse so the scenery has room.
+
+**Weather supplies the mood.** The same forecast scene works in the light and dark interface. Use soft, layered gouache-like landscapes with real atmospheric cues. The focal point sits near the middle-right or lower half, with a quiet top-left for long city names, temperature and rain timing. Keep art static. Use the selected source for the condition and the forecast city's solar light for the time of day. A day sheet uses its own day's summary. Rain, snow and fog stay recognizable during twilight.
+
+**Depth belongs to the main artwork and the sheet header.** Use the established lower edge and restrained shadow. Forecast rows, source buttons and the hourly strip use open space and hairlines. Give new content a surface only when it belongs on a separate layer.
+
+## Foundations
+
+| Element | Direction |
+| --- | --- |
+| Surfaces | Warm paper in light mode and slate in dark mode. Use the existing `--bg`, `--card` and `--line` tokens. |
+| Text | System sans-serif. Use `--fg` and `--dim` on interface surfaces. On art, the image determines dark or light ink. The three footer metrics sit on their own dark scrim. |
+| Accent | Muted blue for selection and chart structure. Keep amber for sun and genuinely warm details. Precipitation uses the existing rain and snow tokens. |
+| Numbers | Tabular figures for weather values and times. Current temperature is the largest item. In a range, the high leads and the low is quieter. |
+| Rhythm | Reuse the forecast column, gutters and `--forecast-inset`. Keep text aligned even when the painting extends to the viewport edge. |
+
+## Components
+
+- **Current weather.** On narrow portrait screens, the painting spans the viewport width. In installed mode it reaches behind the status area from the resting position. Keep interactive content inside the safe area, with a short contrast wash over the system indicators. Preserve the height available to the hourly forecast and the rounded lower edge. On wider screens the artwork sits inside the forecast column.
+- **Sources.** Keep the provider and reading visible together. A short underline and stronger text mark the active provider. Retain disabled providers as named, unavailable choices. Use pressed buttons in a labelled group.
+- **Hourly strip.** Show four complete icon, temperature and time columns. Centre each curve marker under its hour. The plot begins at the leading edge shared with the daily rows. Extend the line to the plot boundaries without adding sample markers. Use one track and a recognizable mark for each continuous rain, snow, mix or hail interval. Keep the strip free of a visible scrollbar and preserve page controls for keyboard use.
+- **Daily outlook.** Use compact rows with thin dividers. Leave room for the condition to wrap at 320 px and keep both temperatures visible. Give the main strip and list accessible section titles. Show a visible cadence label in the day sheet when it helps distinguish hourly from three-hourly data.
+- **Sheets.** Day detail, city selection and installation share the inset lip and curved header. The lip moves with the sheet and stays out of hit testing. Keep the grabber, close action and heading on the front surface. Maintain the two detents, history-backed dismissal, keyboard access and focus return. The day uses a small horizontal crop of its own artwork.
+- **Icons.** Keep the two-lobed cloud and flat base, warm sun disc, simple moon and short precipitation marks. Use consistent optical weight at hourly and daily sizes. The install icon uses the sun-and-cloud silhouette against a dusk field. Keep it in sync with the manifest, Apple touch icon and install guide.
+
+## Artwork and changes
+
+The source artwork lives in [static/scenes](../static/scenes/). Introduce revisions through new asset URLs. Preserve the square WebP sources and check the narrow crop and day-sheet crop. Add art only when the condition reads at card size. Keep locality, language and time in the live text. Use physical details to make the weather recognizable.
+
+Review any visible change at 320 and 393 CSS pixels in light and dark mode. Include a bright scene, a night scene, precipitation, a long city name, and a day sheet. Check the minimum range fit, four complete hours, shared graph and list edges, focus and reduced motion. Run `make check`, `make typecheck` when changing JavaScript, and `python -m tools.phone` for the installed layout approximation. Use Chromium and WebKit when changing geometry or navigation. A browser harness can verify safe-area geometry. On-device system compositing requires a device check.

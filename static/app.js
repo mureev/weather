@@ -284,6 +284,8 @@ function pickSource(d) {
   return order.find(has) || null;
 }
 
+/** @typedef {'day' | 'dawn' | 'dusk' | 'night'} SceneLight */
+/** @param {{sunlight?: [number, SceneLight | null][], night?: boolean}} d */
 function cityLight(d) {
   const now = Date.now() / 1000;
   let light;
@@ -294,6 +296,10 @@ function cityLight(d) {
   return light || (d.night ? 'night' : 'day');
 }
 
+/**
+ * @param {{icon?: string, condition?: string, temp_c?: number, wind_ms?: number}} forecast
+ * @param {SceneLight} light
+ */
 function weatherScene(forecast, light, temperature = forecast.temp_c) {
   const sky = (forecast.icon || '').replace(/-night$/, '');
   const windy = forecast.wind_ms >= 10.8;
@@ -587,8 +593,10 @@ function hourlyBlock(hours, opts) {
   const width = list.length * W;
 
   const pts = list.map((h, i) => [i * W + W / 2, y(h.temp_c)]);
-  const line = pts.map((p) => `${p[0]},${p[1].toFixed(1)}`).join(' ');
-  const area = `${pts[0][0]},${H} ${line} ${pts[pts.length - 1][0]},${H}`;
+  // Cover the first and last half-column. Only the dated samples get dots.
+  const edgePoints = [[0, pts[0][1]], ...pts, [width, pts.at(-1)[1]]];
+  const line = edgePoints.map(([x, y]) => `${x},${y.toFixed(1)}`).join(' ');
+  const area = `0,${H} ${line} ${width},${H}`;
   const rail = precipitationRail(list, o.step || 1);
   const svg = `<svg class="hcurve" width="${width}" height="${H}"
       viewBox="0 0 ${width} ${H}" preserveAspectRatio="none" aria-hidden="true">
@@ -895,7 +903,8 @@ function useGeolocation() {
  */
 const SCREENS = {};                 // name -> (arg) => {title, sub, html}
 let current = null;                 // {name, arg} or null
-let opener = null;
+/** @type {HTMLElement | null} */
+let sheetOpener = null;
 
 function pushMs() {
   // Read back from CSS rather than restated -- the same rule as --hour-w, and
@@ -1098,7 +1107,7 @@ function openScreen(name, arg) {
     `${name}|${arg}|${state.data?.place?.slug}|${state.data && pickSource(state.data)}`);
   if (already) return true;
 
-  opener = document.activeElement;
+  sheetOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   $('screen').setAttribute('aria-hidden', 'false');
   $('screen').inert = false;
   for (const id of ['screen', 'scrim', 'sheetfade']) $(id).classList.add('open');
@@ -1114,7 +1123,7 @@ function openScreen(name, arg) {
   const needsRoom = steps && steps.getBoundingClientRect().bottom
     - body.getBoundingClientRect().top > visibleAtMid;
   goDetent(needsRoom ? 'large' : 'mid');
-  document.querySelector('.wrap').inert = true;
+  /** @type {HTMLElement} */ (document.querySelector('.wrap')).inert = true;
   // Pin the page underneath -- `overflow: hidden` on the root, which changes
   // no geometry and therefore costs no reflow. It used to switch <body> to
   // `position: fixed` and juggle the scroll offset by hand, which relayouts
@@ -1131,14 +1140,14 @@ function closeScreen() {
   $('screen').setAttribute('aria-hidden', 'true');
   $('screen').inert = true;
   if (current?.name === 'place') resetSearch();
-  document.querySelector('.wrap').inert = false;
+  /** @type {HTMLElement} */ (document.querySelector('.wrap')).inert = false;
   // Nothing to restore: the document never moved.
   document.documentElement.classList.remove('locked');
-  const focus = opener?.isConnected ? opener : current?.name === 'day'
+  const focus = sheetOpener?.isConnected ? sheetOpener : current?.name === 'day'
     ? document.querySelector(`#content [data-day="${CSS.escape(current.arg)}"]`)
       || document.querySelector('#content .src.sel')
     : null;
-  focus?.focus({ preventScroll: true });
+  if (focus instanceof HTMLElement) focus.focus({ preventScroll: true });
   current = null;
   // Emptied only after it has finished sliding out, or the screen goes blank
   // in front of you for the length of the animation.
@@ -1216,7 +1225,8 @@ function cssVar(name) {
 }
 
 function setThemeColor(c) {
-  document.getElementById('theme-color').content = c;
+  const meta = $('theme-color');
+  if (meta instanceof HTMLMetaElement) meta.content = c;
 }
 
 let lastQuery = '';
@@ -1280,7 +1290,8 @@ function refreshPlaceList() {
     const replacement = row?.slug ? list.querySelector(`[data-slug="${CSS.escape(row.slug)}"] button`)
       : row?.find !== undefined ? list.querySelector(`[data-find="${CSS.escape(row.find)}"] button`)
       : list.querySelector('.geolink');
-    (replacement || $('q'))?.focus({ preventScroll: true });
+    const target = replacement || $('q');
+    if (target instanceof HTMLElement) target.focus({ preventScroll: true });
   }
   $('place-status').textContent = lastQuery.trim().length < 2 ? ''
     : found.length ? tf('foundCount', found.length) : t(searchMessage || 'nothing');
@@ -1659,9 +1670,10 @@ function applyLang() {
   document.documentElement.lang = LANG;
   document.title = t('app');
   const meta = document.querySelector('meta[name="apple-mobile-web-app-title"]');
-  if (meta) meta.content = t('app');
+  if (meta instanceof HTMLMetaElement) meta.content = t('app');
   // The name the home screen gives the app, if it is added from here.
-  if (EN) document.querySelector('link[rel="manifest"]').href = 'manifest.webmanifest?lang=en';
+  const manifest = document.querySelector('link[rel="manifest"]');
+  if (EN && manifest instanceof HTMLLinkElement) manifest.href = 'manifest.webmanifest?lang=en';
   $('btn-refresh').textContent = t('refresh');
   $('close').setAttribute('aria-label', t('close'));
   $('pin').setAttribute('aria-label', t('gps'));
@@ -1724,11 +1736,12 @@ function boot() {
   appearance.addEventListener('change', syncThemeColor);
   syncThemeColor();
   document.addEventListener('scroll', (e) => {
-    if (e.target.classList?.contains('hours')) updateHourEdges(e.target);
+    if (e.target instanceof HTMLElement && e.target.classList.contains('hours')) updateHourEdges(e.target);
   }, { capture: true, passive: true });
   document.addEventListener('click', (e) => {
+    if (!(e.target instanceof Element)) return;
     const button = e.target.closest('[data-hour-step]');
-    if (!button || button.disabled) return;
+    if (!(button instanceof HTMLButtonElement) || button.disabled) return;
     const strip = button.parentElement.querySelector('.hours');
     const width = strip.querySelector('.hour').getBoundingClientRect().width;
     const col = Math.round(strip.scrollLeft / width) + Number(button.dataset.hourStep) * Math.round(strip.clientWidth / width);
@@ -1741,9 +1754,10 @@ function boot() {
   // One delegated listener on the screen shell, which never gets replaced --
   // everything inside it is rebuilt on every render.
   $('screen').addEventListener('click', (e) => {
+    if (!(e.target instanceof Element)) return;
     if (e.target.closest('[data-act="geo"]')) { useGeolocation(); return; }
     const src = e.target.closest('.src');
-    if (src) {
+    if (src instanceof HTMLButtonElement) {
       if (src.disabled) return;
       chooseSource(src.dataset.src);
       // `render`, not just a redraw of this screen: it ends by refreshing
@@ -1766,13 +1780,14 @@ function boot() {
   });
 
   $('screen').addEventListener('input', (e) => {
-    if (e.target.id !== 'q') return;
+    if (!(e.target instanceof HTMLInputElement) || e.target.id !== 'q') return;
     const v = e.target.value;
     const request = resetSearch(v);
     refreshPlaceList();
     if (searchMessage) searchTimer = setTimeout(() => doSearch(v.trim(), request), 260);
   });
   $('screen').addEventListener('focusin', (e) => {
+    if (!(e.target instanceof HTMLElement)) return;
     const body = $('screen-body');
     if (detent === 'mid' && body.contains(e.target) && (e.target.id === 'q'
         || body.scrollTop > 0 || e.target.getBoundingClientRect().bottom > innerHeight - 20)) {
@@ -1783,12 +1798,13 @@ function boot() {
   // The strip is rebuilt with the hero on every render, so the listener lives
   // on a container that never gets replaced.
   $('content').addEventListener('click', (e) => {
+    if (!(e.target instanceof Element)) return;
     const act = e.target.closest('[data-act]');
-    if (act) { (act.dataset.act === 'a2hs' ? a2hsGo : a2hsNo)(); return; }
+    if (act instanceof HTMLElement) { (act.dataset.act === 'a2hs' ? a2hsGo : a2hsNo)(); return; }
     const day = e.target.closest('[data-day]');
-    if (day) { push('day', day.dataset.day); return; }
+    if (day instanceof HTMLButtonElement) { push('day', day.dataset.day); return; }
     const b = e.target.closest('.src');
-    if (!b || b.disabled) return;
+    if (!(b instanceof HTMLButtonElement) || b.disabled) return;
     chooseSource(b.dataset.src);
     render(state.data);          // already in the payload: no refetch
   });

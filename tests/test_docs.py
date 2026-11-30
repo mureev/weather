@@ -26,6 +26,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 README = (ROOT / "README.md").read_text(encoding="utf-8")
+ARCHITECTURE = (ROOT / "docs" / "ARCHITECTURE.md").read_text(encoding="utf-8")
 DECISIONS = (ROOT / "DECISIONS.md").read_text(encoding="utf-8")
 
 
@@ -34,16 +35,17 @@ class TestTheInventoriesAreComplete:
     picking this up cold will read, and each is one `git add` away from lying.
     """
 
-    def test_every_app_module_appears_in_the_readme_layout(self):
-        layout = next(b for b in README.split("```")
+    def test_every_app_module_appears_in_the_linked_architecture_layout(self):
+        assert "(docs/ARCHITECTURE.md)" in README
+        layout = next(b for b in ARCHITECTURE.split("```")
                       if "app/" in b and "config.py" in b)
         missing = [p.name for p in sorted((ROOT / "app").glob("*.py"))
                    if p.name != "__init__.py" and p.name not in layout]
-        assert not missing, f"undocumented modules in README's layout: {missing}"
+        assert not missing, f"undocumented modules in the architecture layout: {missing}"
 
     def test_every_source_adapter_appears_too(self):
         missing = [p.name for p in sorted((ROOT / "app" / "sources").glob("*.py"))
-                   if p.name != "__init__.py" and p.name not in README]
+                   if p.name != "__init__.py" and p.name not in ARCHITECTURE]
         assert not missing, f"undocumented source adapters: {missing}"
 
     def test_every_diagnostic_is_in_the_tools_table(self):
