@@ -3030,6 +3030,38 @@ forecast tells us what probability this provider assigned.
 publishes a labelled or typed probability tied to the same hour. If Yandex
 moves the label, confirm the replacement’s unit and hour before using it.
 
+## 60. Connect regional forecast adapters behind verified coverage (2026-11-30)
+
+Weather asks a regional provider only when its route applies. The provider
+registry gives each adapter an eligibility rule, a fetch and a pure parser.
+Every connected feed has up to five seconds in the same round as Open-Meteo.
+Open-Meteo remains selectable everywhere. A regional timeout or parser failure
+disables that tab and leaves the global forecast available. An NWS point 404
+means uncovered and is cached, separately from a failed grid request.
+
+NWS uses the points-to-grid contract and verifies both point and grid geometry.
+The current temperature is the forecast for the interval covering the present,
+labelled as such in the hero. Stations can miss updates, as Honolulu and San
+Juan did in the acceptance probe. Daily temperature ranges use complete
+local days of hourly values. ECCC uses City Page Weather in ten verified
+Canadian metro areas, checks the returned site identity against the route,
+and uses a station observation only within 90 minutes. Its daily rows follow
+the Canadian day and following night period names. Regional providers come
+before Open-Meteo in the default order. An explicit available choice wins.
+
+Confirm coverage, timezone, units, timestamps, stable identity and the provider
+terms before adding an adapter. Add representative and boundary points to
+`tools.canary --regional`, and add an offline fixture or regression for anything
+that could look plausible when decoded incorrectly. NWS and ECCC document the
+API and redistribution terms; ECCC's experimental JSON endpoint also has an
+official XML product if the endpoint changes. MET Norway's API requires a
+human in authority to accept its terms before use.
+
+**What would reverse it.** Disable a route if a provider can no longer
+reliably identify its service area or publish a fresh, decodable forecast.
+Prefer a regional station observation once its identity, locality and uptime
+have been verified across the rollout points.
+
 ## Traps that cost real time
 
 Kept because each was invisible until it wasn't.

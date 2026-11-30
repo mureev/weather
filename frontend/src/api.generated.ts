@@ -267,7 +267,7 @@ export interface components {
              * Selected
              * @enum {string}
              */
-            selected: "yandex" | "gismeteo" | "openmeteo";
+            selected: "yandex" | "gismeteo" | "openmeteo" | "nws" | "eccc";
             /** Sources */
             sources: {
                 [key: string]: components["schemas"]["ForecastSource"];
@@ -295,6 +295,8 @@ export interface components {
             /** Available */
             available: boolean;
             current?: components["schemas"]["Current"];
+            /** Current Forecast */
+            current_forecast?: boolean;
             /** Daily */
             daily: components["schemas"]["Day"][];
             /** Dropped Fields */
@@ -307,7 +309,7 @@ export interface components {
              * Key
              * @enum {string}
              */
-            key: "yandex" | "gismeteo" | "openmeteo";
+            key: "yandex" | "gismeteo" | "openmeteo" | "nws" | "eccc";
             /** Label */
             label: string;
             /** Nowcast */

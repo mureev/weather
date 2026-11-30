@@ -1,15 +1,16 @@
 <script lang="ts">
   import type { Current, Day } from '../api';
   import type { Precipitation } from '../forecast';
-  import { cond, fmtT, tf } from '../locale';
+  import { cond, fmtT, t, tf } from '../locale';
   import Icon from './Icon.svelte';
 
-  let { current, today, precipitation }:
-    { current: Current; today: Day | null; precipitation: Precipitation | null } = $props();
+  let { current, today, precipitation, estimated }:
+    { current: Current; today: Day | null; precipitation: Precipitation | null; estimated?: boolean } = $props();
 </script>
 
 <div class="t">{fmtT(current.temp_c).replace(/^\+/, '')}</div>
 <div class="cond sr">{cond(current)}</div>
+{#if estimated}<div class="feels">{t('hourEstimate')}</div>{/if}
 {#if today?.temp_max_c != null}
   <div class="sub sr"><span class="hi">{fmtT(today.temp_max_c)}</span> / <span class="lo">{fmtT(today.temp_min_c)}</span></div>
 {/if}

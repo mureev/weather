@@ -5,6 +5,8 @@
     make canary SITE=http://localhost:8080/weather
     make canary CANARY_ARGS=--world   # worldwide location and time checks
 
+    make canary CANARY_ARGS=--regional   # local providers and a coverage boundary
+
 The test suite runs against committed fixtures, which is what makes it fast and
 offline -- and also means it is, by construction, incapable of noticing that
 the real pages have moved. A green suite proves the parser still reads *July's*
@@ -161,6 +163,58 @@ def world(site: str, timeout: float) -> int:
     return exit_code
 
 
+
+REGIONAL = (
+    (Point("Washington", "America/New_York", (38.90, -77.04)), "nws"),
+    (Point("Anchorage", "America/Anchorage", (61.22, -149.90)), "nws"),
+    (Point("Honolulu", "Pacific/Honolulu", (21.31, -157.86)), "nws"),
+    (Point("San Juan", "America/Puerto_Rico", (18.47, -66.11)), "nws"),
+    (Point("Ottawa", "America/Toronto", (45.40, -75.69)), "eccc"),
+    (Point("Vancouver", "America/Vancouver", (49.24, -123.12)), "eccc"),
+    (Point("Iqaluit", "America/Iqaluit", (63.75, -68.52)), "eccc"),
+    (Point("Windsor", "America/Toronto", (42.31, -83.04)), None),
+)
+
+
+def regional(site: str, timeout: float) -> int:
+    print(f"Regional providers · build {build_of(site, timeout)}")
+    exit_code = 0
+    for point, key in REGIONAL:
+        try:
+            payload = fetch(site + "/api/weather?" + point.query(), timeout)
+            now = dt.datetime.now(dt.UTC)
+            problems = check_point(payload, point, now)
+            sources = payload["sources"]
+            if key is None:
+                if any(name in sources for name in ("nws", "eccc")):
+                    problems.append("unexpected regional provider outside coverage")
+            else:
+                source = sources.get(key) or {}
+                if not source.get("available"):
+                    problems.append(f"{key} unavailable ({source.get('reason', 'missing')})")
+                else:
+                    current = source.get("current") or {}
+                    hours, days = source["hourly"], source["daily"]
+                    stamp = current.get("observed_epoch")
+                    if (type(stamp) is not int
+                            or not -300 <= now.timestamp() - stamp <= 5400):
+                        problems.append(f"{key} current time is missing or stale")
+                    if type(current.get("temp_c")) not in (int, float) or len(hours) < 12 or len(days) < 4:
+                        problems.append(f"{key} has no current reading or enough forecast periods")
+                    if bool(source.get("current_forecast")) != (key == "nws"):
+                        problems.append(f"{key} has the wrong current-temperature attribution")
+        except (OSError, ValueError, TypeError, KeyError, AttributeError) as error:
+            print(f"{point.name}: request or forecast failure ({error})")
+            exit_code = 2
+            continue
+        if problems:
+            print(f"{point.name}: " + "; ".join(problems))
+            exit_code = max(exit_code, 1)
+        else:
+            print(f"{point.name}: {key + ' and ' if key else ''}Open-Meteo, {point.tz}")
+    return exit_code
+
+
 def fetch(url: str, timeout: float) -> dict:
     req = urllib.request.Request(url, headers={"Accept": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -180,7 +234,10 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--site", default="https://mureev.com/weather")
     ap.add_argument("--timeout", type=float, default=30.0)
-    ap.add_argument("--world", action="store_true",
+    point_mode = ap.add_mutually_exclusive_group()
+    point_mode.add_argument("--regional", action="store_true",
+                            help="check regional provider forecasts, fallback and a coverage boundary")
+    point_mode.add_argument("--world", action="store_true",
                     help="check Open-Meteo at seven fixed public coordinates")
     ap.add_argument("--allow-missing", default="",
                     help="comma-separated sources that may be unavailable "
@@ -188,6 +245,8 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     site = args.site.rstrip("/")
+    if args.regional:
+        return regional(site, args.timeout)
     if args.world:
         return world(site, args.timeout)
     url = site + "/api/weather"

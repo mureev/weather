@@ -25,3 +25,8 @@
     {/each}
   </div>
 {/if}
+
+{#if !date && active === 'eccc'}
+  <div class="source-credit"><a href="https://eccc-msc.github.io/open-data/licence/readme_en/"
+    target="_blank" rel="noopener noreferrer">Environment and Climate Change Canada</a></div>
+{/if}

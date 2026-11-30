@@ -131,6 +131,7 @@ const STR: Record<string, readonly [string, string]> = {
   daylight: ['Долгота дня', 'Daylight'],
   magnetic: ['Магнитное поле', 'Magnetic field'],
   ms: ['м/с', 'm/s'],
+  hourEstimate: ['Прогноз на этот час', 'Forecast for this hour'],
   mm: ['мм', 'mm'],
   mmHg: ['мм', 'mmHg'],
   cm: ['см', 'cm'],

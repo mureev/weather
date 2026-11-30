@@ -54,3 +54,5 @@ was real and unfixable *for that hostname*, and the fix was another hostname
 serving the same data (`DECISIONS.md` §7). `route_probe.py` exists because that
 is the shape of the question worth asking — not "why is this door shut" but
 "which doors are open" — and it is the one to reach for first.
+
+After changing a regional adapter, run `python -m tools.canary --regional` against the running app. The check exercises both the local provider and the Open-Meteo fallback, including a point outside regional coverage.

@@ -35,7 +35,7 @@ function render(forecast: Forecast | null) {
   }
   refreshHeroArt(forecast, currentWeather);
 
-  show($('reading'), HeroReading, { current: currentWeather,
+  show($('reading'), HeroReading, { current: currentWeather, estimated: source.current_forecast,
     today: dayOn(source, cityToday()), precipitation: precipitationMessage(source, forecast) });
   show($('hero-facts'), HeroFacts, { current: currentWeather });
   $('hero-facts').hidden = false;

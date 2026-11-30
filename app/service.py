@@ -47,7 +47,7 @@ from .http import client
 from .models import Day, Health, ParseError, Place, SourceView, Status, Weather
 from .routing import fetch_gismeteo, label_route, sticky_route
 from .series import align_to_now
-from .sources import openmeteo, yandex_day, yandex_html
+from .sources import eccc, nws, openmeteo, yandex_day, yandex_html
 from .sun import hour_times, is_night, light_schedule, local_now, nightify, zone
 from .validation import (
     Report,
@@ -101,8 +101,11 @@ cold = Budget(settings.cold_fetches_per_hour)
 
 # Preference order. The first available one is what a fresh install shows;
 # after that the choice is the user's and lives in localStorage.
-ORDER = ("yandex", "gismeteo", "openmeteo")
-LABELS = {"yandex": "Яндекс", "gismeteo": "Gismeteo", "openmeteo": "Open-Meteo"}
+REGIONAL = {"nws": ("NWS", nws), "eccc": ("ECCC", eccc)}
+BASE_SOURCES = ("yandex", "gismeteo", "openmeteo")
+ORDER = (*BASE_SOURCES[:2], *REGIONAL, "openmeteo")
+LABELS = {"yandex": "Яндекс", "gismeteo": "Gismeteo", "openmeteo": "Open-Meteo",
+          **{key: label for key, (label, _) in REGIONAL.items()}}
 
 
 def _lock(key: str) -> asyncio.Lock:
@@ -220,8 +223,14 @@ async def _build(place: Place, key: str) -> Weather:
     async with client() as c:
         if place.ad_hoc:
             ya = gm = (None, "нет подключения")
-            om_raw = await openmeteo.fetch(c, place)
+            adapters = {k: adapter for k, (_, adapter) in REGIONAL.items()
+                        if adapter.covers(place)}
+            om_raw, *regional = await asyncio.gather(
+                openmeteo.fetch(c, place),
+                *(_fetch_regional(c, place, key, adapter) for key, adapter in adapters.items()),
+            )
         else:
+            adapters, regional = {}, []
             ya, gm, om_raw = await asyncio.gather(
                 _yandex(c, place),
                 fetch_gismeteo(place, today=local_now(place.tz).date()),
@@ -234,8 +243,19 @@ async def _build(place: Place, key: str) -> Weather:
     # Likewise its zone: asked for with `timezone=auto`, read back here, before
     # anything below interprets an hour label against it.
     resolved = (om_raw or {}).get("timezone") if place.ad_hoc else None
-    if isinstance(resolved, str) and _known_zone(resolved):
-        place.tz = resolved
+    trusted_tz = resolved if isinstance(resolved, str) and _known_zone(resolved) else None
+    for (provider, adapter), (raw, error) in zip(adapters.items(), regional, strict=True):
+        if raw is None and error is None:
+            continue
+        view = SourceView(key=provider, label=LABELS[provider], reason=_reason(error))
+        if error:
+            view.detail.append(error)
+        else:
+            view, hint = _view_from_regional(view, adapter, raw, place, now, trusted_tz)
+            trusted_tz = trusted_tz or hint
+        weather.sources[provider] = view
+    if trusted_tz:
+        place.tz = trusted_tz
 
     weather.sources["yandex"] = _safely(
         "yandex", _view_from_scrape, "yandex", ya, previous, place.tz)
@@ -254,7 +274,7 @@ async def _build(place: Place, key: str) -> Weather:
     if weather.sources["gismeteo"].available and route is not None:
         weather.health.detail.append(f"gismeteo via {label_route(route)}")
 
-    available = [k for k in ORDER if weather.sources[k].available]
+    available = [k for k in ORDER if k in weather.sources and weather.sources[k].available]
     if not available:
         down = _all_down(weather, previous)
         _down.put(key, down)
@@ -314,6 +334,50 @@ async def _yandex(c: httpx2.AsyncClient, place: Place):
     except Exception as e:
         log.warning("yandex fetch error: %s", e)
         return None, str(e)
+
+
+async def _fetch_regional(c, place: Place, key: str, adapter):
+    try:
+        async with asyncio.timeout(5):
+            return await adapter.fetch(c, place), None
+    except TimeoutError:
+        log.warning("%s request timed out", key)
+        return None, "timeout"
+    except Exception as error:
+        log.warning("%s request failed: %s", key, error)
+        return None, str(error)
+
+
+def _view_from_regional(view: SourceView, adapter, raw, place: Place,
+                        now: dt.datetime, tz: str | None) -> tuple[SourceView, str | None]:
+    try:
+        parsed = adapter.parse(raw, place, now, tz)
+        rep = Report()
+        cur = validate_current(parsed.current, rep)
+        hours = check_series(parsed.hourly, rep)
+        days = validate_days(parsed.daily, rep)
+        check_daily_series(days, rep)
+        if parsed.estimated:
+            today = now.astimezone(ZoneInfo(parsed.timezone)).date().isoformat()
+            check_coherence(cur, hours, [day for day in days if day.date == today],
+                            rep, parsed.timezone)
+        if cur is None or cur.temp_c is None:
+            raise ParseError("current temperature did not pass validation")
+        view.current = cur
+        view.daily = days
+        # Observations and predictions are distinct. An observation may belong
+        # to the previous hour, so trim against the server's current hour.
+        view.hourly = align_to_now(hours, cur, int(now.timestamp()), parsed.timezone)
+        view.current_forecast = True if parsed.estimated else None
+        view.available, view.reason = True, None
+        view.provenance = {"temp_c": 1}
+        view.dropped_fields, view.warnings = rep.dropped, list(rep.warnings)
+        return view, parsed.timezone
+    except Exception as error:
+        view.reason = "не прочиталось"
+        view.detail.append(f"{type(error).__name__}: {error}")
+        log.warning("%s forecast rejected: %s", view.key, error)
+        return view, None
 
 
 def _view_from_scrape(key: str, result, previous, tz: str = "UTC") -> SourceView:
@@ -443,7 +507,7 @@ def _view_from_openmeteo(raw, tz: str = "UTC") -> SourceView:
 def _record_divergence(w: Weather) -> None:
     """Pairwise temperature deltas, for the record and nothing else."""
     keys = [k for k in ORDER
-            if w.sources[k].available and w.sources[k].current
+            if k in w.sources and w.sources[k].available and w.sources[k].current
             and w.sources[k].current.temp_c is not None]
     for i, a in enumerate(keys):
         for b in keys[i + 1:]:
@@ -461,7 +525,7 @@ def _refused(place: Place, previous) -> Weather:
     outage -- and nothing goes upstream. Never cached."""
     w = Weather(place=place, health=Health(),
                 fetched_at=dt.datetime.now(dt.UTC).isoformat(timespec="seconds"))
-    for k in ORDER:
+    for k in BASE_SOURCES:
         w.sources[k] = SourceView(key=k, label=LABELS[k], reason="слишком часто")
     if previous is not None:
         return _all_down(w, previous)

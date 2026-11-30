@@ -439,6 +439,9 @@ app/
     yandex_day.py    one day, deeper — fetched only when you open one
     gismeteo.py      id registry, M.state, typed attrs
     openmeteo.py     the JSON API; no key
+    regional.py       shared values and contract helpers for regional feeds
+    nws.py            US point routing and hourly forecasts
+    eccc.py           Canadian City Page Weather by verified city ID
     geocode.py       text city search
 frontend/src/        Svelte components, TypeScript controllers and generated API types
 static/              shell, service worker, artwork, icons and compiled app.js

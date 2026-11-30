@@ -27,11 +27,11 @@ export interface PlaceChoice {
 
 export const BASE = (window.YW_BASE || '') + '/';
 export const PRECISION = window.YW_PRECISION || 2;
-export const SOURCES: readonly SourceKey[] =
-  window.YW_SOURCES?.filter(isSourceKey) || ['yandex', 'gismeteo', 'openmeteo'];
+const SUPPORTED: readonly SourceKey[] = ['yandex', 'gismeteo', 'nws', 'eccc', 'openmeteo'];
+export const SOURCES: readonly SourceKey[] = window.YW_SOURCES?.filter(isSourceKey) || SUPPORTED;
 
 export function isSourceKey(value: unknown): value is SourceKey {
-  return value === 'yandex' || value === 'gismeteo' || value === 'openmeteo';
+  return SUPPORTED.includes(value as SourceKey);
 }
 
 export function placeQuery(place: PlaceChoice | null | undefined): URLSearchParams {
