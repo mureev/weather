@@ -132,6 +132,7 @@ async def source_licence(provider: str):
     url = {
         "eccc": "https://eccc-msc.github.io/open-data/licence/readme_en/",
         "dwd": "https://www.dwd.de/copyright",
+        "metno": "https://docs.api.met.no/doc/License.html",
     }.get(provider)
     if url is None:
         raise HTTPException(404, "Unknown provider")

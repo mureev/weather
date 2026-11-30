@@ -200,13 +200,13 @@ class TestWeatherEndpoint:
             pytest.fail("an unconfigured source was asked for a global city")
 
         async def forecast(*_a, **_kw):
-            return {"timezone": "Pacific/Palau", "utc_offset_seconds": 32400,
+            return {"timezone": "Asia/Thimphu", "utc_offset_seconds": 21600,
                     "current": {"time": "2026-11-15T17:00", "temperature_2m": 13.0}}
 
         monkeypatch.setattr(openmeteo, "fetch", forecast)
         monkeypatch.setattr(service, "_yandex", unexpected)
         monkeypatch.setattr(service, "fetch_gismeteo", unexpected)
-        response = client_.get("/weather/api/weather?lat=7.50&lon=134.62&exact=true")
+        response = client_.get("/weather/api/weather?lat=27.47&lon=89.64&exact=true")
         assert response.status_code == 200
         forecast = response.json()
         assert forecast["selected"] == "openmeteo"

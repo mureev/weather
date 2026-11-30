@@ -3188,6 +3188,26 @@ the previous request budget.
 produce misleading local conditions. Use a provider's direct point service
 when it supplies independently verified location, timezone and forecast data.
 
+## 68. Add MET Norway as an optional second feed in Oceania
+
+Use Locationforecast by coordinates in a regional rollout covering Oceania.
+The global model is operated by ECMWF. This adds a separately operated
+delivery path. Observations and a same-lead-time comparison would be needed
+to rank forecast accuracy. Prefer the existing default where it is working.
+
+Keep HTTP responses through Expires, revalidate with If-Modified-Since,
+and back off when the service returns 429. Keep hourly data separate from
+the six-hour samples used for local daily ranges. Display these ranges as
+sampled and attribute the data and license beside the source selector.
+The weekly canary checks both DWD and MET Norway in Wellington in the same
+request. The general regional probe also checks MET Norway in Ngerulmud.
+
+**What would reverse it.** Narrow the rollout if the grid cannot reliably
+represent island locations. Change the preferred provider when a
+comparison against local observations demonstrates a consistent benefit.
+
+[Locationforecast](https://docs.api.met.no/doc/locationforecast/datamodel) · [API terms](https://docs.api.met.no/doc/TermsOfService)
+
 ## Traps that cost real time
 
 Kept because each was invisible until it wasn't.

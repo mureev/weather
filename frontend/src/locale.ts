@@ -109,6 +109,7 @@ const STR: Record<string, readonly [string, string]> = {
   placeTimedOut: ['Долгий ответ · %1', 'Request timed out · %1'],
   placeRetry: ['Повторить', 'Try again'],
   sources: ['Источники прогноза', 'Forecast sources'],
+  sampledRange: ['Дневной диапазон по отсчётам', 'Daily range from samples'],
   locating: ['Определяем местоположение…', 'Finding your location…'],
   myLoc: ['Моё местоположение', 'My location'],
   nearby: ['Рядом', 'Nearby'],

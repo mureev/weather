@@ -47,7 +47,7 @@ from .http import client
 from .models import Day, Health, ParseError, Place, SourceView, Status, Weather
 from .routing import fetch_gismeteo, label_route, sticky_route
 from .series import align_to_now
-from .sources import dwd, eccc, nws, openmeteo, yandex_day, yandex_html
+from .sources import dwd, eccc, metno, nws, openmeteo, yandex_day, yandex_html
 from .sun import hour_times, is_night, light_schedule, local_now, nightify, zone
 from .validation import (
     Report,
@@ -101,9 +101,10 @@ cold = Budget(settings.cold_fetches_per_hour)
 
 # Preference order. The first available one is what a fresh install shows;
 # after that the choice is the user's and lives in localStorage.
-REGIONAL = {"nws": ("NWS", nws), "eccc": ("ECCC", eccc), "dwd": ("DWD", dwd)}
+REGIONAL = {"nws": ("NWS", nws), "eccc": ("ECCC", eccc), "dwd": ("DWD", dwd),
+            "metno": ("MET Norway", metno)}
 BASE_SOURCES = ("yandex", "gismeteo", "openmeteo")
-ORDER = (*BASE_SOURCES[:2], *REGIONAL, "openmeteo")
+ORDER = (*BASE_SOURCES[:2], "nws", "eccc", "dwd", "openmeteo", "metno")
 LABELS = {"yandex": "Яндекс", "gismeteo": "Gismeteo", "openmeteo": "Open-Meteo",
           **{key: label for key, (label, _) in REGIONAL.items()}}
 

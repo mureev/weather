@@ -50,6 +50,10 @@ archive and a nearby grid agree on location, elevation, local time and
 forecast continuity. The choice works for city search and coordinates,
 including places outside the capital directory. Verified sites and recent
 local timezone matches let DWD serve during an Open-Meteo outage.
+In Oceania, Weather also requests MET Norway's Locationforecast by
+coordinates. It uses the publisher's hourly rows for the hourly strip and
+derives local daily ranges from the available samples. The provider's
+later six-hour samples are used only for those daily ranges.
 
 | source | current | hourly | 10-day | per-day detail | nowcast | any city? |
 |---|---|---|---|---|---|---|
@@ -461,6 +465,7 @@ app/
     regional.py       shared values and contract helpers for regional feeds
     nws.py            US point routing and hourly forecasts
     dwd.py            station forecasts from bounded MOSMIX archives
+    metno.py          MET Norway point forecasts with HTTP cache revalidation
     eccc.py           Canadian City Page Weather by verified city ID
     geocode.py       text city search
 frontend/src/        Svelte components, TypeScript controllers and generated API types

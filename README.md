@@ -13,6 +13,12 @@ An illustrated, self-hosted weather app for iPhone and the web. Find a city worl
 - **Sources by city.** Weather checks published forecast coverage when you choose a location. NWS checks its grid, and DWD looks for a suitable nearby station. Open-Meteo supports worldwide coordinates. Yandex Weather, Gismeteo and ECCC appear where their city routes are connected.
 - **Twenty illustrated scenes.** Local daylight and weather choose the scene. The interface follows the device’s light or dark appearance and supports English and Russian. The installed PWA can reopen with the last forecast and cached artwork.
 
+In Oceania Weather also offers data from MET Norway. Weather groups the
+available temperature samples into local daily ranges and uses its own
+icons. [Locationforecast](https://docs.api.met.no/doc/locationforecast/HowTO) ·
+[Licensing](https://docs.api.met.no/doc/License.html) ·
+[API terms](https://docs.api.met.no/doc/TermsOfService)
+
 ![Three scenes from Weather showing morning fog, a thunderstorm and snowfall](docs/weather-scenes.webp)
 
 Bookmark cities in the picker to keep them in **My cities**. The list stays on the device.

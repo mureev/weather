@@ -27,7 +27,7 @@ export interface PlaceChoice {
 
 export const BASE = (window.YW_BASE || '') + '/';
 export const PRECISION = window.YW_PRECISION || 2;
-const SUPPORTED: readonly SourceKey[] = ['yandex', 'gismeteo', 'nws', 'eccc', 'dwd', 'openmeteo'];
+const SUPPORTED: readonly SourceKey[] = ['yandex', 'gismeteo', 'nws', 'eccc', 'dwd', 'openmeteo', 'metno'];
 export const SOURCES: readonly SourceKey[] = window.YW_SOURCES?.filter(isSourceKey) || SUPPORTED;
 
 export function isSourceKey(value: unknown): value is SourceKey {

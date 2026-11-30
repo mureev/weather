@@ -36,7 +36,7 @@ def city_routes() -> list[dict]:
                     # successful geographic check and forecast prove the route.
                     unverified_nws = key == "nws" and (place.lat, place.lon) not in verified_nws
                     unverified_dwd = key == "dwd" and not dwd.station_for(place).timezone
-                    eligible = candidates if unverified_nws or unverified_dwd else sources
+                    eligible = candidates if unverified_nws or unverified_dwd or key == "metno" else sources
                     eligible.append(key)
         routes.append({
             "city": row["name_en"],

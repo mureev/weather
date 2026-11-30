@@ -46,6 +46,7 @@ class Point:
     tz: str
     coords: tuple[float, float]
     allowed_drops: tuple[str, ...] = ()
+    extra_providers: tuple[str, ...] = ()
 
     def query(self) -> str:
         lat, lon = self.coords
@@ -132,7 +133,7 @@ REGIONAL_ANCHORS = (
     (Point("Iqaluit", "America/Iqaluit", (63.75, -68.52)), "eccc"),
     (Point("Berlin", "Europe/Berlin", (52.52, 13.41)), "dwd"),
     (Point("Brasília", "America/Sao_Paulo", (-15.78, -47.93)), "dwd"),
-    (Point("Wellington", "Pacific/Auckland", (-41.29, 174.78)), "dwd"),
+    (Point("Wellington", "Pacific/Auckland", (-41.29, 174.78), extra_providers=("metno",)), "dwd"),
     (Point("Dakar", "Africa/Dakar", (14.69, -17.44)), "dwd"),
     (Point("Kathmandu", "Asia/Kathmandu", (27.72, 85.32)), "dwd"),
     (Point("Windsor", "America/Toronto", (42.31, -83.04)), None),
@@ -142,6 +143,7 @@ REGIONAL = (
     (Point("Honolulu", "Pacific/Honolulu", (21.31, -157.86)), "nws"),
     (Point("Nairobi", "Africa/Nairobi", (-1.29, 36.82)), "dwd"),
     (Point("Seoul", "Asia/Seoul", (37.57, 126.98)), "dwd"),
+    (Point("Ngerulmud", "Pacific/Palau", (7.50, 134.62)), "metno"),
 )
 
 
@@ -202,7 +204,7 @@ def check_regional(payload: dict, check: PointCheck, now: dt.datetime) -> list[s
     temperature = current.get("temp_c")
     if type(temperature) not in (int, float) or not math.isfinite(temperature):
         issues.append(f"{key} has no usable current temperature")
-    if bool(source.get("current_forecast")) != (key in ("nws", "dwd")):
+    if bool(source.get("current_forecast")) != (key in ("nws", "dwd", "metno")):
         issues.append(f"{key} has the wrong current-temperature attribution")
 
     epochs = [row.get("at") for row in source["hourly"]]
@@ -226,6 +228,8 @@ def run_point_checks(site: str, timeout: float, checks: tuple[PointCheck, ...]) 
             payload = fetch(site + "/api/weather?" + point.query(), timeout)
             now = dt.datetime.now(dt.UTC)
             problems = check_point(payload, point, now) + check_regional(payload, check, now)
+            for key in point.extra_providers:
+                problems.extend(check_regional(payload, PointCheck(point, key), now))
             if check.survey:
                 for key, source in payload["sources"].items():
                     if key not in EXPECTED_TIER and source.get("available"):

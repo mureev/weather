@@ -6,7 +6,7 @@ from typing import Literal, NotRequired, TypedDict
 
 from .models import Current, Day, Hour, Place, Status
 
-Source = Literal["yandex", "gismeteo", "openmeteo", "nws", "eccc", "dwd"]
+Source = Literal["yandex", "gismeteo", "openmeteo", "nws", "eccc", "dwd", "metno"]
 Region = Literal["EU", "AS", "AF", "AM", "OC"]
 
 

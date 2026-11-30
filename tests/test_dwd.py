@@ -9,7 +9,7 @@ import pytest
 
 from app import cities, service
 from app.models import ParseError
-from app.sources import dwd, openmeteo
+from app.sources import dwd, metno, openmeteo
 
 
 def recording(issued: dt.datetime, station_code: str = "10382", *,
@@ -112,8 +112,12 @@ def test_dwd_discovers_sydney_and_keeps_its_zone_during_a_global_source_outage(m
     async def station_forecast(*_):
         return archive, station
 
+    async def no_met_forecast(*_):
+        return None
+
     monkeypatch.setattr(openmeteo, "fetch", global_forecast)
     monkeypatch.setattr(dwd, "fetch", station_forecast)
+    monkeypatch.setattr(metno, "fetch", no_met_forecast)
     try:
         response = asyncio.run(service.get_weather(place, force=True))
         assert response.sources["dwd"].available
