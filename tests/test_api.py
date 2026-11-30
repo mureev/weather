@@ -131,6 +131,18 @@ class TestWeatherEndpoint:
         assert len(ya["daily"]) == 10
         assert len(ya["hourly"]) == 24
 
+    def test_city_choice_trace_logs_only_a_valid_attempt_and_its_outcome(self, client_, caplog):
+        with caplog.at_level("INFO", logger="yw"):
+            assert client_.get("/weather/api/weather").status_code == 200
+            assert client_.get("/weather/api/weather", headers={
+                "X-Weather-Choice": "arbitrary-input"}).status_code == 200
+            assert client_.get("/weather/api/weather?city=missing-choice", headers={
+                "X-Weather-Choice": "6abca652ba09"}).status_code == 404
+        trace = [r.message for r in caplog.records if r.message.startswith("weather_choice ")]
+        assert len(trace) == 2
+        assert trace[0] == "weather_choice id=6abca652ba09 received"
+        assert trace[1].startswith("weather_choice id=6abca652ba09 status=404 health=- duration_ms=")
+
     def test_every_source_ships_in_one_payload(self, client_):
         """Switching sources must not cost a request -- and, more to the point,
         the three readings have to be from the same moment or comparing them

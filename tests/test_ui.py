@@ -2401,6 +2401,93 @@ class TestEachAnswerBelongsToItsQuestion:
         }""")
         pg.wait_for_function("() => state.data.place.slug === 'kazan'")
 
+    def test_failed_city_choice_stays_visible_and_can_be_retried(self, quiet):
+        ctx, pg = quiet
+        forecast = pg.evaluate("structuredClone(state.data)")
+        forecast["place"] = {"slug": "@6.45,3.39", "name": "6.45, 3.39", "ad_hoc": True,
+                             "lat": 6.45, "lon": 3.39, "tz": "Africa/Lagos"}
+        lagos = {"slug": "lagos@6.45,3.39", "name": "Лагос", "name_en": "Lagos",
+                 "lat": 6.45, "lon": 3.39}
+        # Lagos is deep in a scrollable list. Feedback at the start of that
+        # list used to be invisible while the previous forecast stayed put.
+        directory = [{**lagos, "slug": f"city-{i}", "name": f"Город {i:02}"} for i in range(36)]
+        ctx.route("**/api/cities?region=AF", lambda route: _json(route, {
+            "capitals": [*directory, lagos], "cities": []}))
+        attempts = []
+
+        def weather(route):
+            attempts.append(route.request.headers.get("x-weather-choice", ""))
+            if len(attempts) == 1:
+                route.fulfill(status=503, content_type="text/html", body="unavailable")
+            else:
+                _json(route, forecast)
+
+        ctx.route("**/api/weather?lat=6.45&lon=3.39&exact=true", weather)
+        pg.evaluate("window.__slow['lat=6.45&lon=3.39'] = 500; 0")
+        pg.locator("#btn-place").click()
+        pg.locator("#place-region").select_option("AF")
+        row = pg.get_by_role("button", name="Лагос", exact=True)
+        row.click()
+        status = pg.locator("#place-feedback")
+        assert pg.evaluate("""() => {
+          const status = document.getElementById('place-feedback').getBoundingClientRect();
+          const list = document.getElementById('screen-body').getBoundingClientRect();
+          return status.top >= list.top && status.bottom <= Math.min(list.bottom, innerHeight);
+        }""")
+        assert "Лагос" in status.inner_text()
+        retry = pg.get_by_role("button", name="Повторить", exact=True)
+        retry.wait_for()
+        assert pg.locator("#city").inner_text() == "Йошкар-Ола"
+        retry.click()
+        pg.wait_for_function("() => document.getElementById('city').textContent === 'Лагос'")
+        pg.locator("#screen").wait_for(state="hidden")
+        assert len(set(attempts)) == 2 and all(re.fullmatch(r"[a-f0-9]{12}", x) for x in attempts)
+        assert pg.evaluate("YW_DIAGNOSTICS.placeAttempts().map(item => item.result)") == [
+            "applied", "http-503"]
+
+    def test_dismissing_a_pending_city_choice_cancels_it(self, quiet):
+        _, pg = quiet
+        pg.evaluate("window.__slow['city=kazan$'] = 600; 0")
+        pg.locator("#btn-place").click()
+        pg.locator('li[data-slug="kazan"] .nm').click()
+        pg.locator("#close").click()
+        pg.locator("#screen").wait_for(state="hidden")
+        pg.wait_for_timeout(750)
+        assert pg.locator("#city").inner_text() == "Йошкар-Ола"
+        assert pg.evaluate("YW_DIAGNOSTICS.placeAttempts()[0].result") == "cancelled"
+
+    def test_forecast_redraw_does_not_swallow_a_city_tap(self, quiet):
+        _, pg = quiet
+        pg.locator("#btn-place").click()
+        row = pg.locator('li[data-slug="kazan"] .nm')
+        row.hover()
+        box = row.bounding_box()
+        pg.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        pg.mouse.down()
+        pg.evaluate("render(state.data)")
+        pg.mouse.up()
+        assert pg.evaluate("YW_DIAGNOSTICS.placeAttempts().length") == 1
+        pg.wait_for_function("() => document.getElementById('city').textContent === 'Казань'")
+
+    def test_pending_city_choice_has_a_deadline(self, quiet):
+        _, pg = quiet
+        pg.clock.install(time=FIXTURE_NOW)
+        pg.evaluate("""() => {
+          const fetchForecast = window.fetch;
+          window.fetch = (input, options) => String(input).endsWith('city=kazan')
+            ? new Promise((_, reject) => {
+                options.signal.addEventListener('abort', () => reject(options.signal.reason), {once:true});
+              })
+            : fetchForecast(input, options);
+        }""")
+        pg.locator("#btn-place").click()
+        pg.locator('li[data-slug="kazan"] .nm').click()
+        pg.clock.fast_forward(26_000)
+        pg.get_by_role("button", name="Повторить", exact=True).wait_for()
+        assert pg.locator("#place-feedback").inner_text() == "Долгий ответ · Казань"
+        assert pg.locator("#city").inner_text() == "Йошкар-Ола"
+        assert pg.evaluate("YW_DIAGNOSTICS.placeAttempts()[0].result") == "timed-out"
+
     def test_delayed_gps_cannot_dismiss_a_different_sheet(self, quiet):
         _, pg = quiet
         pg.evaluate("""() => {

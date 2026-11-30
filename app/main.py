@@ -19,6 +19,7 @@ import hmac
 import json
 import logging
 import mimetypes
+import re
 import time
 from dataclasses import asdict
 from pathlib import Path
@@ -165,11 +166,30 @@ async def weather(request: Request,
     and the caller keeps a copy to hand the next visitor.
     """
     token = _has_token(request)
-    place = _resolve(city, lat, lon, exact=exact)
-    w = await get_weather(place, force=force and token)
-    status = 200 if w.health.status is not Status.DOWN else 503
-    return JSONResponse(w.to_dict(detail=token), status_code=status,
-                        headers={"Cache-Control": "no-store" if token else "no-cache"})
+    # A fresh ID per explicit tap joins a report on the device to these log
+    # lines. Keep the trace to the validated ID, response outcome and timing.
+    choice = request.headers.get("X-Weather-Choice", "")
+    traced = not token and re.fullmatch(r"[a-f0-9]{12}", choice) is not None
+    started = time.monotonic() if traced else 0
+    if traced:
+        log.info("weather_choice id=%s received", choice)
+    status, health = 500, "-"
+    try:
+        place = _resolve(city, lat, lon, exact=exact)
+        w = await get_weather(place, force=force and token)
+        health = w.health.status.value
+        code = 200 if w.health.status is not Status.DOWN else 503
+        response = JSONResponse(w.to_dict(detail=token), status_code=code,
+                                headers={"Cache-Control": "no-store" if token else "no-cache"})
+        status = code
+        return response
+    except HTTPException as error:
+        status = error.status_code
+        raise
+    finally:
+        if traced:
+            log.info("weather_choice id=%s status=%d health=%s duration_ms=%d", choice,
+                     status, health, round((time.monotonic() - started) * 1000))
 
 
 @api.get("/api/day", response_model=DayDetail, responses={204: {"description": "No source detail"}})

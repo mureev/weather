@@ -167,17 +167,8 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
   border-radius:24px 24px 0 0;pointer-events:none;
   background:color-mix(in srgb,var(--bg) 79%,var(--dim));
   box-shadow:inset 0 1px 0 color-mix(in srgb,var(--fg) 12%,transparent)}
-/* **`visibility` is delayed on the way out and instant on the way in**, and
-   writing it as one duration cost the whole first half of the entrance.
-   `transition: visibility 460ms` does not fade anything -- visibility is a
-   discrete property, and WebKit flips it at the midpoint of the duration. So
-   the sheet was invisible for the first 230ms of a 460ms travel and *appeared*
-   a third of the way up the screen, already moving. That is the "pop-up starts
-   from the wrong position" this project chased for weeks and never measured;
-   `static/debug.js` finally caught it on the device, reporting a first visible
-   Y of 533 where 781 was expected -- and 781 - (230/460) x 484 = 539.
-   The delay belongs only on the exit, where it keeps the sheet on screen until
-   it has finished leaving. */
+/* Delay visibility only on exit. WebKit otherwise hid the first half of
+   the entrance (DECISIONS.md §31). */
 .screen{visibility:hidden;transform:translateY(100%);
   transition:transform var(--push-ms) var(--push-ease),
              visibility 0s linear var(--push-ms)}
@@ -186,33 +177,21 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
 /* While a finger is on it the transform is set frame by frame, so the
    transition has to be out of the way or every move is chasing a 460ms ease. */
 .screen.dragging{transition:none}
-/* At the medium detent the content does not scroll: dragging resizes the sheet
-   instead. That is `prefersScrollingExpandsWhenScrolledToEdge`, iOS's default,
-   and it is why the grabber is honest -- at this size the whole surface is a
-   handle. */
+/* At the medium detent, dragging resizes the sheet. */
 .screen[data-detent="mid"] .body{overflow:hidden}
 .sheet-grab{position:absolute;z-index:3;top:0;left:50%;transform:translateX(-50%);
   width:72px;height:24px;display:grid;place-items:center;border-radius:9px}
 .sheet-grab::before{content:'';width:28px;height:3px;border-radius:3px;
   background:var(--dim);opacity:.64}
 .sheet-grab:focus-visible{outline-offset:-4px}
-/* The dimming view. Its opacity is driven from JS so it tracks the drag rather
-   than snapping at the ends -- that coupling is most of the illusion that the
-   sheet is a physical thing being moved. Tapping it dismisses, which is what
-   iOS's non-interactive dimming view does. */
+/* The controller dims the backdrop continuously during a drag. */
 .scrim{position:fixed;inset:0;z-index:55;background:#000;opacity:0;
   visibility:hidden;transition:opacity var(--push-ms) var(--push-ease),
                               visibility 0s linear var(--push-ms)}
 .scrim.open{visibility:visible;
   transition:opacity var(--push-ms) var(--push-ease),visibility 0s}
 .scrim.dragging{transition:none}
-/* The last 56 points of the *viewport*, faded to the colour beyond it.
- *
- * Fixed rather than inside the sheet, and that is not fussiness: at the medium
- * detent the sheet's own bottom edge is somewhere below the fold, so a fade
- * anchored to it would be invisible exactly when it is needed. This one is
- * anchored to the glass. Its job is that no card ever meets the bottom of the
- * view at a hard horizontal edge, at any detent or scroll position. */
+/* Anchor the fade to the viewport. The sheet's bottom can be offscreen. */
 .sheetfade{position:fixed;left:0;right:0;bottom:0;height:var(--sheet-fade);z-index:61;
   pointer-events:none;opacity:0;visibility:hidden;
   background:linear-gradient(to bottom,transparent,var(--bg));
@@ -260,7 +239,12 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
   padding-left:max(14px,env(safe-area-inset-left),calc((100% - var(--col))/2));
   background:linear-gradient(var(--sheet-surface),var(--bg) 40px)}
 .screen .body > :last-child{margin-bottom:0}
-.place-feedback:empty{padding:0}
+.place-feedback{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:8px;
+  justify-content:space-between;background:var(--bg);box-shadow:0 1px var(--line);
+  color:var(--dim);font-size:14px;line-height:1.3}
+.place-feedback:has(#place-feedback:empty){box-shadow:none}
+#place-feedback:not(:empty){padding:12px 4px;overflow-wrap:anywhere}
+#retry-place{min-height:44px;padding:0 6px;color:var(--accent);font-size:14px;font-weight:650;flex:none}
 .screen[data-screen="place"] .navbar{
   min-height:132px;align-items:flex-end;padding-bottom:20px;
   background:linear-gradient(90deg,#101d3370,transparent 78%),

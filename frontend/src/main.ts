@@ -1,3 +1,4 @@
+import { flushSync } from 'svelte';
 import { BASE, isSourceKey, placeQuery, PRECISION, readJson, request } from './api';
 import type { City, Day, Forecast, ForecastSource, Hour, PlaceChoice, Region, SearchCity } from './api';
 import { refreshHeroArt, retryHeroArt, warmHeroArt, weatherScene } from './art';
@@ -7,6 +8,10 @@ import { bindSheets, current, dragging, dragBelongsToSheet, goDetent, openScreen
 import type { ScreenName, ScreenSpec } from './sheets';
 import { cityHour, cityToday, dayLabel, dayOn, forecastTitle, hourOf, hoursOn, pickSource, precipitationMessage } from './forecast';
 import { ago, COND, EN, fmtT, LANG, placeName, STR, t, tf } from './locale';
+import { beginPlaceAttempt, placeAttempts } from './place-attempts';
+import type { PlaceResult } from './place-attempts';
+import { createPlaceResults } from './place-results.svelte';
+import type { PlaceResultsData } from './place-results.svelte';
 import { LS, readings, recentPlaces, rememberForecast, rememberPlace, rememberReading, restoreForecast, restoreSavedPlaces, savedPlaces, saveReadings, state, setUnit, toggleSavedPlace, units } from './storage';
 import DayScreen from './components/DayScreen.svelte';
 import ForecastContent from './components/ForecastContent.svelte';
@@ -123,18 +128,24 @@ function renderHealth(d: Partial<Forecast>, view: ForecastSource | null) {
 let loading = 0;
 let asked: PlaceChoice | null = null;
 
-async function load(place?: PlaceChoice) {
+async function load(place?: PlaceChoice, choice?: { id: string; signal: AbortSignal }):
+Promise<PlaceResult | undefined> {
   if (!place && asked) return;
   if (place) asked = place;
   const want = place || state.place;
   const mine = ++loading;
+  const previous = { place: state.place, data: state.data };
+  let failure: PlaceResult = 'network';
   try {
-    const r = await request('/api/weather', placeQuery(want));
+    const options = choice && { signal: choice.signal, headers: { 'X-Weather-Choice': choice.id } };
+    const r = await request('/api/weather', placeQuery(want), options);
+    failure = r.ok ? 'invalid-response' : `http-${r.status}`;
     const d = await readJson('/api/weather', r);
     if (mine !== loading) return;
-    if (!r.ok || !d.sources) {
-      if (!state.data || !state.data.sources) renderError(d);
-      return false;
+    if (choice?.signal.aborted) return 'timed-out';
+    if (!r.ok || !d.sources || (choice && !activeWeather(d))) {
+      if (!state.data?.sources) renderError(d);
+      return failure;
     }
     state.place = want;
     state.data = d;
@@ -146,14 +157,19 @@ async function load(place?: PlaceChoice) {
                       lat: d.place.lat, lon: d.place.lon,
                       adhoc: !!d.place.ad_hoc };
     }
+    failure = 'render-error';
+    render(d);
     if (place && state.place && !state.place.gps) rememberPlace(state.place);
     rememberForecast(state.place, d);
-    render(d);
-    return true;
-  } catch (e) {
+    return 'applied';
+  } catch {
     if (mine !== loading) return;
-    if (!state.data) renderError(null);
-    return false;
+    if (choice?.signal.aborted) return 'timed-out';
+    if (failure === 'render-error') {
+      Object.assign(state, previous);
+      try { render(previous.data); } catch { renderError(null); }
+    } else if (!state.data) renderError(null);
+    return failure;
   } finally {
     if (mine === loading) asked = null;
   }
@@ -172,22 +188,57 @@ async function load(place?: PlaceChoice) {
  * would want. The server rounds again.
  */
 let placeRequest = 0;
+let pendingPlace: { slug: string; cancel: () => void } | null = null;
+let failedPlace: PlaceChoice | null = null;
+const PLACE_TIMEOUT = 25_000;
+
+function showPlaceFeedback(message: string, retry = false) {
+  $('place-feedback').textContent = message;
+  $('retry-place').hidden = !retry;
+}
+
+function cancelPlaceChoice() {
+  pendingPlace?.cancel();
+  pendingPlace = null;
+  failedPlace = null;
+}
 
 async function selectPlace(place: PlaceChoice) {
+  if (pendingPlace?.slug === place.slug) return;
   const picker = current;
-  const request = ++placeRequest;
-  $('place-feedback').textContent = t('placeLoading');
-  const ok = await load(place);
-  if (current !== picker || request !== placeRequest) return;
-  if (ok) pop();
-  else if (ok === false) $('place-feedback').textContent = t('placeFailed');
+  ++placeRequest;
+  cancelPlaceChoice();
+  const attempt = beginPlaceAttempt();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), PLACE_TIMEOUT);
+  const pending = { slug: place.slug, cancel: () => {
+    clearTimeout(timer);
+    controller.abort();
+    attempt.finish('cancelled');
+  } };
+  pendingPlace = pending;
+  const name = place.gps ? t('myLoc') : placeName(place);
+  if (document.activeElement === $('q')) $('q').blur();
+  if (document.activeElement === $('retry-place')) $('screen-title').focus({ preventScroll: true });
+  showPlaceFeedback(tf('placeLoading', name));
+  const result = await load(place, { id: attempt.id, signal: controller.signal });
+  clearTimeout(timer);
+  if (current !== picker || pendingPlace !== pending) return;
+  pendingPlace = null;
+  attempt.finish(result ?? 'cancelled');
+  if (result === 'applied') { pop(); return; }
+  failedPlace = place;
+  const message = result === 'timed-out' ? 'placeTimedOut'
+    : result === 'network' ? 'placeNetwork' : 'placeFailed';
+  showPlaceFeedback(tf(message, name), true);
 }
 
 function useGeolocation() {
   if (!navigator.geolocation) { alert(t('geoNone')); return; }
   const picker = current;
   const request = ++placeRequest;
-  $('place-feedback').textContent = t('locating');
+  cancelPlaceChoice();
+  showPlaceFeedback(t('locating'));
   navigator.geolocation.getCurrentPosition(
     (pos) => {
       if (current !== picker || request !== placeRequest) return;
@@ -197,7 +248,7 @@ function useGeolocation() {
     },
     (err) => {
       if (current === picker && request === placeRequest) {
-        $('place-feedback').textContent = t(err.code === 1 ? 'geoDenied' : 'geoFail');
+        showPlaceFeedback(t(err.code === 1 ? 'geoDenied' : 'geoFail'));
       }
     },
     { enableHighAccuracy: false, timeout: 10000, maximumAge: 600000 }
@@ -232,6 +283,7 @@ let searchRequest = 0;
 let searchMessage = '';
 let lastQuery = '';
 let refreshingCities = false;
+let placeResults: { target: HTMLElement; model: ReturnType<typeof createPlaceResults> } | null = null;
 
 function keepReading(place: PlaceChoice, forecast: Forecast): boolean {
   const key = pickSource(forecast);
@@ -282,13 +334,22 @@ function refreshPlaceList() {
   const bookmarked = new Set(saved.map(p => p.slug));
   const recent = recentPlaces().filter(p => !bookmarked.has(p.slug));
   const seen = new Set([...bookmarked, ...recent.map(p => p.slug)]);
-  show(list, PlaceResults, { cities: savedCities.filter(p => !seen.has(p.slug)),
+  const data: PlaceResultsData = { cities: savedCities.filter(p => !seen.has(p.slug)),
     capitals: region ? regionalCapitals.filter(p => !bookmarked.has(p.slug))
       : capitals.filter(p => !seen.has(p.slug)), recent, saved, found,
-    searching: lastQuery.trim().length >= 2, message: searchMessage, readings, refreshingCities,
-    chosen: state.place?.slug, gps: !!state.place?.gps, region, regionMessage });
+    searching: lastQuery.trim().length >= 2, message: searchMessage, readings: { ...readings }, refreshingCities,
+    chosen: state.place?.slug, gps: !!state.place?.gps, region, regionMessage };
+  const previous = placeResults;
+  if (previous?.target === list) {
+    // Keep the row that is under the pointer alive during a background update.
+    flushSync(() => previous.model.update(data));
+  } else {
+    const model = createPlaceResults(data);
+    placeResults = { target: list, model };
+    show(list, PlaceResults, { model });
+  }
 
-  if (active) {
+  if (active && !active.isConnected) {
     const key = row && Object.keys(row)[0];
     const bookmark = (active as HTMLElement).dataset.bookmark;
     const replacement = bookmark
@@ -517,7 +578,13 @@ function boot() {
   try { if (state.data) render(state.data); } catch { /* an older cache may be incomplete */ }
 
   loadCities();
-  bindSheets(screenSpec, (name) => { if (name === 'place') resetSearch(); });
+  bindSheets(screenSpec, (name) => {
+    if (name !== 'place') return;
+    cancelPlaceChoice();
+    placeResults = null;
+    resetSearch();
+  });
+  if (window.YW_DIAGNOSTICS) window.YW_DIAGNOSTICS.placeAttempts = placeAttempts;
   if (state.place || state.data) {
     void load();
   } else {
@@ -548,6 +615,7 @@ function boot() {
   // everything inside it is rebuilt on every render.
   $('screen').addEventListener('click', (e) => {
     if (!(e.target instanceof Element)) return;
+    if (e.target.closest('#retry-place') && failedPlace) { void selectPlace(failedPlace); return; }
     if (e.target.closest('[data-act="geo"]')) { useGeolocation(); return; }
     if (e.target.closest('#refresh-cities')) { void refreshSavedCities(); return; }
     const src = e.target.closest('.src');
@@ -568,13 +636,13 @@ function boot() {
     if (!place) return;
     if (e.target.closest('.bookmark')) {
       const result = toggleSavedPlace(place);
-      if (result === 'full') $('place-feedback').textContent = t('savedFull');
+      if (result === 'full' && !pendingPlace && !failedPlace) showPlaceFeedback(t('savedFull'));
       else if (result) {
         if (result === 'saved' && state.place?.slug === place.slug && state.data) {
           keepReading(place, state.data);
           saveReadings();
         }
-        $('place-feedback').textContent = '';
+        if (!pendingPlace && !failedPlace) showPlaceFeedback('');
         $('saved-status').textContent = tf(result === 'saved' ? 'citySaved' : 'cityRemoved',
                                             placeName(place));
         refreshPlaceList();

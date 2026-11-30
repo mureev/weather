@@ -71,6 +71,20 @@ the answers by GeoNames ID, ranks matches ahead of prefixes, and accepts a
 country or region qualifier after a comma. City search preserves a reserve in
 the shared cold-fetch budget for forecast requests.
 
+The city picker keeps its rows mounted during forecast refreshes so a refresh
+between pointer down and up cannot swallow a selection. An explicit choice
+gets a visible loading state and a 25-second deadline. On failure the current
+forecast stays in place and the picker offers to retry the requested city.
+Closing the picker or choosing a different city cancels the pending choice.
+
+For an incident on a device, tap the build hash in the footer. The diagnostic
+shows up to five city attempts from the past day with an ID, result and
+elapsed time. The same ID travels in `X-Weather-Choice` on the forecast
+request. Server logs under `weather_choice` record when the request arrived,
+its status, forecast health and elapsed time. The new records contain no
+city names, searches, coordinates or persistent identifiers. The browser
+result, including a failure before any request arrived, stays on the device.
+
 The bundled [directory](../app/capitals.json) is adapted from the
 [GeoNames cities15000 and alternate names exports](https://download.geonames.org/export/dump/)
 under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). It includes the

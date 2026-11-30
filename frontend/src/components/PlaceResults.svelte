@@ -1,17 +1,14 @@
 <script lang="ts">
-  import type { City, PlaceChoice, Region, SearchCity } from '../api';
+  import type { PlaceChoice, Region } from '../api';
+  import type { createPlaceResults } from '../place-results.svelte';
   import { units } from '../storage';
-  import type { SavedReading } from '../storage';
   import Icon from './Icon.svelte';
   import { EN, LOCALE, fmtT, placeName, t, tf } from '../locale';
 
   const regions: Region[] = ['EU', 'AS', 'AF', 'AM', 'OC'];
-  let { cities, capitals, recent, saved, found, searching, message, chosen, gps, region, regionMessage, readings, refreshingCities }: {
-    cities: City[]; capitals: SearchCity[]; recent: PlaceChoice[]; saved: PlaceChoice[]; found: SearchCity[];
-    searching: boolean; message: string; chosen?: string; gps: boolean;
-    region: Region | ''; regionMessage: string;
-    readings: Record<string, SavedReading>; refreshingCities: boolean;
-  } = $props();
+  let { model }: { model: ReturnType<typeof createPlaceResults> } = $props();
+  let { cities, capitals, recent, saved, found, searching, message, chosen, gps, region,
+        regionMessage, readings, refreshingCities } = $derived(model.data);
 
   function updatedAt(at: string) {
     const date = new Date(at);
@@ -57,7 +54,7 @@
   {#if found.length}
     <h3>{t('found')}</h3>
     <ul class="group">
-      {#each found as city, index}
+      {#each found as city, index (`${city.slug}:${index}`)}
         {@render row(city, 'find', index)}
       {/each}
     </ul>

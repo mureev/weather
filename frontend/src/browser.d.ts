@@ -6,6 +6,7 @@ interface Window {
   YW_BUILD?: string;
   YW_DIAGNOSTICS?: {
     handleDialogKeys(event: KeyboardEvent, dismiss: () => void): void;
+    placeAttempts?: typeof import('./place-attempts').placeAttempts;
   };
 }
 

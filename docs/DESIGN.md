@@ -36,6 +36,8 @@ Use this guide before changing the forecast, sheets, illustrations or icons. The
   Put saved weather and its temperature unit at the trailing edge of its row, with the actual update
   time beneath the reading. Keep the refresh action on the saved section's
   heading. The region control filters the directory in place. Use single rows for cities, with a country or region below the name. Mark the selected city, give names room to wrap, and keep scrolling and the on-screen keyboard independent of the forecast behind the sheet.
+  During a city change, keep one named status in view above the scrolling
+  list. A failed change puts the retry action beside that status.
 - **Install offer.** Align the compact row with the plot and daily list. Use the app icon, a clear action and an independent dismissal target. In Safari, keep the guide to three ordered steps with action headings, brief location hints and recognizable Safari symbols. Size the sheet to its content within the available viewport and leave room below the last line for the bottom fade.
 - **Icons.** Keep the two-lobed cloud and flat base, warm sun disc, simple moon and short precipitation marks. Use consistent optical weight at hourly and daily sizes. The install icon uses the sun-and-cloud silhouette against a dusk field. Keep it in sync with the manifest, Apple touch icon and install guide.
 

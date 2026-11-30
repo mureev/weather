@@ -201,6 +201,9 @@
   function environment() {
     const vv = window.visualViewport;
     say(INFO, 'сборка', window.YW_BUILD || '-');
+    for (const { id, at, ms, result } of window.YW_DIAGNOSTICS?.placeAttempts?.() || []) {
+      say(INFO, 'выбор города', `${id} · ${new Date(at).toLocaleTimeString()} · ${result} · ${ms} ms`);
+    }
     say(INFO, 'standalone', navigator.standalone === true);
     say(INFO, 'display-mode', matchMedia('(display-mode: standalone)').matches
       ? 'standalone' : 'browser');
