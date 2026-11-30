@@ -68,6 +68,18 @@ const STR = {
   rainPossible: ['Возможен дождь с %1', 'Rain possible from %1'],
   rainPossibleNow: ['Возможен дождь', 'Rain possible'],
   rainPossibleTomorrow: ['Завтра возможен дождь с %1', 'Rain possible tomorrow from %1'],
+  snowNow: ['Сейчас снег', 'Snowing now'],
+  snowFrom: ['Снег с %1', 'Snow from %1'],
+  snowTomorrow: ['Завтра снег с %1', 'Snow tomorrow from %1'],
+  snowPossible: ['Возможен снег с %1', 'Snow possible from %1'],
+  snowPossibleNow: ['Возможен снег', 'Snow possible'],
+  snowPossibleTomorrow: ['Завтра возможен снег с %1', 'Possible snow tomorrow, %1'],
+  mixNow: ['Сейчас мокрый снег', 'Sleet now'],
+  mixFrom: ['Мокрый снег с %1', 'Sleet from %1'],
+  mixTomorrow: ['Завтра мокрый снег с %1', 'Sleet tomorrow from %1'],
+  hailNow: ['Сейчас град', 'Hail now'],
+  hailFrom: ['Град с %1', 'Hail from %1'],
+  hailTomorrow: ['Завтра град с %1', 'Hail tomorrow from %1'],
   previousHours: ['Предыдущие часы', 'Previous hours'],
   nextHours: ['Следующие часы', 'Next hours'],
   hourly: ['По часам', 'Hourly'],
@@ -462,7 +474,7 @@ function wetOf(hour) {
     ? (hour.temp_c > 0 ? 'rain' : 'snow') : '');
 }
 
-function rainMessage(view, data) {
+function precipitationMessage(view, data) {
   const now = Date.now();
   const fetched = Date.parse(data.fetched_at);
   const age = now - fetched;
@@ -474,8 +486,13 @@ function rainMessage(view, data) {
   const today = localDate(now);
   const first = /^(.+?) с (\d{1,2}:\d\d) до (\d{1,2}:\d\d)$/i.exec(
     (view.nowcast || '').replace(/\u2060/g, '').trim());
-  if (first && /дождь|морось|ливень/i.test(first[1]) && !/снег/i.test(first[1])
-      && fresh) {
+  const description = first?.[1] || '';
+  const rain = /дожд|морос|ливен/i.test(description);
+  const snow = /снег/i.test(description);
+  const reportKind = /град/i.test(description) ? 'hail'
+    : snow && (rain || /мокр/i.test(description)) ? 'mix'
+    : snow ? 'snow' : rain ? 'rain' : '';
+  if (first && reportKind && fresh && !/(?:^|\s)(?:не|без)\s/i.test(description)) {
     const minutes = (time) => time.split(':').reduce((h, m) => +h * 60 + +m);
     const stamp = new Date(fetched).toLocaleTimeString('en-GB',
       { timeZone: tz, hour: '2-digit', minute: '2-digit' });
@@ -484,24 +501,27 @@ function rainMessage(view, data) {
     const length = (minutes(first[3]) - minutes(first[2]) + 1440) % 1440;
     const elapsed = (now - Math.floor(fetched / 60000) * 60000) / 60000;
     if (length && elapsed < start + length) {
-      if (elapsed >= start) return t('rainNow');
+      if (elapsed >= start) return { kind: reportKind, text: t(reportKind + 'Now') };
       const tomorrow = reportClock + start >= 1440 && reportClock + elapsed < 1440;
-      return tf(tomorrow ? 'rainTomorrow' : 'rainFrom', first[2]);
+      const text = tf(reportKind + (tomorrow ? 'Tomorrow' : 'From'), first[2]);
+      return { kind: reportKind, text };
     }
   }
+  const currentKind = WET[view.current?.icon];
+  if (fresh && currentKind) return { kind: currentKind, text: t(currentKind + 'Now') };
+
   const hour = (view.hourly || []).find((h) => h.at != null && h.at * 1000 + 3600000 > now
-    && h.at * 1000 < now + 86400000 && wetOf(h) === 'rain');
-  if (hour) {
-    const possible = WET[hour.icon] !== 'rain' && !(hour.precip_mm >= 0.1);
-    if (hour.at * 1000 <= now) return t(possible ? 'rainPossibleNow' : 'rainNow');
-    const tomorrow = localDate(hour.at * 1000) !== today;
-    const label = possible
-      ? (tomorrow ? 'rainPossibleTomorrow' : 'rainPossible')
-      : (tomorrow ? 'rainTomorrow' : 'rainFrom');
-    return tf(label, shortTime(hour.time));
+    && h.at * 1000 < now + 86400000 && wetOf(h));
+  if (!hour) return null;
+  const kind = wetOf(hour);
+  const possible = !WET[hour.icon] && !(hour.precip_mm >= 0.1);
+  if (hour.at * 1000 <= now) {
+    return { kind, text: t(kind + (possible ? 'PossibleNow' : 'Now')) };
   }
-  if (fresh && WET[view.current?.icon] === 'rain') return t('rainNow');
-  return '';
+  const tomorrow = localDate(hour.at * 1000) !== today;
+  const timing = possible ? (tomorrow ? 'PossibleTomorrow' : 'Possible')
+    : (tomorrow ? 'Tomorrow' : 'From');
+  return { kind, text: tf(kind + timing, shortTime(hour.time)) };
 }
 
 function hoursBetween(left, right) {
@@ -685,7 +705,7 @@ function render(d) {
       + ` / <span class="lo">${fmtT(today.temp_min_c)}</span>`
     : '';
   const feels = c.feels_like_c != null ? tf('feels', fmtT(c.feels_like_c)) : '';
-  const rain = rainMessage(view, d);
+  const precipitation = precipitationMessage(view, d);
   const direction = WIND_DIRECTIONS[c.wind_dir];
   const windLabel = direction
     ? `${t('wind')}<span aria-hidden="true"> · ${direction[EN]}</span>
@@ -701,7 +721,8 @@ function render(d) {
     <div class="cond sr">${esc(cond(c))}</div>
     ${range ? `<div class="sub sr">${range}</div>` : ''}
     ${feels ? `<div class="feels">${feels}</div>` : ''}
-    ${rain ? `<div class="hero-rain">${icon('rail-rain')}<span>${esc(rain)}</span></div>` : ''}`;
+    ${precipitation ? `<div class="hero-precip">${icon('rail-' + precipitation.kind)}
+      <span>${esc(precipitation.text)}</span></div>` : ''}`;
   $('hero-facts').innerHTML = metrics.map(([label, value]) =>
     `<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`).join('');
   $('hero-facts').hidden = false;

@@ -4,11 +4,11 @@ An illustrated, self-hosted weather app for iPhone and the web. Compare **Yandex
 
 [Open Weather](https://mureev.com/weather/) · [Design system](docs/DESIGN.md) · [Build and deploy](DEPLOY.md)
 
-![The Weather forecast and a day sheet, laid out over the coastal scene](docs/weather-overview.webp)
+![The main forecast in dark mode and the expanded day screen in light mode over a coastal painting](docs/weather-overview.webp)
 
 ## The forecast
 
-- **Weather in one glance.** Temperature and incoming rain up top, an hourly curve with precipitation below, then the daily outlook.
+- **Weather in one glance.** Temperature and upcoming rain or snow up top, an hourly curve with precipitation below, then the daily outlook.
 - **Three independent forecasts.** Each source keeps its own readings. Switch in place to compare temperatures or open a day for more detail.
 - **Twenty illustrated scenes.** Local daylight and weather choose the scene. The interface follows the device’s light or dark appearance and supports English and Russian. The installed PWA can reopen with the last forecast and cached artwork.
 

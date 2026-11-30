@@ -6,7 +6,7 @@ Use this guide before changing the forecast, sheets, illustrations or icons. The
 
 **An illustrated forecast with one clear reading order.** The city, temperature and next useful weather event sit in the artwork. A compact row holds wind, humidity and pressure. Sources, hourly changes and daily summaries follow in that order. Keep decoration sparse so the scenery has room.
 
-**Weather supplies the mood.** The same forecast scene works in the light and dark interface. Use soft, layered gouache-like landscapes with real atmospheric cues. The focal point sits near the middle-right or lower half, with a quiet top-left for long city names, temperature and rain timing. Keep art static. Use the selected source for the condition and the forecast city's solar light for the time of day. A day sheet uses its own day's summary. Rain, snow and fog stay recognizable during twilight.
+**Weather supplies the mood.** The same forecast scene works in the light and dark interface. Use soft, layered gouache-like landscapes with real atmospheric cues. The focal point sits near the middle-right or lower half, with a quiet top-left for long city names, temperature and precipitation timing. Keep art static. Use the selected source for the condition and the forecast city's solar light for the time of day. A day sheet uses its own day's summary. Rain, snow and fog stay recognizable during twilight.
 
 **Depth belongs to the main artwork and the sheet header.** Use the established lower edge and restrained shadow. Forecast rows, source buttons and the hourly strip use open space and hairlines. Give new content a surface only when it belongs on a separate layer.
 

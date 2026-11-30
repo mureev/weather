@@ -516,16 +516,39 @@ class TestPrecipitationRail:
           const now = Date.now;
           try {
             Date.now = () => new Date('2026-11-15T14:15:00Z').valueOf();
-            const inProgress = rainMessage(view, data);
+            const inProgress = precipitationMessage(view, data)?.text;
             Date.now = () => new Date('2026-11-15T20:45:00Z').valueOf();
-            const stale = rainMessage(view, data);
+            const stale = precipitationMessage(view, data)?.text ?? '';
             view.hourly = [{at: Date.parse('2026-11-15T21:00:00Z') / 1000,
                             time:'2026-11-16T00:00', icon:'rain', temp_c:8}];
-            const tomorrow = rainMessage(view, data);
+            const tomorrow = precipitationMessage(view, data)?.text;
             return [inProgress, stale, tomorrow];
           } finally { Date.now = now; }
         }""")
         assert cases == ["Сейчас дождь", "", "Завтра дождь с 00:00"]
+
+    @pytest.mark.parametrize("fixture, labels", [
+        ("page", ["Снег с 14:00", "Сейчас снег", "Возможен снег с 14:00"]),
+        ("english", ["Snow from 14:00", "Snowing now", "Snow possible from 14:00"]),
+    ])
+    def test_hero_shows_snow_with_the_snow_symbol(self, request, fixture, labels):
+        pg = request.getfixturevalue(fixture)
+        pg.clock.set_fixed_time(dt.datetime.fromisoformat("2026-11-15T13:45:00+03:00"))
+        banner = pg.locator(".hero-precip")
+        for mode, expected in zip(("nowcast", "current", "chance"), labels, strict=True):
+            pg.evaluate("""mode => {
+              const d = state.data;
+              const view = d.sources[document.querySelector('.src.sel').dataset.src];
+              d.fetched_at = new Date().toISOString();
+              view.current.icon = mode === 'current' ? 'snow-light' : 'cloudy';
+              view.nowcast = mode === 'nowcast' ? 'Небольшой снег с 14:00 до 15:30' : '';
+              view.hourly = [{at: Date.now()/1000 + 900, time:'14:00', temp_c:-2,
+                icon:mode === 'current' ? 'rain' : 'cloudy',
+                precip_prob:mode === 'chance' ? 60 : 0}];
+              render(d);
+            }""", mode)
+            assert banner.inner_text() == expected
+            assert banner.locator("use").get_attribute("href") == "#i-rail-snow"
 
 
 class TestPrivacy:
@@ -1618,7 +1641,7 @@ class TestItIsLegibleInDaylight:
                            icon: 'rain', temp_c: 4};
           render(state.data);
         }""")
-        selectors = ("#city", ".hero .t", ".hero .feels", ".hero-rain span",
+        selectors = ("#city", ".hero .t", ".hero .feels", ".hero-precip span",
                      ".hero-facts dt", ".hero-facts dd", ".src.sel", ".hour .hh")
         low = {sel: round(got, 2)
                for sel, (got, need) in self._worst(pg, selectors, Image).items() if got < need}
@@ -2318,17 +2341,21 @@ class TestEachAnswerBelongsToItsQuestion:
         }""")
         assert pg.locator("[data-find]").count() == 0
 
-    def test_rain_report_spans_local_midnight(self, quiet):
+    @pytest.mark.parametrize("kind, before, during", [
+        ("Дождь", "Дождь с 23:50", "Сейчас дождь"),
+        ("Снег", "Снег с 23:50", "Сейчас снег"),
+    ])
+    def test_precipitation_report_spans_local_midnight(self, quiet, kind, before, during):
         _, pg = quiet
-        report = """() => rainMessage(
-            {nowcast:'Дождь с 23:50 до 00:25'}, {
+        report = """kind => precipitationMessage(
+            {nowcast:kind + ' с 23:50 до 00:25'}, {
                 fetched_at:'2026-11-15T23:30:00+03:00', place:{tz:'Europe/Moscow'}
-            })"""
-        for clock, want in (("2026-11-15T23:40:00+03:00", "Дождь с 23:50"),
-                            ("2026-11-16T00:10:00+03:00", "Сейчас дождь"),
+            })?.text ?? ''"""
+        for clock, want in (("2026-11-15T23:40:00+03:00", before),
+                            ("2026-11-16T00:10:00+03:00", during),
                             ("2026-11-16T00:29:00+03:00", "")):
             pg.clock.set_fixed_time(dt.datetime.fromisoformat(clock))
-            assert pg.evaluate(report) == want
+            assert pg.evaluate(report, kind) == want
 
     def test_a_searched_city_is_not_labelled_as_gps(self, quiet):
         """A search hit is asked for by coordinates, so it was `adhoc` -- which

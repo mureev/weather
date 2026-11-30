@@ -158,8 +158,9 @@ The canvas and sheets follow the device's light or dark appearance. The
 interface uses the browser's preferred Russian or English and keeps an explicit
 language choice locally. See `DECISIONS.md` §51.
 
-The card puts **the start of the next rain** beside the current temperature
-when the selected source has a current nowcast or a dated hourly forecast.
+The card shows **current or upcoming precipitation** beside the temperature
+using the selected source's fresh nowcast, current condition or dated hourly
+forecast. Rain, snow, sleet and hail use their corresponding marks.
 A bare hour cannot identify a day after midnight. The chart shows adjacent wet
 hours as a single line with a drop at its visible start. Snow, mixed
 precipitation and hail have separate marks. The hourly strip scrolls
