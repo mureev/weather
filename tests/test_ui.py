@@ -1926,16 +1926,19 @@ class TestTheHomeScreenBanner:
         """The sheet is the same history-backed primitive as a day, so the
         system's edge swipe -- `history.back()` -- is what dismisses it."""
         ctx, pg = _banner_page(browser, server)
+        icon = pg.locator(".a2hs img").get_attribute("src")
         pg.click(".a2hs .go")
         pg.wait_for_selector(".screen.open")
+        assert icon and pg.locator(".install-intro img").get_attribute("src") == icon
         state = pg.evaluate("history.state && history.state.yw")
-        steps = pg.locator(".a2steps li svg").count()
+        steps = pg.locator(".a2steps li .a2number").all_text_contents()
+        titles = pg.locator(".a2steps li h3").all_text_contents()
         pg.go_back()
         pg.wait_for_timeout(200)
         hidden = pg.locator(".screen").get_attribute("aria-hidden")
         ctx.close()
         assert state == "install"
-        assert steps == 4, f"{steps} steps with a glyph, not four"
+        assert steps == ["1", "2", "3"] and all(titles)
         assert hidden == "true", "going back left the sheet up"
 
     def test_a_browser_that_offers_an_install_gets_a_real_one(self, page):
@@ -1949,7 +1952,7 @@ class TestTheHomeScreenBanner:
           window.dispatchEvent(__bip); 0""")
         assert page.evaluate("__bip.defaultPrevented"), \
             "the browser's own mini-infobar was not held back"
-        label = page.locator(".a2hs .go").inner_text()
+        label = page.locator(".a2hs .a2action").inner_text()
         page.click(".a2hs .go")
         page.wait_for_timeout(200)
         assert label == page.evaluate("STR.a2hsInstall[EN]")
@@ -1963,8 +1966,8 @@ class TestTheHomeScreenBanner:
         seen = {}
         for loc in ("ru-RU", "en-US"):
             ctx, pg = _banner_page(browser, server, locale=loc)
-            words = pg.evaluate("""[document.querySelector('.a2hs p').textContent,
-              document.querySelector('.a2hs .go').textContent,
+            words = pg.evaluate("""[document.querySelector('#a2t').textContent,
+              document.querySelector('.a2hs .a2action').textContent,
               STR.a2hsTitle[EN], STR.a2hsHow[EN]]""")
             pg.click(".a2hs .go")
             pg.wait_for_selector(".screen.open")
@@ -1978,9 +1981,7 @@ class TestTheHomeScreenBanner:
         assert seen["ru-RU"][0][0] != seen["en-US"][0][0], "one language twice"
 
     def test_it_fits_from_320_to_393(self, browser, server):
-        """Measured, not eyeballed: the phone never touches the words, the
-        title wraps rather than truncating, and nothing pushes the page
-        sideways. Drawn in `cqw`, so it is one picture at three sizes."""
+        """The banner shares the plot and outlook edges at each iPhone width."""
         bad = []
         for loc in ("ru-RU", "en-US"):
             ctx, pg = _banner_page(browser, server, locale=loc)
@@ -1989,19 +1990,20 @@ class TestTheHomeScreenBanner:
                 pg.wait_for_timeout(150)
                 m = pg.evaluate("""(() => {
                   const q = (s) => document.querySelector(s).getBoundingClientRect();
-                  const p = document.querySelector('.a2hs p');
-                  const c = q('.a2hs'), ph = q('.a2hs .ph'), tx = q('.a2hs p'),
+                  const p = document.querySelector('#a2t');
+                  const c = q('.a2hs'), img = q('.a2hs img'), tx = q('#a2t'),
                         go = q('.a2hs .go'), x = q('.a2hs .x');
                   const r = document.createRange(); r.selectNodeContents(p);
-                  const last = [...r.getClientRects()].reduce((a, b) => b.right > a ? b.right : a, 0);
-                  const first = r.getClientRects()[0];
-                  return {gap: tx.left - ph.right, trunc: p.scrollWidth - p.clientWidth,
-                    goOut: go.right - (c.right - 16), textOut: last - c.right,
-                    underX: first.right > x.left && first.top < x.bottom,
+                  const last = Math.max(...[...r.getClientRects()].map(b => b.right));
+                  const day = q('.outlook .day'), plot = q('#content .hcurve');
+                  return {gap: tx.left - img.right, trunc: p.scrollWidth - p.clientWidth,
+                    textOut: last - go.right, underX: last > x.left,
+                    edges: Math.max(Math.abs(c.left - day.left), Math.abs(c.right - day.right)),
+                    plotInset: Math.abs(plot.left - c.left),
                     side: document.documentElement.scrollWidth
                           - document.documentElement.clientWidth}; })()""")
-                if (m["gap"] < 8 or m["trunc"] > 0 or m["goOut"] > 0
-                        or m["textOut"] > 0 or m["underX"] or m["side"] > 0):
+                if (m["gap"] < 8 or m["trunc"] > 0 or m["textOut"] > 0
+                        or m["underX"] or m["side"] > 0 or max(m["edges"], m["plotInset"]) > 1):
                     bad.append((loc, w, m))
             ctx.close()
         assert not bad, f"the banner does not fit: {bad}"
@@ -2021,16 +2023,15 @@ class TestTheHomeScreenBanner:
               const f = (s) => { const e = document.querySelector('.a2hs ' + s), b = e.getBoundingClientRect();
                 return {box: [b.left - c.left, b.top - c.top, b.right - c.left, b.bottom - c.top],
                         color: getComputedStyle(e).color}; };
-              return {p: f('p'), go: f('.go'), w: c.width}; })()""")
-            pg.add_style_tag(content=".a2hs p,.a2hs .go{color:transparent!important}")
+              return {p: f('#a2t'), go: f('.a2action')}; })()""")
+            pg.add_style_tag(content="#a2t,.a2hs .a2action{color:transparent!important}")
             pg.wait_for_timeout(100)
             bare = Image.open(io.BytesIO(card.screenshot())).convert("RGB")
             ctx.close()
             for part in ("p", "go"):
                 x0, y0, x1, y1 = (int(v) for v in m[part]["box"])
                 px = [bare.getpixel((x, y)) for x in range(x0 + 1, x1 - 1)
-                      for y in range(y0 + 1, y1 - 1)
-                      if not (x > m["w"] - 44 and y < 44)]      # the × is not text
+                      for y in range(y0 + 1, y1 - 1)]
                 worst[(scheme, part)] = min(
                     _contrast(m[part]["color"], f"rgb{p}") for p in px)
         low = {k: round(v, 2) for k, v in worst.items() if v < 4.5}

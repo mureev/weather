@@ -733,6 +733,15 @@ def _hours(doc: Any) -> tuple[list[Hour], dict[str, int]]:
             h = _hour_from_dom(it)
         if h is None or h.time in seen:
             continue
+        stamp = it.find(".//time[@datetime]")
+        if stamp is not None:
+            try:
+                when = dt.datetime.fromisoformat(stamp.get("datetime"))
+            except ValueError:
+                pass
+            else:
+                if when.tzinfo is not None:
+                    h.at = int(when.timestamp())
         seen.add(h.time)
         out.append(h)
     if not out:

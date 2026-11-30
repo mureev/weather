@@ -161,7 +161,8 @@ language choice locally. See `DECISIONS.md` §51.
 The card shows **current or upcoming precipitation** beside the temperature
 using the selected source's fresh nowcast, current condition or dated hourly
 forecast. Rain, snow, sleet and hail use their corresponding marks.
-A bare hour cannot identify a day after midnight. The chart shows adjacent wet
+The landing page's Yandex hours retain the timestamp published in each time
+element. A bare hour cannot identify a day after midnight. The chart shows adjacent wet
 hours as a single line with a drop at its visible start. Snow, mixed
 precipitation and hail have separate marks. The hourly strip scrolls
 horizontally with a temperature curve, four complete columns in view, and

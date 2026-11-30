@@ -164,6 +164,7 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
      is roughly half the screen; this is a shade taller because a day's four
      parts are the thing worth showing without a second gesture. */
   --sheet-mid:38%;
+  --sheet-fade:56px;
 }
 .screen{position:fixed;top:var(--sheet-top);left:0;right:0;bottom:0;z-index:60;
   display:flex;flex-direction:column;
@@ -229,7 +230,7 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
  * anchored to it would be invisible exactly when it is needed. This one is
  * anchored to the glass. Its job is that no card ever meets the bottom of the
  * view at a hard horizontal edge, at any detent or scroll position. */
-.sheetfade{position:fixed;left:0;right:0;bottom:0;height:56px;z-index:61;
+.sheetfade{position:fixed;left:0;right:0;bottom:0;height:var(--sheet-fade);z-index:61;
   pointer-events:none;opacity:0;visibility:hidden;
   background:linear-gradient(to bottom,transparent,var(--bg));
   transition:opacity var(--push-ms) var(--push-ease),
@@ -655,53 +656,41 @@ html.locked{overflow:hidden;overscroll-behavior:none}
 .diag-edge-probe{position:fixed;z-index:0;top:5px;left:0;right:0;height:30px;
   pointer-events:none;background:linear-gradient(90deg,var(--bg) 8px,transparent 8px,
     transparent calc(100% - 8px),var(--bg) calc(100% - 8px))}
-/* ---- the home-screen banner (DECISIONS.md §35) ---------------------------
- * Yandex Weather's, redrawn in this palette: a phone cropped by the card's
- * bottom edge, the app's own icon on a dawn wallpaper, one call to action.
- * Everything is in `cqw` of the card, so at 320pt it is the same picture
- * smaller rather than the same phone crowding the words. */
-.a2hs{position:relative;overflow:hidden;padding:0;min-height:126px;
-  container-type:inline-size;
-  background:radial-gradient(85% 120% at 78% 128%,#b35a2e99,#0000 72%),var(--glass)}
-.a2hs .ph{position:absolute;left:6.5cqw;top:16px;width:30cqw;aspect-ratio:.49;
-  border:1.1cqw solid #05070d;border-radius:5.4cqw;box-shadow:0 0 0 .4cqw #3d4868;
-  background:linear-gradient(#f3cdb2,#e39673 13%,#b9475b 27%,#5a2140 40%,#1c1a2c 52%)}
-.a2hs .ph::before{content:'';position:absolute;left:50%;top:1.2cqw;width:8.6cqw;
-  height:2.5cqw;margin-left:-4.3cqw;border-radius:2cqw;background:#000}
-.a2hs .ph::after{content:'12:34';position:absolute;left:3.4cqw;top:1.55cqw;
-  font-size:2cqw;line-height:1.1;font-weight:600;color:#fffc}
-.a2hs .st{position:absolute;right:2.6cqw;top:2cqw;width:5.4cqw;height:1.6cqw;fill:#fffc}
-.a2hs .g{position:absolute;top:8.6cqw;left:1.7cqw;right:1.7cqw;display:grid;
-  grid-template-columns:repeat(4,1fr);gap:2.6cqw 1.4cqw}
-.a2hs .g>*{aspect-ratio:1;border-radius:27%;background:#ffffff47}
-.a2hs .g b{background:#645774 url('icons/icon-192.png?v=sun') center/cover}
-.a2hs .tx{margin-left:calc(36.5cqw + 14px);padding:24px 16px 16px 0}
-/* Clears the × from the first line only, which is all it reaches. */
-.a2hs .tx::before{content:'';float:right;width:20px;height:20px}
-.a2hs p{margin:0 0 10px;font-size:clamp(14px,4.7cqw,17px);font-weight:600;
-  line-height:1.25}
-.a2hs .go{height:38px;padding:0 18px;border-radius:19px;font-size:15px;
-  font-weight:600;white-space:nowrap;color:#fff;background:#ffb08a33}
-.a2hs .go:active,.a2hs .x:active{opacity:.6}
-/* 44pt to hit, 12pt to see: the corner is where a thumb lands imprecisely. */
-.a2hs .x{position:absolute;top:0;right:0;width:44px;height:44px;display:grid;
-  place-items:center}
-.a2hs .x svg{width:12px;height:12px;stroke:#fff9;stroke-width:2;stroke-linecap:round}
-.install-intro{display:flex;align-items:center;gap:14px;padding:10px 5px 16px}
-.install-intro img{width:58px;height:58px;flex:none;border-radius:15px;
-  box-shadow:0 4px 9px #131d3350}
-.a2why{margin:0;color:var(--dim);font-size:14px;line-height:1.38}
-.a2steps li{display:grid;grid-template-columns:34px 1fr;gap:12px;align-items:center;
-  min-height:51px;padding:8px 5px;font-size:14px;line-height:1.3}
-.a2steps svg{box-sizing:border-box;width:34px;height:34px;padding:7px;
-  border-radius:10px;background:var(--card)}
-.a2steps b{font-weight:660}
-.screen[data-screen="install"] .screenfoot{text-align:left;margin:13px 5px 0}
-@media (prefers-color-scheme: light){
-  .a2hs{background:radial-gradient(85% 120% at 78% 128%,#ffa77a8c,#fff0 72%),var(--glass)}
-  .a2hs .go{color:#97380f;background:#e0703a24}
-  .a2hs .x svg{stroke:var(--faint)}
-}
+/* The install offer shares the chart and daily list's inset. */
+.a2hs{display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:center;
+  margin:16px var(--forecast-inset) 18px;border-radius:18px;background:var(--card);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--line) 62%,transparent)}
+.a2hs .go{display:flex;align-items:center;gap:12px;min-height:68px;
+  padding:10px 2px 10px 12px;text-align:left;border-radius:18px}
+.a2hs .go img,.install-intro img{display:block;flex:none;border-radius:26%}
+.a2copy{display:grid;gap:3px;min-width:0;line-height:1.25}
+#a2t{font-size:14px;font-weight:650;overflow-wrap:anywhere}
+.a2action{font-size:13px;color:var(--accent);font-weight:630}
+.a2hs button:active{opacity:.65}
+.a2hs .x{width:44px;height:44px;display:grid;place-items:center;border-radius:14px}
+.a2hs .x svg{width:14px;height:14px;fill:none;stroke:var(--dim);
+  stroke-width:1.7;stroke-linecap:round}
+
+.screen[data-screen="install"]{top:auto;max-height:calc(100% - var(--sheet-top))}
+.screen[data-screen="install"] .body{padding-bottom:var(--sheet-fade)}
+.install-guide{padding:3px 6px 8px}
+.install-intro{display:flex;align-items:center;gap:14px;padding:12px;margin-bottom:12px;
+  border-radius:17px;background:var(--card)}
+.install-intro p,.a2steps p,.install-help{margin:0;color:var(--dim);font-size:14px;line-height:1.45}
+.a2steps{margin:0;padding:0;list-style:none}
+.a2steps li{position:relative;display:grid;grid-template-columns:26px minmax(0,1fr) 36px;
+  align-items:start;gap:11px;min-height:76px;padding:14px 0}
+.a2steps li + li{border-top:1px solid color-mix(in srgb,var(--line) 70%,transparent)}
+.a2number{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;
+  background:color-mix(in srgb,var(--accent) 13%,transparent);color:var(--accent);
+  font-size:13px;font-weight:690;font-variant-numeric:tabular-nums}
+.a2steps h3{margin:2px 0 4px;font-size:15px;line-height:1.3;color:var(--fg);
+  font-weight:670;letter-spacing:normal}
+.a2steps svg{width:36px;height:36px;padding:7px;border-radius:11px;background:var(--card);
+  color:var(--accent);fill:none;stroke:currentColor;stroke-width:1.7;
+  stroke-linecap:round;stroke-linejoin:round}
+.install-help{margin-top:13px;padding-top:13px;border-top:1px solid var(--line);font-size:13px}
+.install-help b{color:var(--dim);font-weight:660}
 </style>
 </head>
 <body>

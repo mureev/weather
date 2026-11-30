@@ -1075,7 +1075,7 @@ class TestTheLaunchIsOneContinuousColour:
 
 
 class TestTheInstallIcon:
-    def test_the_banner_and_install_guide_use_the_install_icon(self, client_):
+    def test_the_shared_install_icon_matches_the_manifest(self, client_):
         Image = pytest.importorskip("PIL.Image", reason="pillow not installed")
         import io
 
@@ -1084,8 +1084,7 @@ class TestTheInstallIcon:
         manifest = client_.get("/weather/manifest.webmanifest").json()
         icon192 = next(i["src"] for i in manifest["icons"] if i["sizes"] == "192x192")
         relative = icon192.split("/weather/", 1)[1]
-        assert relative in re.search(r"\.a2hs \.g b\{[^}]*\}", html).group(0)
-        assert f'src="{relative}"' in app
+        assert f"const A2HS_ICON = '{relative}'" in app
         apple = re.search(r'rel="apple-touch-icon" href="([^"]+)"', html).group(1)
         icons = [(i["src"], int(i["sizes"].split("x")[0])) for i in manifest["icons"]]
         for path, size in [*icons, (f"/weather/{apple}", 180)]:

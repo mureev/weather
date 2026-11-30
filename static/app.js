@@ -1139,9 +1139,9 @@ function openScreen(name, arg) {
   setSheet(sheetH());
   void $('screen').offsetHeight;
   dragging(false);
-  const steps = body.querySelector('.a2steps');
+  const guide = body.querySelector('.install-guide');
   const visibleAtMid = body.clientHeight - detentY('mid') - $('sheetfade').offsetHeight;
-  const needsRoom = steps && steps.getBoundingClientRect().bottom
+  const needsRoom = guide && guide.getBoundingClientRect().bottom
     - body.getBoundingClientRect().top > visibleAtMid;
   goDetent(needsRoom ? 'large' : 'mid');
   /** @type {HTMLElement} */ (document.querySelector('.wrap')).inert = true;
@@ -1595,28 +1595,29 @@ SCREENS.day = (date) => {
  * (`navigator.standalone` exists in iOS WebKit alone), or a browser that has
  * handed us `beforeinstallprompt`, whose prompt is then a one-tap install. */
 Object.assign(STR, {
-  a2hsTitle: ['Добавьте значок на\u00a0экран «Домой»', 'Add the icon to your Home\u00a0Screen'],
+  a2hsTitle: ['«Погода» на экране «Домой»', 'Weather on your Home Screen'],
   a2hsApp: ['Установите «Погоду» как приложение', 'Install Weather as an app'],
-  a2hsHow: ['Как добавить', 'Show Me How'],
+  a2hsHow: ['Как добавить', 'How to add'],
   a2hsInstall: ['Установить', 'Install'],
   a2hsNo: ['Больше не предлагать', 'Don’t suggest this again'],
   a2hsSheet: ['На экран «Домой»', 'Add to Home Screen'],
   a2hsIn: ['в Safari', 'in Safari'],
-  a2hsWhy: ['«Погода» откроется на\u00a0весь экран, без\u00a0панелей Safari, и\u00a0покажет'
-    + ' последний прогноз даже без\u00a0интернета.',
-  'It opens full screen, without Safari’s bars, and shows the last forecast even offline.'],
-  a2hsStep1: ['В компактном виде Safari откройте меню страницы у адресной строки',
-    'In Safari’s Compact layout, open the page menu by the address bar'],
-  a2hsStep2: ['Нажмите <b>«Поделиться»</b> в меню или на панели Safari',
-    'Tap <b>Share</b> in the menu or on the Safari toolbar'],
-  a2hsStep3: ['Пролистайте вниз и\u00a0выберите «На\u00a0экран „Домой“»',
-    'Scroll down and tap <b>Add to Home Screen</b>'],
-  a2hsStep4: ['Включите <b>«Открыть как веб‑приложение»</b> и нажмите «Добавить»',
-    'Turn on <b>Open as Web App</b>, then tap <b>Add</b>'],
-  a2hsMissing: ['Если команды нет в списке, откройте «Редактировать действия».',
-    'If the action is missing, open Edit Actions.'],
+  a2hsWhy: ['Открывается отдельно от Safari. Последний прогноз доступен офлайн.',
+    'Opens outside Safari. The last forecast is available offline.'],
+  a2hsStep1: ['Откройте «Поделиться»', 'Open Share'],
+  a2hsHint1: ['Кнопка есть на панели Safari или в меню страницы рядом с адресом.',
+    'Find it in the Safari toolbar or in the page menu beside the address.'],
+  a2hsStep2: ['Выберите «На экран „Домой“»', 'Choose Add to Home Screen'],
+  a2hsHint2: ['Прокрутите список действий вниз.', 'Scroll down the list of actions.'],
+  a2hsStep3: ['Добавьте «Погоду»', 'Add Weather'],
+  a2hsHint3: ['Включите «Открыть как веб-приложение», затем нажмите «Добавить».',
+    'Turn on Open as Web App, then tap Add.'],
+  a2hsMissingTitle: ['Нет такой команды?', 'Missing the action?'],
+  a2hsMissing: ['Откройте «Редактировать действия» внизу списка и добавьте команду.',
+    'Open Edit Actions at the bottom of the list and add it.'],
 });
 LS.a2hs = 'yw.a2hs';
+const A2HS_ICON = 'icons/icon-192.png?v=sun';
 let bip = null;                     // a held `beforeinstallprompt`: one tap installs
 let a2hsOff = false;                // dismissed this visit, even if storage is not
 
@@ -1635,13 +1636,12 @@ function a2hsWanted() {
 
 function a2hsBlock() {
   if (!a2hsWanted()) return '';
-  return `<div class="card a2hs" role="region" aria-labelledby="a2t">
-    <div class="ph" aria-hidden="true"><svg class="st" viewBox="0 0 31 9"><path d="M0
-      9h2V6.5H0zm3 0h2V5H3zm3 0h2V3H6zm3 0h2V1H9zm5-5a6.4 6.4 0 0 1 9 0L18.5 8.5z"/>
-      <rect x="24" y="1.5" width="7" height="6" rx="1.8"/></svg><div class="g"><i></i><i></i>
-      <i></i><i></i><i></i><b></b></div></div>
-    <div class="tx"><p id="a2t">${t(bip ? 'a2hsApp' : 'a2hsTitle')}</p><button class="go"
-      data-act="a2hs">${t(bip ? 'a2hsInstall' : 'a2hsHow')}</button></div>
+  return `<div class="a2hs" role="region" aria-labelledby="a2t">
+    <button class="go" data-act="a2hs">
+      <img src="${A2HS_ICON}" width="40" height="40" alt="">
+      <span class="a2copy"><span id="a2t">${t(bip ? 'a2hsApp' : 'a2hsTitle')}</span>
+        <span class="a2action">${t(bip ? 'a2hsInstall' : 'a2hsHow')}</span></span>
+    </button>
     <button class="x" data-act="a2hs-no" aria-label="${t('a2hsNo')}"><svg viewBox="0 0 12 12"
       aria-hidden="true"><path d="M1 1l10 10M11 1 1 11"/></svg></button></div>`;
 }
@@ -1667,18 +1667,22 @@ function a2hsNo() {
 }
 
 // Safari's glyph for each step, so a row can be matched to its button.
-const A2G = ['<circle cx="12" cy="12" r="9.5"/><path d="M7.5 12h0M12 12h0M16.5 12h0" stroke-width="2.6"/>',
-  '<path d="M8.5 9.5H6v11h12v-11h-2.5M12 3.5v11M8.5 7 12 3.5 15.5 7"/>',
+const A2G = ['<path d="M8.5 9.5H6v11h12v-11h-2.5M12 3.5v11M8.5 7 12 3.5 15.5 7"/>',
   '<rect x="3.5" y="3.5" width="17" height="17" rx="4.5"/><path d="M12 8v8M8 12h8"/>',
   '<rect x="1.5" y="6" width="21" height="12" rx="6"/><path d="M16.5 12h0" stroke-width="7"/>'];
 
 SCREENS.install = () => ({
   title: t('a2hsSheet'),
   sub: t('a2hsIn'),
-  html: `<div class="install-intro"><img src="icons/icon-192.png?v=sun" width="58" height="58" alt="">
-    <p class="a2why">${t('a2hsWhy')}</p></div><ol class="group a2steps">${A2G.map((g, i) =>
-    `<li><svg viewBox="0 0 24 24" aria-hidden="true">${g}</svg><span>${t('a2hsStep' + (i + 1))}`
-    + '</span></li>').join('')}</ol><p class="screenfoot">${t('a2hsMissing')}</p>`,
+  html: `<div class="install-guide">
+    <div class="install-intro"><img src="${A2HS_ICON}" width="48" height="48" alt="">
+      <p>${t('a2hsWhy')}</p></div>
+    <ol class="a2steps" role="list">${A2G.map((glyph, i) =>
+      `<li><span class="a2number" aria-hidden="true">${i + 1}</span>
+        <div><h3>${t('a2hsStep' + (i + 1))}</h3><p>${t('a2hsHint' + (i + 1))}</p></div>
+        <svg viewBox="0 0 24 24" aria-hidden="true">${glyph}</svg></li>`).join('')}</ol>
+    <p class="install-help"><b>${t('a2hsMissingTitle')}</b> ${t('a2hsMissing')}</p>
+    </div>`,
 });
 
 /* ------------------------------------------------------------------- boot */

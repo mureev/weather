@@ -2930,6 +2930,23 @@ changes. The fixture profile did not identify a reason to port the backend.
 pay for compiled TypeScript. Revisit the cache if its input gains state beyond
 coordinates and time or if measurements show it is rarely reused.
 
+## 54. Keep installation aligned and make the Safari steps scannable
+
+The install offer shares the plot and the daily list's edges. Its app icon,
+action and dismissal fit in one compact surface. The Safari guide gives each
+of the three steps a short heading, one instruction and a corresponding
+symbol. Toolbar and compact-menu paths share the first step. Fit the guide
+sheet to its content within the safe viewport. The browser
+install prompt remains the direct action where it is available. This updates
+the presentation in §35. [Safari install flow](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/27/ios/27)
+
+Yandex's landing page gives each hourly cell a local label and a machine-readable
+instant. Preserve the latter so precipitation timing can use the actual day
+across midnight. Leave an hour undated when its own element has no offset.
+
+**What would reverse it.** Revisit the steps when Safari changes the install
+flow. Revisit timestamp extraction if the source changes its time markup.
+
 ## Traps that cost real time
 
 Kept because each was invisible until it wasn't.

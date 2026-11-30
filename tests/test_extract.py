@@ -427,6 +427,14 @@ class TestHourly:
         assert re.fullmatch(r"[0-2]\d:[0-5]\d", h.time), h.time
         assert h.condition and h.condition[0].isupper()
 
+    def test_the_source_timestamp_survives_midnight(self, parsed):
+        stamped = [dt.datetime.fromtimestamp(h.at, MSK) for h in parsed.hourly]
+        assert [stamp.strftime("%H:%M") for stamp in stamped] == [h.time for h in parsed.hourly]
+        assert abs(stamped[0] - _page_clock(HTML)) <= dt.timedelta(hours=1)
+        for left, right in pairwise(stamped):
+            assert dt.timedelta(0) < right - left <= dt.timedelta(hours=2)
+            assert (right.date() - left.date()).days == (right.time() < left.time())
+
     def test_the_strip_starts_at_the_pages_own_hour(self, parsed):
         """Not at midnight, and not at an hour that has gone.
 
