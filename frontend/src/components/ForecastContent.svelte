@@ -3,6 +3,7 @@
   import DailyOutlook from './DailyOutlook.svelte';
   import HourlyForecast from './HourlyForecast.svelte';
   import InstallOffer from './InstallOffer.svelte';
+  import SourceCredit from './SourceCredit.svelte';
   import SourceTabs from './SourceTabs.svelte';
 
   let { forecast, active, source, offer }: {
@@ -16,3 +17,4 @@
   <InstallOffer direct={offer === 'direct'}/>
 {/if}
 <DailyOutlook days={source.daily || []}/>
+<SourceCredit {forecast} {active}/>

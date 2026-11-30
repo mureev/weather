@@ -3,9 +3,10 @@
   import { regionalScene, sceneUrl, weatherScene } from '../art';
   import { cityToday, usesThreeHourCadence } from '../forecast';
   import { dayMetrics, dayParts } from '../day';
-  import { ago, cond, en, fmtT, t, tf } from '../locale';
+  import { cond, en, fmtT, t, tf } from '../locale';
   import HourlyForecast from './HourlyForecast.svelte';
   import Icon from './Icon.svelte';
+  import SourceCredit from './SourceCredit.svelte';
   import SourceTabs from './SourceTabs.svelte';
 
   let { forecast, source, active, date, day, details, hours }: {
@@ -68,4 +69,4 @@
 {:else}
   <div class="card nodata">{tf('dayNoData', en(source.label))}</div>
 {/if}
-<p class="screenfoot">{en(source.label)}{forecast.fetched_at ? ' · ' + ago(forecast.fetched_at) : ''}</p>
+<SourceCredit {forecast} {active} {date}/>

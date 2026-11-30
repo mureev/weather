@@ -292,7 +292,9 @@ class TestRendersAtAll:
         assert page.locator(".hours .hour").count() >= 8
         assert page.locator(".day").count() >= 5
         assert page.locator("#hero-facts dd").count() == 3
-        assert page.locator("#content > .outlook").evaluate("e => e === e.parentElement.lastElementChild")
+        assert page.locator("#content > .outlook").evaluate(
+            "e => e.nextElementSibling === e.parentElement.lastElementChild"
+            " && e.nextElementSibling.matches('.source-credit')")
         assert page.locator("#content").get_by_role("heading", name="Подробности").count() == 0
 
     def test_only_the_real_current_hour_is_labelled_now(self, page):
@@ -775,6 +777,8 @@ class TestSourceSwitching:
         page.locator(".day[data-day]").first.click()
         sheet = page.locator('#screen[data-screen="day"]')
         assert "/credits/openmeteo?" in sheet.locator(".source-details").get_attribute("href")
+        assert sheet.locator(".source-credit").evaluate("e => e === e.parentElement.lastElementChild")
+
         sheet.locator('.src[data-src="yandex"]').click()
         assert "/credits/yandex?" in sheet.locator(".source-details").get_attribute("href")
 
