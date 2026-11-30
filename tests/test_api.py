@@ -712,7 +712,7 @@ class TestTheCanaryReadsWhatTheAppServes:
 
         monkeypatch.setattr(canary, "fetch", fetch)
         return lambda *args: canary.main(["--site", "http://testserver/weather",
-                                          *args])
+                                          "--default-city", *args])
 
     def test_a_calm_day_passes_and_a_missing_source_does_not(self, canary):
         # Gismeteo is stubbed out here, as it is refused on some boxes.

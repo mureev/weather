@@ -8,6 +8,7 @@ the browser types. The upstream canary runs on its own weekly schedule.
 | `nws_probe.py` | Checks candidate NWS coverage and contracts at five US points and across the Detroit–Windsor border. Reports station observation gaps separately from forecast coverage. Run `python -m tools.nws_probe`. |
 | `route_probe.py` | **Start here for a dead Gismeteo tab.** Walks every (host, egress) route the app would try, in the same order, with the same parser, and prints what each one actually returns — status, city, temperature, provenance tier. Pass candidate proxies as arguments to test them before committing one. `make routes` |
 | `canary.py` | **The one that runs unattended.** The suite tests committed fixtures and so cannot notice that the live pages have moved; this reads the live forecast — `/api/weather`, the payload every phone gets — and fails when any source slips to a lower extraction tier or drops a field. Exit 1 = something drifted, 2 = nothing to measure (the site is unreachable, or no source is answering). Stdlib only. `make canary` |
+| `coverage.py` | Counts configured provider choices by region and capital using the same routes as Weather. Add `--json` for city-level details. Run `python -m tools.coverage` with the app dependencies installed. |
 | `gm-probe.sh` | A source returns 403 to us and 200 to curl — is it the headers, the HTTP version, the TLS fingerprint, or the IP? Bisects all four. No dependencies. |
 | `probe403.py` | The same matrix from inside the built image, using the app's own headers. `make probe` |
 | `flight_probe.py` | Dumps Yandex's RSC flight stream and pulls out any JSON value by key. This is how the `fact` object was found in the first place. |
@@ -18,7 +19,11 @@ the browser types. The upstream canary runs on its own weekly schedule.
 
 ## Forecast sources
 
-Run `make canary` to check extraction tiers and dropped fields in the default city.
+Run `make canary` to check the default city, worldwide points and regional providers
+together. The existing weekly job runs this command. The printed summary names
+providers, control cities and failed checks. Use
+`make canary CANARY_ARGS=--default-city` for the default city's extraction tiers
+and dropped fields alone.
 Run `make canary CANARY_ARGS=--world` to check current conditions, freshness,
 coordinates, local dates and hourly timestamps at seven public locations.
 The worldwide check reports request failures separately from contract failures.

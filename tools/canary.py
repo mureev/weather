@@ -1,43 +1,19 @@
 #!/usr/bin/env python3
-"""Has an upstream quietly changed under us?
+"""Check live forecasts against the contracts the app relies on.
 
-    make canary                       # against the live site
-    make canary SITE=http://localhost:8080/weather
-    make canary CANARY_ARGS=--world   # worldwide location and time checks
+    make canary                           # default city and both point sets
+    make canary CANARY_ARGS=--default-city # only the default city's sources
+    make canary CANARY_ARGS=--world        # worldwide Open-Meteo checks
+    make canary CANARY_ARGS=--regional     # regional providers and a boundary
 
-    make canary CANARY_ARGS=--regional   # local providers and a coverage boundary
+The default command is also the scheduled CI check. It reads the public
+forecast route with its ordinary cache and request budget. Fixtures test old
+responses offline. This catches a live change in coverage, timestamps, fields
+or extraction tiers, and reports the affected source and city.
 
-The test suite runs against committed fixtures, which is what makes it fast and
-offline -- and also means it is, by construction, incapable of noticing that
-the real pages have moved. A green suite proves the parser still reads *July's*
-HTML. This reads today's.
-
-It is not a second test suite. It asks one question the suite cannot:
-
-    is every source still answering from the rung it answered from before?
-
-A source that drops from tier 1 to tier 3 usually keeps working. The numbers
-stay right, nothing errors, and the parser is now one small redesign away from
-confidently reading the wrong cell. That is the state worth hearing about on a
-calm Tuesday rather than on the morning you actually wanted the forecast --
-which is the entire argument for recording provenance in the first place.
-
-What it reads is the forecast itself: `/api/weather` for the default city, the
-payload every phone gets, which carries each source's provenance. It used to
-read `/api/health`, which reshaped that same envelope under names of its own --
-and asked it for `dropped_fields`, which that endpoint called `dropped`, so a
-dropped field could never fail this. Read from what the app actually serves,
-the names cannot drift apart. The build comes from `/api/version`, for the log.
-
-Exit codes, so a scheduler can act on it:
-
-    0  everything as expected
-    1  something degraded -- read the output, then `make fixtures`
-    2  nothing to measure: the site is unreachable, or no source is answering
-       right now (a different problem; not a parser one)
-
-Deliberately dependency-free: stdlib only, so it runs from a cron line, a CI
-job, or a laptop with nothing installed.
+Exit 0 means all checks passed, 1 means a forecast or source contract failed,
+and 2 means a request failed or a city had no usable live forecast. This
+script uses only the standard library.
 """
 
 from __future__ import annotations
@@ -48,6 +24,7 @@ import json
 import math
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
@@ -144,26 +121,6 @@ def check_point(payload: dict, point: Point, now: dt.datetime) -> list[str]:
     return problems
 
 
-def world(site: str, timeout: float) -> int:
-    print(f"Worldwide forecast · build {build_of(site, timeout)}")
-    exit_code = 0
-    for point in WORLD:
-        try:
-            payload = fetch(site + "/api/weather?" + point.query(), timeout)
-            problems = check_point(payload, point, dt.datetime.now(dt.UTC))
-        except (OSError, ValueError, TypeError, AttributeError) as e:
-            print(f"{point.name}: request or JSON failure ({e})")
-            exit_code = 2
-            continue
-        if problems:
-            print(f"{point.name}: " + "; ".join(problems))
-            exit_code = max(exit_code, 1)
-        else:
-            print(f"{point.name}: {point.tz}, current conditions and 10 local days")
-    return exit_code
-
-
-
 REGIONAL = (
     (Point("Washington", "America/New_York", (38.90, -77.04)), "nws"),
     (Point("Anchorage", "America/Anchorage", (61.22, -149.90)), "nws"),
@@ -182,43 +139,89 @@ REGIONAL = (
 )
 
 
-def regional(site: str, timeout: float) -> int:
-    print(f"Regional providers · build {build_of(site, timeout)}")
-    exit_code = 0
-    for point, key in REGIONAL:
+@dataclass(frozen=True)
+class PointCheck:
+    point: Point
+    provider: str | None = None
+    outside_coverage: bool = False
+
+
+def point_checks(*, world: bool, regional: bool) -> tuple[PointCheck, ...]:
+    checks = {}
+    if world:
+        checks.update((point.coords, PointCheck(point)) for point in WORLD)
+    if regional:
+        checks.update((point.coords, PointCheck(point, key, key is None))
+                      for point, key in REGIONAL)
+    return tuple(checks.values())
+
+
+def check_regional(payload: dict, check: PointCheck, now: dt.datetime) -> list[str]:
+    sources = payload["sources"]
+    key = check.provider
+    if check.outside_coverage:
+        unexpected = set(sources) - EXPECTED_TIER.keys()
+        if unexpected:
+            return [f"unexpected regional provider outside coverage: {', '.join(sorted(unexpected))}"]
+    if key is None:
+        return []
+    source = sources.get(key) or {}
+    if not source.get("available"):
+        return [f"{key} unavailable ({source.get('reason', 'missing')})"]
+
+    issues = []
+    current = source.get("current") or {}
+    stamp = current.get("observed_epoch")
+    if type(stamp) is not int or not -300 <= now.timestamp() - stamp <= 5400:
+        issues.append(f"{key} current time is missing or stale")
+    temperature = current.get("temp_c")
+    if type(temperature) not in (int, float) or not math.isfinite(temperature):
+        issues.append(f"{key} has no usable current temperature")
+    if bool(source.get("current_forecast")) != (key in ("nws", "dwd")):
+        issues.append(f"{key} has the wrong current-temperature attribution")
+
+    epochs = [row.get("at") for row in source["hourly"]]
+    if (len(epochs) < 12 or any(type(epoch) is not int for epoch in epochs)
+            or epochs != sorted(set(epochs)) or abs(epochs[0] - now.timestamp()) > 7200):
+        issues.append(f"{key} hourly timestamps are missing or misplaced")
+    dates = [dt.date.fromisoformat(row["date"]) for row in source["daily"]]
+    local_date = now.astimezone(ZoneInfo(check.point.tz)).date()
+    if (len(dates) < 4 or not -1 <= (dates[0] - local_date).days <= 1
+            or dates != [dates[0] + dt.timedelta(days=i) for i in range(len(dates))]):
+        issues.append(f"{key} daily dates are missing or misplaced")
+    if source.get("dropped_fields"):
+        issues.append(f"{key} dropped {', '.join(source['dropped_fields'])}")
+    return issues
+
+
+def run_point_checks(site: str, timeout: float, checks: tuple[PointCheck, ...]) -> int:
+    def inspect(check: PointCheck) -> tuple[int, str]:
+        point = check.point
         try:
             payload = fetch(site + "/api/weather?" + point.query(), timeout)
             now = dt.datetime.now(dt.UTC)
-            problems = check_point(payload, point, now)
-            sources = payload["sources"]
-            if key is None:
-                if any(name in sources for name in ("nws", "eccc", "dwd")):
-                    problems.append("unexpected regional provider outside coverage")
-            else:
-                source = sources.get(key) or {}
-                if not source.get("available"):
-                    problems.append(f"{key} unavailable ({source.get('reason', 'missing')})")
-                else:
-                    current = source.get("current") or {}
-                    hours, days = source["hourly"], source["daily"]
-                    stamp = current.get("observed_epoch")
-                    if (type(stamp) is not int
-                            or not -300 <= now.timestamp() - stamp <= 5400):
-                        problems.append(f"{key} current time is missing or stale")
-                    if type(current.get("temp_c")) not in (int, float) or len(hours) < 12 or len(days) < 4:
-                        problems.append(f"{key} has no current reading or enough forecast periods")
-                    if bool(source.get("current_forecast")) != (key in ("nws", "dwd")):
-                        problems.append(f"{key} has the wrong current-temperature attribution")
+            problems = check_point(payload, point, now) + check_regional(payload, check, now)
         except (OSError, ValueError, TypeError, KeyError, AttributeError) as error:
-            print(f"{point.name}: request or forecast failure ({error})")
-            exit_code = 2
-            continue
+            return 2, f"{point.name}: request or forecast failure ({error})"
+        available = ", ".join(
+            key for key, source in payload["sources"].items() if source.get("available")
+        )
         if problems:
-            print(f"{point.name}: " + "; ".join(problems))
-            exit_code = max(exit_code, 1)
-        else:
-            print(f"{point.name}: {key + ' and ' if key else ''}Open-Meteo, {point.tz}")
-    return exit_code
+            return 1, f"{point.name} [{available or 'none'}]: " + "; ".join(problems)
+        if check.outside_coverage:
+            available += ", regional routes absent as expected"
+        return 0, f"{point.name}: {available} · {point.tz}"
+
+    print(f"\n  Checking {len(checks)} forecast locations")
+    codes = []
+    # The scheduled job has five minutes even when an upstream times out.
+    # Three requests at a time fit that limit without a burst of cold fetches.
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        for code, line in pool.map(inspect, checks):
+            codes.append(code)
+            print(f"  {line}")
+    print(f"  {codes.count(0)}/{len(codes)} forecast locations passed")
+    return max(codes, default=0)
 
 
 def fetch(url: str, timeout: float) -> dict:
@@ -241,23 +244,31 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--site", default="https://mureev.com/weather")
     ap.add_argument("--timeout", type=float, default=30.0)
     point_mode = ap.add_mutually_exclusive_group()
+    point_mode.add_argument("--default-city", action="store_true",
+                            help="check the default city's source provenance only")
     point_mode.add_argument("--regional", action="store_true",
-                            help="check regional provider forecasts, fallback and a coverage boundary")
+                            help="check regional providers and a coverage boundary")
     point_mode.add_argument("--world", action="store_true",
-                    help="check Open-Meteo at seven fixed public coordinates")
+                            help="check Open-Meteo at worldwide reference points")
     ap.add_argument("--allow-missing", default="",
-                    help="comma-separated sources that may be unavailable "
-                         "without failing, e.g. gismeteo on a blocked box")
+                    help="comma-separated sources that may be unavailable in the default city")
     args = ap.parse_args(argv)
-
     site = args.site.rstrip("/")
-    if args.regional:
-        return regional(site, args.timeout)
-    if args.world:
-        return world(site, args.timeout)
+    print(f"Forecast canary · build {build_of(site, args.timeout)}")
+    if args.default_city:
+        return default_city(site, args.timeout, args.allow_missing)
+    if args.world or args.regional:
+        return run_point_checks(site, args.timeout,
+                                point_checks(world=args.world, regional=args.regional))
+    default_result = default_city(site, args.timeout, args.allow_missing)
+    point_result = run_point_checks(site, args.timeout, point_checks(world=True, regional=True))
+    return max(default_result, point_result)
+
+
+def default_city(site: str, timeout: float, allow_missing: str) -> int:
     url = site + "/api/weather"
     try:
-        payload = fetch(url, args.timeout)
+        payload = fetch(url, timeout)
     except urllib.error.HTTPError as e:
         # The app's own 503 says no source answered and nothing was cached; a
         # 502 or 504 is the proxy in front failing to reach it at all.
@@ -279,12 +290,11 @@ def main(argv: list[str] | None = None) -> int:
               f"{health.get('age_s')}s old -- no source is answering now")
         return 2
 
-    tolerated = {s.strip() for s in args.allow_missing.split(",") if s.strip()}
+    tolerated = {s.strip() for s in allow_missing.split(",") if s.strip()}
     problems: list[str] = []
 
     print(f"\n  {url}")
-    print(f"  status: {health.get('status')}   build: {build_of(site, args.timeout)}"
-          f"   age: {health.get('age_s')}s\n")
+    print(f"  status: {health.get('status')}   age: {health.get('age_s')}s\n")
 
     for key, expected in EXPECTED_TIER.items():
         src = (payload.get("sources") or {}).get(key) or {}

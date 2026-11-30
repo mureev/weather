@@ -10,7 +10,7 @@ An illustrated, self-hosted weather app for iPhone and the web. Find a city worl
 
 - **Weather in one glance.** Temperature and upcoming rain or snow up top, an hourly curve with precipitation below, then the daily outlook.
 - **Worldwide city search.** Search by city or country, use your location, or return to a recent city. The capital directory also works when the external geocoder is unreachable.
-- **Sources by city.** Open-Meteo covers worldwide coordinates. Cities with a verified Yandex Weather or Gismeteo route show those forecasts alongside it.
+- **Sources by city.** Open-Meteo covers worldwide coordinates. Cities with verified regional routes show Yandex Weather, Gismeteo, NWS, ECCC or DWD alongside it.
 - **Twenty illustrated scenes.** Local daylight and weather choose the scene. The interface follows the device’s light or dark appearance and supports English and Russian. The installed PWA can reopen with the last forecast and cached artwork.
 
 ![Three scenes from Weather showing morning fog, a thunderstorm and snowfall](docs/weather-scenes.webp)

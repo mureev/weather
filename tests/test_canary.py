@@ -88,3 +88,39 @@ def test_nws_intervals_keep_both_hours_of_the_fall_clock_change():
     rows[2]["startTime"] = rows[1]["startTime"]
     with pytest.raises(ValueError, match="overlap"):
         periods(forecast, zone, hourly=True)
+
+
+def test_scheduled_check_merges_shared_cities_without_losing_regional_expectations(monkeypatch):
+    from tools import canary
+
+    paths = []
+    monkeypatch.setattr(canary, "build_of", lambda *_: "test")
+    monkeypatch.setattr(canary, "default_city", lambda *args: paths.append(args) or 0)
+    monkeypatch.setattr(canary, "run_point_checks", lambda _, __, checks: paths.append(checks) or 1)
+    assert canary.main(["--allow-missing", "gismeteo"]) == 1
+    assert paths[0][-1] == "gismeteo"
+    checks = paths[1]
+    cities = {check.point.name: check for check in checks}
+    assert len(checks) == len({check.point.coords for check in checks})
+    assert cities["Kathmandu"].provider == "dwd"
+    assert cities["Windsor"].outside_coverage
+    assert cities["Tokyo"].provider is None
+    assert {check.provider for check in checks} >= {"nws", "eccc", "dwd"}
+
+
+def test_regional_check_reads_provider_fields_even_when_the_global_forecast_is_healthy():
+    from tools.canary import PointCheck, check_regional
+
+    forecast = payload()
+    dwd = deepcopy(forecast["sources"]["openmeteo"])
+    dwd["current"]["observed_epoch"] = int(NOW.timestamp())
+    dwd["current_forecast"] = True
+    forecast["sources"]["dwd"] = dwd
+    check = PointCheck(TOKYO, "dwd")
+    assert check_regional(forecast, check, NOW) == []
+    dwd["hourly"].reverse()
+    dwd["dropped_fields"] = ["precip_prob"]
+    assert check_regional(forecast, check, NOW) == [
+        "dwd hourly timestamps are missing or misplaced",
+        "dwd dropped precip_prob",
+    ]

@@ -3111,6 +3111,25 @@ station identity changes and cannot be confirmed. Replace the curated routes
 with verified catalogue imports once nearest-station matches can be checked
 for identity, distance, elevation and actual data availability.
 
+## 64. Check worldwide and regional sources in the weekly canary
+
+The scheduled command now checks the default city, worldwide Open-Meteo
+points and regional sources together. Coincident coordinates are fetched
+once. The public server's cold budget is small, so the canary limits
+concurrency and uses representative points rather than asking for every
+city at once. The report identifies the city and provider for coverage,
+freshness, timestamp and missing-field failures. The existing schedule
+and release gate stay in place.
+
+The offline coverage report counts configured routes against the real
+city directory. A candidate found through a coarse NOAA area is counted
+only after a successful point lookup. The live canary checks availability
+and freshness separately from the configured coverage counts.
+
+**What would reverse it.** Split the combined run into separately
+scheduled probes if a larger set needs more than the existing request or
+runtime budget. Keep the default-city-only mode for parser diagnosis.
+
 ## Traps that cost real time
 
 Kept because each was invisible until it wasn't.
