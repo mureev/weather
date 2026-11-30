@@ -3217,9 +3217,10 @@ terms. Every forecast provider in the contract must have an entry. Review
 those fields when adding an adapter or changing its data product. The date
 records when the published conditions were checked.
 
-Credit the active source after the final forecast data on both screens.
-Put any Open-Meteo attribution in that same block so it stays with the
-city's forecast. Keep the direct link next to each saved Open-Meteo reading.
+Credit the active source in a linked row after the final forecast data on
+both screens. Align it with the weather rows. Credit Open-Meteo separately
+under that row, where it can be described as comparison data when another
+provider is active. Keep the direct link next to each saved Open-Meteo reading.
 Saved readings retain the selected provider alongside the timestamp. Older
 saved readings can still appear without provider information until refreshed.
 The source pages make no upstream requests. People open external links
