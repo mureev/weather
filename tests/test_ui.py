@@ -1905,7 +1905,7 @@ class TestItIsLegibleInDaylight:
         page.locator("#city").click()
         page.evaluate("""() => {
           const art = new Image();
-          art.src = 'scenes/v2/earth.webp';
+          art.src = 'scenes/v3/earth.webp';
           return art.decode();
         }""")
         got, need = self._worst(page, ("#screen-title",), Image)["#screen-title"]
@@ -1918,6 +1918,36 @@ class TestItIsLegibleInDaylight:
 
 
 class TestWeatherScenes:
+    @pytest.mark.parametrize(("depth", "today_depth", "icon", "expected"), [
+        (None, 10.3, "overcast", "winter-overcast"),
+        (0, 10.3, "overcast", "overcast"),
+        (None, None, "overcast", "overcast"),
+        (3, 10.3, "snow", "snow"),
+        (3, 10.3, "rain", "rain"),
+    ])
+    def test_ground_cover_uses_today_and_keeps_the_active_weather(
+            self, quiet, depth, today_depth, icon, expected):
+        _, pg = quiet
+        # Tomorrow forecasts snow in every case.
+        with pg.expect_request(lambda r: r.url.endswith("/" + expected + ".webp")):
+            pg.evaluate("""({depth, todayDepth, icon, today}) => {
+              const d = state.data;
+              d.sunlight = [[0, 'day']];
+              chooseSource('yandex');
+              Object.assign(d.sources.yandex.current, {icon, temp_c:-7, wind_ms:3});
+              d.sources.openmeteo.current.observed_at = today + 'T10:15';
+              d.sources.openmeteo.current.snow_depth_cm = depth;
+              d.sources.gismeteo.daily = [{date:today, snow_depth_cm:todayDepth},
+                {date:'2099-12-07', snow_depth_cm:15, icon:'snow'}];
+              render(d);
+            }""", {"depth": depth, "todayDepth": today_depth, "icon": icon,
+                   "today": FIXTURE_DAY.isoformat()})
+        pg.wait_for_function("""expected => {
+          const image = document.querySelector('#sky-art');
+          return document.querySelector('#hero').dataset.scene === expected
+              && image.complete && image.naturalWidth > 0;
+        }""", arg=expected)
+
     def test_regional_art_depends_on_forecast_coordinates_weather_and_light(self, quiet):
         _, pg = quiet
         for lat, lon, icon, light, temp, expected in (
@@ -1947,7 +1977,7 @@ class TestWeatherScenes:
 
     def test_unavailable_regional_art_falls_back_on_hero_and_day_sheet(self, quiet):
         ctx, pg = quiet
-        ctx.route("**/scenes/v2/west-africa-rain.webp", lambda route: route.abort())
+        ctx.route("**/scenes/v3/west-africa-rain.webp", lambda route: route.abort())
         pg.evaluate("""() => {
           const forecast = state.data;
           Object.assign(forecast.place, {lat:6.45, lon:3.39});
@@ -1999,10 +2029,10 @@ class TestWeatherScenes:
         art = page.locator('#screen .dayhero[data-scene="showers"] img')
         art.wait_for()
         assert art.evaluate("img => img.decode().then(() => img.naturalWidth)") == 1100
-        page.wait_for_function("async () => !!await caches.match('scenes/v2/showers.webp')")
+        page.wait_for_function("async () => !!await caches.match('scenes/v3/showers.webp')")
         page.context.set_offline(True)
         assert page.evaluate("""async () => {
-            const response = await fetch('scenes/v2/showers.webp');
+            const response = await fetch('scenes/v3/showers.webp');
             return response.ok && response.headers.get('content-type') === 'image/webp';
         }""")
         page.context.set_offline(False)

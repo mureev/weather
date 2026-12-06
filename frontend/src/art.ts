@@ -1,5 +1,6 @@
 import { BASE } from './api';
 import type { Forecast } from './api';
+import { cityToday } from './forecast';
 import { element as $ } from './dom';
 
 type SceneLight = 'day' | 'dawn' | 'dusk' | 'night';
@@ -75,8 +76,22 @@ export function regionalScene(scene: string, { lat, lon }: Forecast['place']) {
   return scene;
 }
 
-const sceneUrl = (scene: string) => BASE + (scene ? `scenes/v2/${scene}.webp` : 'clouds.avif');
-const paintedNight = new Set(['clear-night', 'cloudy-night', 'night-rain', 'thunderstorm', 'pacific-northwest-night']);
+const winterScenes = new Set(['clear-day', 'partly-cloudy', 'overcast', 'fog', 'wind', 'frost',
+  'clear-night', 'cloudy-night', 'dawn', 'dusk']);
+
+export function landscape(base: string, d: Forecast, date: string) {
+  const ordinary = regionalScene(base, d.place);
+  if (!winterScenes.has(base)) return ordinary;
+  const om = d.sources.openmeteo;
+  const current = om?.available ? om.current : null;
+  const measured = current?.observed_at?.slice(0, 10) === date ? current.snow_depth_cm : null;
+  const gm = d.sources.gismeteo;
+  const daily = gm?.available ? gm.daily.find(day => day.date === date)?.snow_depth_cm : null;
+  return (measured ?? daily ?? 0) > 0 ? 'winter-' + base : ordinary;
+}
+
+const sceneUrl = (scene: string) => BASE + (scene ? `scenes/v3/${scene}.webp` : 'clouds.avif');
+const paintedNight = new Set(['clear-night', 'cloudy-night', 'night-rain', 'thunderstorm', 'pacific-northwest-night', 'winter-clear-night', 'winter-cloudy-night']);
 let artRequest: { scene: string; dim: boolean } | undefined;
 
 async function heroPicture(scene: string) {
@@ -118,7 +133,7 @@ function refreshHeroArt(d: Forecast | null, forecast?: SceneWeather | null) {
   if (!d || !forecast) { paintHero(''); return; }
   const light = cityLight(d);
   const scene = weatherScene(forecast, light);
-  paintHero(regionalScene(scene, d.place), light === 'night', scene);
+  paintHero(landscape(scene, d, cityToday()), light === 'night', scene);
 }
 
 export function retryHeroArt() {

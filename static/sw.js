@@ -11,8 +11,8 @@ const SCOPE = new URL(worker.registration.scope).pathname;
 const OWNER = 'cm-weather:' + SCOPE + ':';
 const SHELL = OWNER + VERSION + '-' + BUILD + '-shell';
 const DATA = OWNER + 'forecast';
-const ART = OWNER + 'scenes-v2';
-const ART_PATH = SCOPE + 'scenes/v2/';
+const ART = OWNER + 'scenes-v3';
+const ART_PATH = SCOPE + 'scenes/v3/';
 const LEGACY = /^yw-[0-9a-f]{12}-(shell|data)$/;
 const DATA_PATHS = ['api/weather', 'api/cities'].map((path) => SCOPE + path);
 const CORE = ['', 'app.js', 'clouds.avif', 'config.js', 'manifest.webmanifest',

@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Day, Forecast, ForecastSource, Hour, SourceKey } from '../api';
-  import { regionalScene, sceneUrl, weatherScene } from '../art';
+  import { landscape, sceneUrl, weatherScene } from '../art';
   import { cityToday, usesThreeHourCadence } from '../forecast';
   import { dayMetrics, dayParts } from '../day';
   import { cond, en, fmtT, t, tf } from '../locale';
@@ -15,7 +15,7 @@
   } = $props();
 
   const base = $derived(day ? weatherScene(day, 'day', day.temp_max_c) : '');
-  const scene = $derived(regionalScene(base, forecast.place));
+  const scene = $derived(landscape(base, forecast, date));
   const parts = $derived(dayParts(day));
   const metrics = $derived(dayMetrics(details || day));
   const cadence = $derived(usesThreeHourCadence(hours));
