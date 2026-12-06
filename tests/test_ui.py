@@ -2188,8 +2188,12 @@ class TestTheDayScreenSitsWhereTheForecastDoes:
 
 
 class TestLayoutDoesNotWrap:
-    def test_the_footer_stays_on_one_line(self, page):
-        assert page.locator(".foot .line").bounding_box()["height"] < 30
+    def test_footer_times_and_refresh_share_a_row_on_a_narrow_screen(self, page):
+        page.set_viewport_size({"width": 320, "height": 852})
+        times = page.locator(".foot-meta").bounding_box()
+        refresh = page.locator("#btn-refresh").bounding_box()
+        assert times["x"] + times["width"] <= refresh["x"]
+        assert refresh["height"] >= 44 and refresh["x"] + refresh["width"] <= 320
 
     def test_no_fact_cell_wraps(self, page):
         heights = page.locator("#hero-facts dd").evaluate_all(
@@ -2575,6 +2579,52 @@ class TestEachAnswerBelongsToItsQuestion:
         assert pg.locator("#city").inner_text() == "Йошкар-Ола"
         refresh.click()
         pg.get_by_text(re.compile(r"^Готово · \d+ с$")).wait_for()
+
+    def test_refresh_updates_the_check_time_when_forecast_data_is_cached(self, quiet):
+        ctx, pg = quiet
+        pg.clock.install(time=FIXTURE_NOW.replace(second=0, microsecond=0))
+        forecast = pg.evaluate("structuredClone(state.data)")
+        ctx.route("**/api/weather*", lambda route: _json(route, forecast))
+        stamp = pg.locator("#stamp")
+        data_stamp = pg.locator("#data-stamp")
+        data_time = stamp.inner_text()
+        assert data_time.startswith("Данные на ")
+        refresh = pg.locator("#btn-refresh")
+        refresh.click()
+        pg.get_by_text(re.compile(r"^Готово · \d+ с$")).wait_for()
+        check_time = stamp.inner_text()
+        assert re.fullmatch(r"Проверено · \d\d:\d\d:\d\d", check_time)
+        assert data_stamp.inner_text() == data_time
+
+        pg.clock.fast_forward(5_000)
+        refresh.click()
+        pg.get_by_text(re.compile(r"^Готово · \d+ с$")).wait_for()
+        later = stamp.inner_text()
+        assert later.rsplit(":", 1)[0] == check_time.rsplit(":", 1)[0] and later != check_time
+        assert data_stamp.inner_text() == data_time
+        assert pg.evaluate("state.data.fetched_at") == forecast["fetched_at"]
+
+        ctx.unroute("**/api/weather*")
+        ctx.route("**/api/weather*", lambda route: _json(route, {}, 503))
+        refresh.click()
+        pg.get_by_text(re.compile(r"^Не удалось обновить · \d+ с$")).wait_for()
+        assert stamp.inner_text() == later
+
+        ctx.unroute("**/api/weather*")
+        pg.locator("#btn-place").click()
+        pg.locator('li[data-slug="kazan"] .nm').click()
+        pg.wait_for_function("() => document.getElementById('city').textContent === 'Казань'")
+        assert stamp.inner_text().startswith("Данные на ")
+        assert data_stamp.inner_text() == ""
+
+    def test_footer_includes_the_date_of_previous_day_data(self, quiet):
+        _, pg = quiet
+        pg.evaluate("""() => {
+            state.data.fetched_at = new Date(Date.now() - 86400000).toISOString();
+            render(state.data);
+        }""")
+        stamp = pg.locator("#stamp").inner_text()
+        assert re.fullmatch(r"Данные на \d{1,2} [^,]+,? \d\d:\d\d", stamp), stamp
 
     def test_now_is_the_column_whose_time_it_is_not_one_with_the_same_hour(
             self, quiet):

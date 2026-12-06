@@ -44,10 +44,14 @@ even small controls in the composition of the whole screen.
   list, with a cancel action beside it. Update the
   status when the server takes longer than usual. A failed change keeps the
   previous forecast and offers a retry beside the status.
-- **Refresh.** Keep the forecast timestamp and show the result of a manual
-  refresh near its button. Show elapsed seconds while the request runs and
-  report how long it took. Keep the forecast visible during a timeout or
-  connection failure. Announce status changes without reading out every tick.
+- **Footer.** Align its divider and forecast times to the weather rows. Put
+  Refresh on the right, with a 44 px tap target. After a successful manual
+  check, show its time above the data timestamp, even when the response used
+  the same forecast. Include the date for times from another day. Place
+  request feedback directly below and keep language,
+  source information and the compact build control in the secondary row.
+  Keep the forecast visible on failure and announce status changes without
+  reading out every tick of the elapsed timer.
 - **Install offer.** Align the compact row with the plot and daily list. Use the app icon, a clear action and an independent dismissal target. In Safari, keep the guide to three ordered steps with action headings, brief location hints and recognizable Safari symbols. Size the sheet to its content within the available viewport and leave room below the last line for the bottom fade.
 - **Icons.** Keep the two-lobed cloud and flat base, warm sun disc, simple moon and short precipitation marks. Use consistent optical weight at hourly and daily sizes. The install icon uses the sun-and-cloud silhouette against a dusk field. Keep it in sync with the manifest, Apple touch icon and install guide.
 

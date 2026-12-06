@@ -30,6 +30,8 @@ const STR: Record<string, readonly [string, string]> = {
   app: ['Погода', 'Weather'],
   loading: ['Загружаем погоду…', 'Loading the weather…'],
   refresh: ['Обновить', 'Refresh'],
+  checkedAt: ['Проверено · %1', 'Checked · %1'],
+  dataAt: ['Данные на %1', 'Data as of %1'],
   refreshing: ['Обновляем…', 'Refreshing…'],
   refreshSeconds: ['%1 с', '%1 s'],
   refreshDone: ['Готово · %1 с', 'Done · %1 s'],
@@ -243,12 +245,22 @@ const MON = EN ? ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep',
 // en-GB: day before month, and a 24-hour clock, like the Russian screen.
 const LOCALE = EN ? 'en-GB' : 'ru-RU';
 
+function clockTime(date: Date, options?: { seconds?: boolean; date?: boolean }) {
+  const now = new Date();
+  const showDate = options?.date && date.toDateString() !== now.toDateString();
+  return date.toLocaleString(LOCALE, {
+    day: showDate ? 'numeric' : undefined,
+    month: showDate ? 'short' : undefined,
+    year: showDate && date.getFullYear() !== now.getFullYear() ? 'numeric' : undefined,
+    hour: '2-digit', minute: '2-digit', second: options?.seconds ? '2-digit' : undefined,
+  });
+}
+
 function ago(iso?: string) {
   const t = Date.parse(iso || '');
   if (!isFinite(t)) return '';
   const m = Math.max(0, Math.round((Date.now() - t) / 60000));
-  const hhmm = new Date(t).toLocaleTimeString(LOCALE,
-    { hour: '2-digit', minute: '2-digit' });
+  const hhmm = clockTime(new Date(t));
   if (m < 1) return tf('updatedAt', hhmm);
   if (m < 60) return tf('minAgo', m, hhmm);
   return tf('hAgo', Math.round(m / 60), hhmm);
@@ -273,5 +285,5 @@ const shortDir = (d?: string | null) => d === 'штиль' ? (EN ? 'calm' : d)
 
 const A2HS_ICON = 'icons/icon-192.png?v=sun';
 
-export { COND, A2HS_ICON, LANG, EN, STR, LOCALE, DOW, MON, t, tf, en, enValue,
+export { COND, A2HS_ICON, LANG, EN, STR, LOCALE, DOW, MON, t, tf, en, enValue, clockTime,
   cond, warnText, placeName, fmtT, ago, num, windValue, windUnit, shortTime, shortDir, WIND_DIRECTIONS };
