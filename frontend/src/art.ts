@@ -41,7 +41,12 @@ function weatherScene(forecast: SceneWeather, light: SceneLight, temperature = f
     case 'rain-heavy':
     case 'heavy-rain': return light === 'night' ? 'night-rain' : 'showers';
     case 'rain': return light === 'night' ? 'night-rain' : 'rain';
-    case 'overcast': return windy ? 'wind' : 'overcast';
+    case 'overcast':
+      // Yandex sometimes pairs its generic cloud icon with a current snowfall report.
+      if (/^(небольшой снег|сильный снег|снег|снегопад)$/i.test(forecast.condition || '')) {
+        return windy ? 'blizzard' : 'snow';
+      }
+      return windy ? 'wind' : 'overcast';
     case 'clear':
     case 'partly':
     case 'cloudy':
