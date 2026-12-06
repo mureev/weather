@@ -1919,7 +1919,7 @@ class TestItIsLegibleInDaylight:
 
 class TestWeatherScenes:
     @pytest.mark.parametrize(("depth", "today_depth", "icon", "condition", "expected"), [
-        (None, 10.3, "overcast", "Пасмурно", "winter-overcast"),
+        (None, 10.3, "overcast", "Пасмурно", "winter-overcast-meadow"),
         (0, 10.3, "overcast", "Пасмурно", "overcast"),
         (None, None, "overcast", "Пасмурно", "overcast"),
         (3, 10.3, "snow", "Снег", "snow"),
