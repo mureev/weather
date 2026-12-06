@@ -73,7 +73,7 @@
     <div class="place-section">
       <h3>{t('myCities')}</h3>
       <button id="refresh-cities" aria-disabled={refreshingCities}>
-        {t(refreshingCities ? 'refreshingCities' : 'refresh')}
+        {t(refreshingCities ? 'refreshing' : 'refresh')}
       </button>
     </div>
     <ul class="group my-cities">

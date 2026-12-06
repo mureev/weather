@@ -2400,6 +2400,10 @@ class TestServiceWorker:
                 await old.put(weather + '?old=1', new Response('{}'));
                 await old.put(weather + '?private=1',
                     new Response('{}', {headers: {'Cache-Control': 'no-store'}}));
+                const scope = location.pathname.replace('api/version', '');
+                const art = await caches.open('cm-weather:' + scope + ':scenes-v3');
+                await art.put(scope + 'scenes/v3/winter-overcast.webp', new Response('retired'));
+                await art.put(scope + 'scenes/v3/winter-overcast-meadow.webp', new Response('current'));
             }""")
             pg.goto(server)
             pg.wait_for_function("() => !!navigator.serviceWorker.controller")
@@ -2410,7 +2414,9 @@ class TestServiceWorker:
                 return names.includes('unrelated-home')
                     && !names.includes('yw-000000000000-data')
                     && !!await data.match('api/weather?old=1')
-                    && !await data.match('api/weather?private=1');
+                    && !await data.match('api/weather?private=1')
+                    && !await caches.match('scenes/v3/winter-overcast.webp')
+                    && !!await caches.match('scenes/v3/winter-overcast-meadow.webp');
             }""")
             pg.evaluate("""async () => {
                 await fetch('api/weather?audit=1', {headers: {'X-Debug-Token': 'fixture-only'}});
@@ -2429,6 +2435,22 @@ class TestServiceWorker:
             assert pg.evaluate("fetch('manifest.webmanifest?lang=en').then(r => r.json()).then(m => m.name)") == "Weather"
         finally:
             ctx.close()
+
+    def test_explicit_forecast_actions_report_a_lost_connection(self, page):
+        page.wait_for_function("() => !!navigator.serviceWorker.controller")
+        # A cached forecast is useful to read offline. It cannot confirm
+        # that a manual refresh reached the server.
+        page.wait_for_function("async () => !!await caches.match('api/weather?city=yoshkar-ola')")
+        page.context.set_offline(True)
+        try:
+            page.locator("#btn-refresh").click()
+            page.get_by_text(re.compile(r"^Нет связи с сервером · \d+ с$")).wait_for()
+            page.locator("#btn-place").click()
+            page.locator('li[data-slug="kazan"] .nm').click()
+            page.get_by_text("Нет связи с сервером · Казань", exact=True).wait_for()
+            assert page.locator("#city").inner_text() == "Йошкар-Ола"
+        finally:
+            page.context.set_offline(False)
 
 
 # A request can be made to lose a race *inside the page*: `window.__slow` maps
@@ -2509,20 +2531,50 @@ class TestEachAnswerBelongsToItsQuestion:
         shown = pg.locator("#screen-body .hour .hv").all_inner_texts()
         assert shown != first, f"Moscow's {date} shows Yoshkar-Ola's hours"
 
-    def test_a_failed_refresh_keeps_the_forecast_on_screen(self, quiet):
-        """The worker's "no network, no cache" and the server's "all down" are
-        503s in the payload's shape. Either replaced the forecast, and the
-        copy in localStorage with it."""
+    @pytest.mark.parametrize("stale", [False, True])
+    def test_a_failed_refresh_keeps_the_forecast_on_screen(self, quiet, stale):
+        """A usable stale fallback and a 503 both leave the reading visible."""
         ctx, pg = quiet
         hero = pg.locator(".hero .t").inner_text()
-        ctx.route("**/api/weather*", lambda r: _json(
-            r, {"health": {"status": "down", "warnings": ["Нет сети"]}}, 503))
+        if stale:
+            forecast = pg.evaluate("structuredClone(state.data)")
+            forecast["health"]["status"] = "stale"
+            ctx.route("**/api/weather*", lambda r: _json(r, forecast))
+        else:
+            ctx.route("**/api/weather*", lambda r: _json(
+                r, {"health": {"status": "down", "warnings": ["Нет сети"]}}, 503))
         pg.click("#btn-refresh")
-        pg.wait_for_timeout(800)
+        pg.get_by_text(re.compile(r"^Не удалось обновить · \d+ с$")).wait_for()
         assert pg.locator(".hero .t").all_inner_texts() == [hero], \
             "a failed refresh replaced the forecast with an error card"
         kept = pg.evaluate("JSON.parse(localStorage.getItem('yw.payload'))")
         assert "sources" in kept, "the cached forecast was overwritten"
+        if stale:
+            assert kept["health"]["status"] == "stale"
+
+    def test_manual_refresh_shows_elapsed_time_and_recovers_from_a_timeout(self, quiet):
+        _, pg = quiet
+        pg.clock.install(time=FIXTURE_NOW)
+        pg.evaluate("""() => {
+            const fetchForecast = window.fetch;
+            window.fetch = (input, options) => {
+              if (!options?.headers?.['X-Weather-Refresh']) return fetchForecast(input, options);
+              window.fetch = fetchForecast;
+              return new Promise(() => {});
+            };
+        }""")
+        refresh = pg.locator("#btn-refresh")
+        refresh.click()
+        assert pg.locator("#refresh-status").inner_text() == "Обновляем…"
+        assert refresh.get_attribute("aria-disabled") == "true"
+        pg.clock.fast_forward(4_000)
+        assert pg.locator("#refresh-elapsed").inner_text() == "4 с"
+        pg.clock.fast_forward(21_000)
+        pg.get_by_text(re.compile(r"^Время ожидания истекло · \d+ с$")).wait_for()
+        assert pg.locator("#refresh-elapsed").inner_text() == ""
+        assert pg.locator("#city").inner_text() == "Йошкар-Ола"
+        refresh.click()
+        pg.get_by_text(re.compile(r"^Готово · \d+ с$")).wait_for()
 
     def test_now_is_the_column_whose_time_it_is_not_one_with_the_same_hour(
             self, quiet):
@@ -2640,18 +2692,45 @@ class TestEachAnswerBelongsToItsQuestion:
         pg.evaluate("""() => {
           const fetchForecast = window.fetch;
           window.fetch = (input, options) => String(input).endsWith('city=kazan')
-            ? new Promise((_, reject) => {
-                options.signal.addEventListener('abort', () => reject(options.signal.reason), {once:true});
+            ? Promise.resolve({
+                ok: true, json: () => new Promise(resolve => { window.finishKazan = resolve; })
               })
             : fetchForecast(input, options);
         }""")
         pg.locator("#btn-place").click()
         pg.locator('li[data-slug="kazan"] .nm').click()
-        pg.clock.fast_forward(26_000)
+        pg.wait_for_function("() => !!window.finishKazan")
+        pg.clock.fast_forward(5_000)
+        assert pg.locator("#place-feedback").inner_text() == "Ответ задерживается · Казань"
+        assert pg.get_by_role("button", name="Отменить", exact=True).is_visible()
+        pg.clock.fast_forward(21_000)
         pg.get_by_role("button", name="Повторить", exact=True).wait_for()
         assert pg.locator("#place-feedback").inner_text() == "Долгий ответ · Казань"
+        pg.evaluate("""() => {
+            const late = structuredClone(state.data);
+            Object.assign(late.place, {slug: 'kazan', name: 'Казань'});
+            window.finishKazan(late);
+        }""")
         assert pg.locator("#city").inner_text() == "Йошкар-Ола"
         assert pg.evaluate("YW_DIAGNOSTICS.placeAttempts()[0].result") == "timed-out"
+
+    def test_city_choice_can_be_cancelled_without_closing_the_picker(self, quiet):
+        _, pg = quiet
+        pg.evaluate("""() => {
+            const fetchForecast = window.fetch;
+            window.fetch = (input, options) => String(input).endsWith('city=kazan')
+              ? new Promise(() => {})
+              : fetchForecast(input, options);
+        }""")
+        pg.locator("#btn-place").click()
+        pg.locator('li[data-slug="kazan"] .nm').click()
+        pg.get_by_role("button", name="Отменить", exact=True).click()
+        pg.wait_for_function("() => !asked")
+        assert pg.locator("#screen").is_visible()
+        assert pg.locator("#place-feedback").inner_text() == ""
+        assert pg.evaluate("YW_DIAGNOSTICS.placeAttempts()[0].result") == "cancelled"
+        pg.locator('li[data-slug="moscow"] .nm').click()
+        pg.wait_for_function("() => document.getElementById('city').textContent === 'Москва'")
 
     def test_delayed_gps_cannot_dismiss_a_different_sheet(self, quiet):
         _, pg = quiet

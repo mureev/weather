@@ -128,23 +128,32 @@ function renderHealth(d: Partial<Forecast>, view: ForecastSource | null) {
 // must not supersede it with the still-visible previous place.
 let loading = 0;
 let asked: PlaceChoice | null = null;
+let manualRefresh: AbortController | null = null;
+const WEATHER_TIMEOUT = 25_000;
 
-async function load(place?: PlaceChoice, choice?: { id: string; signal: AbortSignal }):
+async function load(place?: PlaceChoice, options?: { signal: AbortSignal; headers: Record<string, string> }):
 Promise<PlaceResult | undefined> {
-  if (!place && asked) return;
+  if (!place && (asked || (manualRefresh && !options))) return;
+  if (place) manualRefresh?.abort();
   if (place) asked = place;
   const want = place || state.place;
   const mine = ++loading;
   const previous = { place: state.place, data: state.data };
+  const signal = options?.signal;
   let failure: PlaceResult = 'network';
   try {
-    const options = choice && { signal: choice.signal, headers: { 'X-Weather-Choice': choice.id } };
-    const r = await request('/api/weather', placeQuery(want), options);
-    failure = r.ok ? 'invalid-response' : `http-${r.status}`;
-    const d = await readJson('/api/weather', r);
+    const response = request('/api/weather', placeQuery(want), options).then(async r => {
+      failure = r.ok ? 'invalid-response'
+        : r.headers.has('X-Weather-Offline') ? 'network' : `http-${r.status}`;
+      return { r, d: await readJson('/api/weather', r) };
+    });
+    // A worker or a stalled response body can outlive the browser's abort.
+    const { r, d } = signal ? await Promise.race([response, new Promise<never>((_, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+    })]) : await response;
     if (mine !== loading) return;
-    if (choice?.signal.aborted) return 'timed-out';
-    if (!r.ok || !d.sources || (choice && !activeWeather(d))) {
+    if (signal?.aborted) return 'timed-out';
+    if (!r.ok || !d.sources || (options && !activeWeather(d))) {
       if (!state.data?.sources) renderError(d);
       return failure;
     }
@@ -162,10 +171,11 @@ Promise<PlaceResult | undefined> {
     render(d);
     if (place && state.place && !state.place.gps) rememberPlace(state.place);
     rememberForecast(state.place, d);
+    if (place || !options) $('refresh-status').textContent = '';
     return 'applied';
   } catch {
     if (mine !== loading) return;
-    if (choice?.signal.aborted) return 'timed-out';
+    if (signal?.aborted) return 'timed-out';
     if (failure === 'render-error') {
       Object.assign(state, previous);
       try { render(previous.data); } catch { renderError(null); }
@@ -174,6 +184,33 @@ Promise<PlaceResult | undefined> {
   } finally {
     if (mine === loading) asked = null;
   }
+}
+
+async function refreshForecast() {
+  if (manualRefresh || asked) return;
+  if (!state.place && !state.data) { push('place'); return; }
+  const controller = manualRefresh = new AbortController();
+  const button = $('btn-refresh');
+  const status = $('refresh-status');
+  const elapsed = $('refresh-elapsed');
+  const start = performance.now();
+  const seconds = () => String(Math.floor((performance.now() - start) / 1000));
+  const updateElapsed = () => { elapsed.textContent = tf('refreshSeconds', seconds()); };
+  button.setAttribute('aria-disabled', 'true');
+  status.textContent = t('refreshing');
+  updateElapsed();
+  const interval = setInterval(updateElapsed, 1000);
+  const timer = setTimeout(() => controller.abort(), WEATHER_TIMEOUT);
+  const result = await load(undefined, { signal: controller.signal, headers: { 'X-Weather-Refresh': '1' } });
+  clearInterval(interval);
+  clearTimeout(timer);
+  manualRefresh = null;
+  button.removeAttribute('aria-disabled');
+  elapsed.textContent = '';
+  const refreshed = result === 'applied' && state.data?.health.status !== 'stale';
+  status.textContent = result ? tf(refreshed ? 'refreshDone'
+    : result === 'timed-out' ? 'refreshTimedOut'
+    : result === 'network' ? 'refreshOffline' : 'refreshFailed', seconds()) : '';
 }
 
 /* --------------------------------------------------------------- geolocation
@@ -191,11 +228,13 @@ Promise<PlaceResult | undefined> {
 let placeRequest = 0;
 let pendingPlace: { slug: string; cancel: () => void } | null = null;
 let failedPlace: PlaceChoice | null = null;
-const PLACE_TIMEOUT = 25_000;
+const PLACE_SLOW = 4_000;
 
-function showPlaceFeedback(message: string, retry = false) {
+function showPlaceFeedback(message: string, action?: 'cancel' | 'retry') {
   $('place-feedback').textContent = message;
-  $('retry-place').hidden = !retry;
+  const button = $('place-action');
+  button.hidden = !action;
+  if (action) button.textContent = t(action === 'cancel' ? 'placeCancel' : 'placeRetry');
 }
 
 function cancelPlaceChoice() {
@@ -211,27 +250,31 @@ async function selectPlace(place: PlaceChoice) {
   cancelPlaceChoice();
   const attempt = beginPlaceAttempt();
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), PLACE_TIMEOUT);
-  const pending = { slug: place.slug, cancel: () => {
+  const name = place.gps ? t('myLoc') : placeName(place);
+  const slow = setTimeout(() => showPlaceFeedback(tf('placeSlow', name), 'cancel'), PLACE_SLOW);
+  const timer = setTimeout(() => controller.abort(), WEATHER_TIMEOUT);
+  const clearTimers = () => {
+    clearTimeout(slow);
     clearTimeout(timer);
+  };
+  const pending = { slug: place.slug, cancel: () => {
+    clearTimers();
     controller.abort();
     attempt.finish('cancelled');
   } };
   pendingPlace = pending;
-  const name = place.gps ? t('myLoc') : placeName(place);
   if (document.activeElement === $('q')) $('q').blur();
-  if (document.activeElement === $('retry-place')) $('screen-title').focus({ preventScroll: true });
-  showPlaceFeedback(tf('placeLoading', name));
-  const result = await load(place, { id: attempt.id, signal: controller.signal });
-  clearTimeout(timer);
+  showPlaceFeedback(tf('placeLoading', name), 'cancel');
+  const result = await load(place, { signal: controller.signal, headers: { 'X-Weather-Choice': attempt.id } });
+  clearTimers();
   if (current !== picker || pendingPlace !== pending) return;
   pendingPlace = null;
   attempt.finish(result ?? 'cancelled');
-  if (result === 'applied') { pop(); return; }
+  if (result === 'applied') { showPlaceFeedback(''); pop(); return; }
   failedPlace = place;
   const message = result === 'timed-out' ? 'placeTimedOut'
     : result === 'network' ? 'placeNetwork' : 'placeFailed';
-  showPlaceFeedback(tf(message, name), true);
+  showPlaceFeedback(tf(message, name), 'retry');
 }
 
 function useGeolocation() {
@@ -611,16 +654,23 @@ function boot() {
       refreshPlaceList();
     }
   });
-  $('btn-refresh').addEventListener('click', () => {
-    if (state.place || state.data) void load();
-    else push('place');
-  });
+  $('btn-refresh').addEventListener('click', refreshForecast);
 
   // One delegated listener on the screen shell, which never gets replaced --
   // everything inside it is rebuilt on every render.
   $('screen').addEventListener('click', (e) => {
     if (!(e.target instanceof Element)) return;
-    if (e.target.closest('#retry-place') && failedPlace) { void selectPlace(failedPlace); return; }
+    if (e.target.closest('#place-action')) {
+      if (pendingPlace) {
+        cancelPlaceChoice();
+        $('screen-title').focus({ preventScroll: true });
+        showPlaceFeedback('');
+      } else if (failedPlace) {
+        $('screen-title').focus({ preventScroll: true });
+        void selectPlace(failedPlace);
+      }
+      return;
+    }
     if (e.target.closest('[data-act="geo"]')) { useGeolocation(); return; }
     if (e.target.closest('#refresh-cities')) { void refreshSavedCities(); return; }
     const src = e.target.closest('.src');

@@ -38,9 +38,7 @@
   --forecast-inset:11px;
   --safe-top:env(safe-area-inset-top,0px);
   --content-top:max(10px,var(--safe-top));
-  /* How long the sheet takes to arrive, and on what curve. Read back by
-     app.js, which has to know when the animation is over to finish tidying
-     up -- the same read-it-back rule as --hour-w. */
+  /* The sheet controller reads its duration from this property. */
   --push-ms:460ms;
   --push-ease:cubic-bezier(.32,.72,0,1);
   /* debug.js checks the three close-button gaps against this inset. */
@@ -60,11 +58,7 @@
 html,body{margin:0;padding:0}
 
 html{background:var(--bg)}
-/* In the installed app the canvas is the top of the sky (§41): iOS tints the
-   blur under its clock with it, and `--sky3` there was the "dark gradient on
-   top". It darkens with the scrim (`--scrim`: eased as a number, as a colour
-   eases in Oklab; not inherited, as a drag writes it every frame) and the
-   page does not bounce onto it -- on <html>, as WebKit ignores <body>'s. */
+/* iOS tints its status area from the root canvas. Keep overscroll there too (§41). */
 @property --scrim{syntax:'<number>';inherits:false;initial-value:0}
 @media (display-mode: standalone){
   html{
@@ -118,13 +112,9 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
 
 /* The history-backed sheet has a medium and large detent (§26, DESIGN.md). */
 :root{
-  /* The large detent: how far the sheet's top sits below the display's. Enough
-     that a strip of the forecast stays visible above it, which is what tells
-     you the page is still there. */
+  /* Leave a strip of forecast visible above the large detent. */
   --sheet-top:calc(max(52px,var(--content-top)) + 12px);
-  /* The medium detent, as a fraction of the sheet's own height. iOS's medium
-     is roughly half the screen; this is a shade taller because a day's four
-     parts are the thing worth showing without a second gesture. */
+  /* The medium detent leaves room for the four parts of a day. */
   --sheet-mid:38%;
   --sheet-fade:56px;
 }
@@ -132,10 +122,7 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
   display:flex;flex-direction:column;
   border-radius:28px 28px 0 0;
   --sheet-surface:color-mix(in srgb,var(--bg) 84%,var(--card));
-  /* Flat `--bg`, not the sky gradient the push used, and both halves of that
-     matter. A sheet is a surface lifted off the page rather than a second sky
-     -- and its bottom row has to be exactly the colour the canvas paints below
-     the viewport, which a gradient cannot be asserted to be. There is a test. */
+  /* A solid surface matches the canvas below the sheet’s bottom edge. */
   background-color:var(--bg);
   box-shadow:0 -1px 0 color-mix(in srgb,var(--fg) 13%,transparent),
              0 -18px 60px rgba(7,13,25,.36)}
@@ -196,11 +183,7 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
   display:flex;align-items:center;justify-content:center;width:30px;height:30px;
   border-radius:50%;border:0;padding:0;
   background:color-mix(in srgb,var(--fg) 9%,transparent)}
-/* The viewBox is the **ink**, which it was not before: the old path ran from 6
-   to 18 of a 24-unit box, so a "15px" icon drew a 7.5pt mark inside a 30pt
-   circle -- a quarter of its width, swimming in ring. `debug.js` measures this
-   with `getBBox`, which is why it is the one property here stated as a ratio:
-   iOS's is a little over a third. */
+/* Fit the close icon’s viewBox to its ink. The device probe measures its bounds. */
 .navbar .close svg{width:13px;height:13px;stroke:var(--dim);fill:none;
   stroke-width:2.1;stroke-linecap:round}
 .navbar .close::after{content:'';position:absolute;inset:-7px}
@@ -223,7 +206,8 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
   color:var(--dim);font-size:14px;line-height:1.3}
 .place-feedback:has(#place-feedback:empty){box-shadow:none}
 #place-feedback:not(:empty){padding:12px 4px;overflow-wrap:anywhere}
-#retry-place{min-height:44px;padding:0 6px;color:var(--accent);font-size:14px;font-weight:650;flex:none}
+#place-action{min-height:44px;padding:0 6px;color:var(--accent);font-size:14px;
+  font-weight:650;flex:none}
 .screen[data-screen="place"] .navbar{
   min-height:132px;align-items:flex-end;padding-bottom:20px;
   background:radial-gradient(ellipse 115% 105% at 0% 100%,#101d33a8 50%,transparent 94%),
@@ -517,8 +501,10 @@ html.locked{overflow:hidden;overscroll-behavior:none}
 .foot .line button{padding:11px 8px;margin:-11px -8px}
 /* The tap box reaches 11px up and the gap is 9: clear of a shown badge (§46). */
 .badge:not(.ok)+.line{margin-top:3px}
-/* On the sky, so not `--accent`: light mode's is a blue for white surfaces. */
 #btn-refresh{color:var(--accent)}
+#btn-refresh[aria-disabled=true]{color:inherit;cursor:default}
+#refresh-elapsed{font-variant-numeric:tabular-nums}
+.refresh-feedback:has(#refresh-status:empty){position:absolute}
 #stamp:empty+.sep{display:none}
 .badge{padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:600;
        border:1px solid}
@@ -630,9 +616,7 @@ html.locked{overflow:hidden;overscroll-behavior:none}
 </head>
 <body>
 
-<!-- Local icon set. Drawn here, served from this origin, never fetched from
-     anywhere. Yandex renders its own icons as CSS sprite offsets, which would
-     require loading their stylesheet -- i.e. a third-party subresource. -->
+<!-- Local icons keep the browser independent of provider sprites. -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
  <defs>
   <path id="cloud-glyph" d="M8.7 23.5C5.28 23.5 2.5 20.76 2.5 17.37s2.72-6.13 6.08-6.13c.56 0 1.11.07 1.64.22C11.66 8.04 15.04 5.9 19.1 5.9c5.22 0 9.5 4.18 9.5 9.34 0 4.61-3.71 8.26-8.32 8.26Z"/>
@@ -705,6 +689,9 @@ html.locked{overflow:hidden;overscroll-behavior:none}
       <span id="stamp"></span><span class="sep">·</span>
       <button id="btn-refresh">Обновить</button>
     </div>
+    <div class="refresh-feedback">
+      <span id="refresh-status" role="status"></span> <span id="refresh-elapsed" aria-hidden="true"></span>
+    </div>
     <!-- The other language. Labelled in that language, the way every language
          picker is, because it is addressed to someone who reads it. -->
     <div class="foot-links">
@@ -714,12 +701,7 @@ html.locked{overflow:hidden;overscroll-behavior:none}
   </div>
 </div>
 
-<!-- Outside `.wrap`, and that placement is load-bearing rather than tidy: this
-     is `position: fixed`, `.wrap` carries an animation, and a transformed
-     ancestor becomes the containing block for fixed descendants. The old sheet
-     lived inside `.wrap` and broke the first time an animation there grew a
-     transform. Nothing fixed lives inside `.wrap` any more, and a test walks
-     the ancestors to keep it that way. -->
+<!-- Keep fixed sheets outside .wrap. A transform there would capture them. -->
 <div class="scrim" id="scrim" aria-hidden="true"></div>
 <div class="sheetfade" id="sheetfade" aria-hidden="true"></div>
 <div class="screen" id="screen" role="dialog" aria-modal="true" aria-hidden="true" inert
