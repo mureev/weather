@@ -116,7 +116,7 @@ async def _request(client, params) -> dict[str, Any] | None:
 
 async def local_window(client, place: Place, raw, now: dt.datetime):
     """A fractional-offset midnight can leave the default forecast one day behind."""
-    if not raw:
+    if not isinstance(raw, dict) or not isinstance(raw.get("daily"), dict):
         return raw
     try:
         tz = ZoneInfo(raw["timezone"])
@@ -129,7 +129,7 @@ async def local_window(client, place: Place, raw, now: dt.datetime):
     today = local.date()
     expected = [(today + dt.timedelta(days=i)).isoformat() for i in range(10)]
     previous = [(today - dt.timedelta(days=1)).isoformat(), *expected[:-1]]
-    if (raw.get("daily") or {}).get("time") != previous:
+    if raw["daily"].get("time") != previous:
         return raw
     params = forecast_params(place)
     del params["forecast_days"]
@@ -143,17 +143,26 @@ async def local_window(client, place: Place, raw, now: dt.datetime):
     if not all(isinstance(block, dict) for block in (daily, hourly, current)):
         return raw
     times = hourly.get("time")
+    first_current = raw.get("current") or {}
     if (daily.get("time") != expected or not isinstance(times, list)
             or not all(isinstance(stamp, str) for stamp in times)
             or not all(isinstance(daily.get(field), list) and len(daily[field]) == 10
                        for field in _DAILY.split(","))
             or not all(isinstance(hourly.get(field), list) and len(hourly[field]) == len(times)
                        for field in _HOURLY.split(","))
-            or not all(field in current for field in _CURRENT.split(","))
+            or not all(field in current and (current[field] is not None or first_current.get(field) is None)
+                       for field in _CURRENT.split(","))
             or current.get("temperature_2m") is None or not current.get("time")):
         return raw
     # A correct list of day labels alone used to conceal an empty last curve.
-    last_day = {f"{expected[-1]}T{hour:02}:00" for hour in range(24)}
+    last = today + dt.timedelta(days=9)
+    midnight = dt.datetime.combine(last, dt.time(), tzinfo=tz)
+    end = (midnight + dt.timedelta(days=1)).astimezone(dt.UTC)
+    tick = midnight.astimezone(dt.UTC)
+    last_day = set()
+    while tick < end:
+        last_day.add(tick.astimezone(tz).strftime("%Y-%m-%dT%H:%M"))
+        tick += dt.timedelta(hours=1)
     present = {stamp for stamp, temp in zip(times, hourly["temperature_2m"], strict=True) if temp is not None}
     if not last_day <= present:
         return raw
