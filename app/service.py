@@ -238,6 +238,8 @@ async def _build(place: Place, key: str) -> Weather:
                 openmeteo.fetch(c, place),
             )
 
+        om_raw = await openmeteo.local_window(c, place, om_raw, now)
+
     weather = Weather(place=place, fetched_at=now.isoformat(timespec="seconds"),
                       health=Health())
 

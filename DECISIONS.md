@@ -3252,6 +3252,19 @@ the panel colour alone miss the drop in contrast.
 cues are still hard to read at the installed phone crop, or if it needs so much
 correction that it loses its atmosphere.
 
+## 71. Check the returned local forecast dates at fractional-zone midnight
+
+At 18:43 UTC on 5 December the default Kathmandu response began on the 5th,
+although the city had crossed midnight at 18:15 UTC. An explicit date range
+returned the 6th through the 15th. GPS and search places initially carry
+Europe/Moscow, so compare the returned IANA zone to the same instant recorded
+in the build's fetched_at. Repeat only a complete ten-date sequence exactly
+one day ahead or behind in a fractional zone. Keep the first answer when the bounded
+retry fails or loses the current reading or the last day's hourly curve.
+
+**What would reverse it.** Remove the retry if repeated full-field checks in
+the affected local-midnight window establish that the default is reliable.
+
 ## Traps that cost real time
 
 Kept because each was invisible until it wasn't.
