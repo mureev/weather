@@ -1918,30 +1918,31 @@ class TestItIsLegibleInDaylight:
 
 
 class TestWeatherScenes:
-    @pytest.mark.parametrize(("depth", "today_depth", "icon", "expected"), [
-        (None, 10.3, "overcast", "winter-overcast"),
-        (0, 10.3, "overcast", "overcast"),
-        (None, None, "overcast", "overcast"),
-        (3, 10.3, "snow", "snow"),
-        (3, 10.3, "rain", "rain"),
+    @pytest.mark.parametrize(("depth", "today_depth", "icon", "condition", "expected"), [
+        (None, 10.3, "overcast", "Пасмурно", "winter-overcast"),
+        (0, 10.3, "overcast", "Пасмурно", "overcast"),
+        (None, None, "overcast", "Пасмурно", "overcast"),
+        (3, 10.3, "snow", "Снег", "snow"),
+        (10, 10.3, "overcast", "Небольшой снег", "snow"),
+        (3, 10.3, "rain", "Дождь", "rain"),
     ])
     def test_ground_cover_uses_today_and_keeps_the_active_weather(
-            self, quiet, depth, today_depth, icon, expected):
+            self, quiet, depth, today_depth, icon, condition, expected):
         _, pg = quiet
         # Tomorrow forecasts snow in every case.
         with pg.expect_request(lambda r: r.url.endswith("/" + expected + ".webp")):
-            pg.evaluate("""({depth, todayDepth, icon, today}) => {
+            pg.evaluate("""({depth, todayDepth, icon, condition, today}) => {
               const d = state.data;
               d.sunlight = [[0, 'day']];
               chooseSource('yandex');
-              Object.assign(d.sources.yandex.current, {icon, temp_c:-7, wind_ms:3});
+              Object.assign(d.sources.yandex.current, {icon, condition, temp_c:-7, wind_ms:3});
               d.sources.openmeteo.current.observed_at = today + 'T10:15';
               d.sources.openmeteo.current.snow_depth_cm = depth;
               d.sources.gismeteo.daily = [{date:today, snow_depth_cm:todayDepth},
                 {date:'2099-12-07', snow_depth_cm:15, icon:'snow'}];
               render(d);
             }""", {"depth": depth, "todayDepth": today_depth, "icon": icon,
-                   "today": FIXTURE_DAY.isoformat()})
+                   "condition": condition, "today": FIXTURE_DAY.isoformat()})
         pg.wait_for_function("""expected => {
           const image = document.querySelector('#sky-art');
           return document.querySelector('#hero').dataset.scene === expected
