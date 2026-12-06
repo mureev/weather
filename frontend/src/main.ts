@@ -12,7 +12,6 @@ import { beginPlaceAttempt, placeAttempts } from './place-attempts';
 import type { PlaceResult } from './place-attempts';
 import { createPlaceResults } from './place-results.svelte';
 import type { PlaceResultsData } from './place-results.svelte';
-import { creditsUrl } from './source-credits';
 import { LS, readings, recentPlaces, rememberForecast, rememberPlace, rememberReading, restoreForecast, restoreSavedPlaces, savedPlaces, saveReadings, state, setUnit, toggleSavedPlace, units } from './storage';
 import DayScreen from './components/DayScreen.svelte';
 import ForecastContent from './components/ForecastContent.svelte';
@@ -48,10 +47,12 @@ function render(forecast: Forecast | null) {
   show($('hero-facts'), HeroFacts, { current: currentWeather });
   $('hero-facts').hidden = false;
   const content = $('content');
+  const directoryFocused = document.activeElement?.matches('#content .source-directory');
   const position = forecastPosition(content);
   show(content, ForecastContent, { forecast, active, source,
     offer: a2hsWanted() ? (bip ? 'direct' : 'guide') : null });
   restoreForecastPosition(content, position, placeQuery(forecast.place).toString());
+  if (directoryFocused) content.querySelector<HTMLElement>('.source-directory')?.focus({ preventScroll: true });
   observeHours();
 
   const place = state.place;
@@ -590,9 +591,6 @@ function applyLang() {
   // The name the home screen gives the app, if it is added from here.
   const manifest = document.querySelector('link[rel="manifest"]');
   if (EN && manifest instanceof HTMLLinkElement) manifest.href = 'manifest.webmanifest?lang=en';
-  const credits = $('credits-link') as HTMLAnchorElement;
-  credits.href = creditsUrl();
-  credits.textContent = t('forecastSources');
   $('btn-refresh').textContent = t('refresh');
   $('close').setAttribute('aria-label', t('close'));
   $('pin').setAttribute('aria-label', t('gps'));
@@ -654,7 +652,7 @@ function boot() {
   } else {
     $('hero').setAttribute('data-awaiting-place', '');
     $('city').textContent = t('place');
-    $('content').replaceChildren();
+    show($('content'), UnavailableForecast, { awaitingPlace: true });
     $('btn-place').focus({ preventScroll: true });
     push('place');
   }

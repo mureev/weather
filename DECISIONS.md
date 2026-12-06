@@ -3218,7 +3218,9 @@ those fields when adding an adapter or changing its data product. The date
 records when the published conditions were checked.
 
 Credit the active source in a linked row after the final forecast data on
-both screens. Align it with the weather rows. Credit Open-Meteo separately
+both screens. Align it with the weather rows. Link the full provider directory
+from the main forecast's credit block and the unavailable forecast message.
+Credit Open-Meteo separately
 under that row, where it can be described as comparison data when another
 provider is active. Keep the direct link next to each saved Open-Meteo reading.
 Saved readings retain the selected provider alongside the timestamp. Older
