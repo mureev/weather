@@ -496,14 +496,16 @@ a.source-directory{display:inline-flex;align-items:center;min-height:44px}
 }
 
 /* ---- footer / health ---------------------------------------------------- */
-.foot{margin:18px var(--forecast-inset) 0;padding-top:8px;
+.foot{--foot-target:44px;margin:0 var(--forecast-inset);
       border-top:1px solid var(--line);color:var(--dim);font-size:13px}
+.notes.show+.foot{margin-top:10px}
 .foot :is(.line,.foot-links){display:flex;align-items:center;gap:0 12px}
-.foot .line{justify-content:space-between}
-.foot-meta{display:grid;min-width:0;font-variant-numeric:tabular-nums}
+.foot .line{justify-content:space-between;align-items:flex-start}
+.foot-meta{display:grid;min-width:0;font-variant-numeric:tabular-nums;
+  padding-top:max(0px,calc((var(--foot-target) - 1lh)/2))}
 #stamp{color:var(--fg);font-weight:620}
 .foot-meta :empty{display:none}
-.foot :is(button,a){display:inline-flex;align-items:center;min-height:44px;padding:0}
+.foot :is(button,a){display:inline-flex;align-items:center;min-height:var(--foot-target);padding:0}
 #btn-refresh{color:var(--accent);font-weight:650;flex:none;padding-left:8px}
 #btn-refresh[aria-disabled=true]{color:inherit;cursor:default}
 #refresh-elapsed{font-variant-numeric:tabular-nums}

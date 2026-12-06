@@ -47,8 +47,10 @@ even small controls in the composition of the whole screen.
   list, with a cancel action beside it. Update the
   status when the server takes longer than usual. A failed change keeps the
   previous forecast and offers a retry beside the status.
-- **Footer.** Align its divider and forecast times to the weather rows. Put
-  Refresh on the right, with a 44 px tap target. After a successful manual
+- **Footer.** Align its divider and forecast times to the weather rows.
+  Leave comparable space between the divider and the text above and below it.
+  Put Refresh on the right, aligned to the first timestamp, with a 44 px tap
+  target. After a successful manual
   check, show its time above the data timestamp, even when the response used
   the same forecast. Include the date for times from another day. Place
   request feedback directly below. Keep language and the compact build

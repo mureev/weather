@@ -2218,6 +2218,38 @@ class TestLayoutDoesNotWrap:
         assert times["x"] + times["width"] <= refresh["x"]
         assert refresh["height"] >= 44 and refresh["x"] + refresh["width"] <= 320
 
+    @pytest.mark.parametrize("width", [320, 393])
+    def test_footer_divider_spacing_holds_when_a_check_time_appears(self, quiet, width):
+        ctx, pg = quiet
+        pg.set_viewport_size({"width": width, "height": 852})
+        forecast = pg.evaluate("""() => {
+            state.data.health.warnings = [];
+            for (const source of Object.values(state.data.sources)) source.warnings = [];
+            render(state.data);
+            return structuredClone(state.data);
+        }""")
+        ctx.route("**/api/weather?*", lambda route: _json(route, forecast))
+
+        def check_spacing():
+            above, below, offset = pg.evaluate("""() => {
+                const text = selector => {
+                    const range = document.createRange();
+                    range.selectNodeContents(document.querySelector(selector));
+                    return range.getBoundingClientRect();
+                };
+                const line = document.querySelector('.foot').getBoundingClientRect().top;
+                const stamp = text('#stamp');
+                return [line - text('.source-meta .source-directory').bottom, stamp.top - line,
+                    text('#btn-refresh').top - stamp.top];
+            }""")
+            assert 11 <= above <= 21 and 11 <= below <= 21, (above, below)
+            assert abs(above - below) <= 4 and abs(offset) <= 2, (above, below, offset)
+
+        check_spacing()
+        pg.locator("#btn-refresh").click()
+        pg.locator("#data-stamp").wait_for()
+        check_spacing()
+
     def test_no_fact_cell_wraps(self, page):
         heights = page.locator("#hero-facts dd").evaluate_all(
             "els => els.map(e => Math.round(e.getBoundingClientRect().height))")
