@@ -635,6 +635,7 @@ def test_first_visit_starts_with_world_cities_and_remembers_the_selection(browse
         recovery = pg.get_by_role("button", name="Choose a city", exact=True)
         recovery.wait_for()
         assert recovery.evaluate("el => el === document.activeElement")
+        assert pg.get_by_role("link", name="All sources", exact=True).is_visible()
         assert not pg.locator("#btn-units").is_visible()
         recovery.click()
         pg.get_by_role("combobox", name="Region").select_option("AS")
@@ -778,9 +779,31 @@ class TestSourceSwitching:
         sheet = page.locator('#screen[data-screen="day"]')
         assert "/credits/openmeteo?" in sheet.locator(".source-details").get_attribute("href")
         assert sheet.locator(".source-credit").evaluate("e => e === e.parentElement.lastElementChild")
+        assert sheet.locator(".source-directory").count() == 0
 
         sheet.locator('.src[data-src="yandex"]').click()
         assert "/credits/yandex?" in sheet.locator(".source-details").get_attribute("href")
+
+    def test_source_directory_survives_redraw_and_opens_from_forecast_or_error(self, page):
+        directory = page.get_by_role("link", name="Все источники", exact=True)
+        assert page.locator("#content .source-credit").get_by_role(
+            "link", name="Все источники", exact=True).get_attribute("href") == "/weather/credits?lang=ru"
+        assert page.locator(".foot a").count() == 0
+        assert directory.bounding_box()["height"] >= 44
+        directory.focus()
+        page.evaluate("render(state.data)")
+        assert directory.evaluate("el => el === document.activeElement")
+        directory.click()
+        heading = page.get_by_role("heading", name="Источники прогноза", exact=True)
+        heading.wait_for()
+
+        page.go_back()
+        page.locator("#content .source-credit").wait_for()
+        page.evaluate("render(null)")
+        assert page.locator("#content .err").get_by_role(
+            "link", name="Все источники", exact=True).is_visible()
+        directory.click()
+        heading.wait_for()
 
     def test_an_unavailable_source_is_disabled_and_says_why(self, page):
         gm = page.locator('.src[data-src="gismeteo"]')
