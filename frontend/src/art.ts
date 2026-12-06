@@ -92,7 +92,8 @@ export function landscape(base: string, d: Forecast, date: string) {
   const measured = current?.observed_at?.slice(0, 10) === date ? current.snow_depth_cm : null;
   const gm = d.sources.gismeteo;
   const daily = gm?.available ? gm.daily.find(day => day.date === date)?.snow_depth_cm : null;
-  return (measured ?? daily ?? 0) > 0 ? 'winter-' + base : ordinary;
+  if ((measured ?? daily ?? 0) <= 0) return ordinary;
+  return base === 'overcast' ? 'winter-overcast-meadow' : 'winter-' + base;
 }
 
 const sceneUrl = (scene: string) => BASE + (scene ? `scenes/v3/${scene}.webp` : 'clouds.avif');
