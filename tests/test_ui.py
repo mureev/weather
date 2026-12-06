@@ -2647,9 +2647,10 @@ class TestEachAnswerBelongsToItsQuestion:
         row.click()
         status = pg.locator("#place-feedback")
         assert pg.evaluate("""() => {
-          const status = document.getElementById('place-feedback').getBoundingClientRect();
+          const panel = document.querySelector('.place-feedback').getBoundingClientRect();
           const list = document.getElementById('screen-body').getBoundingClientRect();
-          return status.top >= list.top && status.bottom <= Math.min(list.bottom, innerHeight);
+          return Math.abs(panel.top - list.top) < 1
+            && panel.bottom <= Math.min(list.bottom, innerHeight);
         }""")
         assert "Лагос" in status.inner_text()
         retry = pg.get_by_role("button", name="Повторить", exact=True)
