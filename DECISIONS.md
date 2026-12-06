@@ -3259,7 +3259,7 @@ although the city had crossed midnight at 18:15 UTC. An explicit date range
 returned the 6th through the 15th. GPS and search places initially carry
 Europe/Moscow, so compare the returned IANA zone to the same instant recorded
 in the build's fetched_at. Repeat only a complete ten-date sequence exactly
-one day behind in a fractional zone. Keep the first answer when the bounded
+one day ahead or behind in a fractional zone. Keep the first answer when the bounded
 retry fails or loses the current reading or the last day's hourly curve.
 
 **What would reverse it.** Remove the retry if repeated full-field checks in

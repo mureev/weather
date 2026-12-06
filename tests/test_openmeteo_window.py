@@ -58,3 +58,27 @@ def test_ground_snow_comes_only_from_the_current_hour():
     assert openmeteo.to_current(raw).snow_depth_cm == 0
     raw["current"]["time"] = "2026-12-06T01:45"
     assert openmeteo.to_current(raw).snow_depth_cm == 15
+
+
+def test_newfoundland_corrects_a_forecast_one_day_ahead(monkeypatch):
+    # 03:15 UTC is still 23:45 on the preceding date at UTC-03:30.
+    now = dt.datetime(2026, 12, 6, 3, 15, tzinfo=dt.UTC)
+    today = dt.date(2026, 12, 5)
+    original = response(today + dt.timedelta(days=1))
+    corrected = response(today)
+    for payload in (original, corrected):
+        payload.update(timezone="America/St_Johns", utc_offset_seconds=-12600)
+    calls = []
+
+    async def request(_, params):
+        calls.append(params)
+        return corrected
+
+    monkeypatch.setattr(openmeteo, "_request", request)
+    place = cities.ad_hoc(47.56, -52.71)
+    result = asyncio.run(openmeteo.local_window(None, place, original, now))
+    assert result is corrected
+    assert len(calls) == 1
+    assert calls[0]["timezone"] == "America/St_Johns"
+    assert "forecast_days" not in calls[0]
+    assert (calls[0]["start_date"], calls[0]["end_date"]) == ("2026-12-05", "2026-12-14")

@@ -115,7 +115,7 @@ async def _request(client, params) -> dict[str, Any] | None:
 
 
 async def local_window(client, place: Place, raw, now: dt.datetime):
-    """A fractional-offset midnight can leave the default forecast one day behind."""
+    """A fractional-offset midnight can leave the default forecast one day off."""
     if not isinstance(raw, dict) or not isinstance(raw.get("daily"), dict):
         return raw
     try:
@@ -129,7 +129,8 @@ async def local_window(client, place: Place, raw, now: dt.datetime):
     today = local.date()
     expected = [(today + dt.timedelta(days=i)).isoformat() for i in range(10)]
     previous = [(today - dt.timedelta(days=1)).isoformat(), *expected[:-1]]
-    if raw["daily"].get("time") != previous:
+    following = [*expected[1:], (today + dt.timedelta(days=10)).isoformat()]
+    if raw["daily"].get("time") not in (previous, following):
         return raw
     params = forecast_params(place)
     del params["forecast_days"]
