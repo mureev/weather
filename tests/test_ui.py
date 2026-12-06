@@ -1928,8 +1928,7 @@ class TestWeatherScenes:
     def test_ground_cover_uses_today_and_keeps_the_active_weather(
             self, quiet, depth, today_depth, icon, expected):
         _, pg = quiet
-        # This checks what the real hero requests, independently of decoding
-        # and pixel tests. Tomorrow forecasts snow in every case.
+        # Tomorrow forecasts snow in every case.
         with pg.expect_request(lambda r: r.url.endswith("/" + expected + ".webp")):
             pg.evaluate("""({depth, todayDepth, icon, today}) => {
               const d = state.data;
@@ -1943,6 +1942,11 @@ class TestWeatherScenes:
               render(d);
             }""", {"depth": depth, "todayDepth": today_depth, "icon": icon,
                    "today": FIXTURE_DAY.isoformat()})
+        pg.wait_for_function("""expected => {
+          const image = document.querySelector('#sky-art');
+          return document.querySelector('#hero').dataset.scene === expected
+              && image.complete && image.naturalWidth > 0;
+        }""", arg=expected)
 
     def test_regional_art_depends_on_forecast_coordinates_weather_and_light(self, quiet):
         _, pg = quiet
