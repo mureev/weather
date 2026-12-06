@@ -3277,6 +3277,12 @@ The footer refresh uses the same deadline. It shows elapsed seconds and
 reports the outcome beside the forecast timestamp. An offline cache can still
 show weather. A manual refresh reports when it could not connect.
 
+The server can return a cached forecast with the same `fetched_at` on a
+successful request. Keep that data time visible and show the last successful
+manual check separately for the current city. A failed or stale response
+keeps the previous check time. If the API later exposes a distinct
+verification timestamp, use it for the checked time.
+
 **What would reverse it.** Revisit the waiting times when measured city
 requests consistently complete sooner or require longer to deliver usable
 weather.

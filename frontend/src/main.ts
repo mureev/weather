@@ -7,7 +7,7 @@ import { clearView, cssVar, element as $, show } from './dom';
 import { bindSheets, current, dragging, dragBelongsToSheet, goDetent, openScreen, pop, push, pushMs, setSheet, sheetH } from './sheets';
 import type { ScreenName, ScreenSpec } from './sheets';
 import { cityHour, cityToday, dayLabel, dayOn, forecastTitle, hourOf, hoursOn, pickSource, precipitationMessage } from './forecast';
-import { ago, COND, EN, fmtT, LANG, placeName, STR, t, tf } from './locale';
+import { clockTime, COND, EN, fmtT, LANG, placeName, STR, t, tf } from './locale';
 import { beginPlaceAttempt, placeAttempts } from './place-attempts';
 import type { PlaceResult } from './place-attempts';
 import { createPlaceResults } from './place-results.svelte';
@@ -98,6 +98,17 @@ function renderError(d: Partial<Forecast> | null) {
     fitCity();
   }
   if (d) renderHealth(d, null);
+  else renderStamp(null);
+}
+
+let footerCheck: { slug: string; at: Date } | undefined;
+
+function renderStamp(d: Partial<Forecast> | null) {
+  const fetched = d?.health?.status === 'down' ? NaN : Date.parse(d?.fetched_at || '');
+  const data = Number.isFinite(fetched) ? tf('dataAt', clockTime(new Date(fetched), { date: true })) : '';
+  const checked = data && d?.place?.slug === footerCheck?.slug && footerCheck?.at;
+  $('stamp').textContent = checked ? tf('checkedAt', clockTime(checked, { date: true, seconds: true })) : data;
+  $('data-stamp').textContent = checked ? data : '';
 }
 
 function renderHealth(d: Partial<Forecast>, view: ForecastSource | null) {
@@ -105,8 +116,7 @@ function renderHealth(d: Partial<Forecast>, view: ForecastSource | null) {
   const badge = $('badge');
   badge.className = 'badge ' + (h?.status || 'ok');
   badge.textContent = h && ['degraded', 'stale', 'down'].includes(h.status) ? t(h.status) : '';
-  // Down: «обновлено в 00:25» would claim the failed attempt as an update.
-  $('stamp').textContent = h?.status === 'down' ? '' : ago(d.fetched_at);
+  renderStamp(d);
 
   const notes = $('notes');
   // Global problems, plus anything wrong with the source you are looking at.
@@ -169,6 +179,7 @@ Promise<PlaceResult | undefined> {
     }
     failure = 'render-error';
     render(d);
+    if (footerCheck?.slug !== d.place.slug) footerCheck = undefined;
     if (place && state.place && !state.place.gps) rememberPlace(state.place);
     rememberForecast(state.place, d);
     if (place || !options) $('refresh-status').textContent = '';
@@ -207,7 +218,12 @@ async function refreshForecast() {
   manualRefresh = null;
   button.removeAttribute('aria-disabled');
   elapsed.textContent = '';
-  const refreshed = result === 'applied' && state.data?.health.status !== 'stale';
+  const data = state.data;
+  const refreshed = result === 'applied' && data && data.health.status !== 'stale';
+  if (refreshed) {
+    footerCheck = { slug: data.place.slug, at: new Date() };
+    renderStamp(data);
+  }
   status.textContent = result ? tf(refreshed ? 'refreshDone'
     : result === 'timed-out' ? 'refreshTimedOut'
     : result === 'network' ? 'refreshOffline' : 'refreshFailed', seconds()) : '';
@@ -753,11 +769,10 @@ function boot() {
     if (state.place || d) void load();
   });
 
-  // Keep the "обновлено N мин назад" line honest while the app sits open.
   setInterval(() => {
     const d = state.data;
     if (!d) return;
-    $('stamp').textContent = ago(d.fetched_at);
+    renderStamp(d);
     refreshHeroArt(d, activeWeather(d));
   }, 30000);
 
@@ -783,7 +798,8 @@ function boot() {
   if (window.YW_BUILD && window.YW_BUILD !== 'dev') {
     const b = document.createElement('button');
     b.className = 'build';
-    b.textContent = window.YW_BUILD;
+    b.title = window.YW_BUILD;
+    b.textContent = /^[0-9a-f]{40}$/i.test(window.YW_BUILD) ? window.YW_BUILD.slice(0, 7) : window.YW_BUILD;
     // Tapping it loads the diagnostic. Deliberately the least discoverable
     // control in the app and deliberately not behind a URL: a home-screen web
     // app has one fixed `start_url` and no address bar to type into.
@@ -800,7 +816,7 @@ function boot() {
       s.onerror = () => s.remove();
       document.head.appendChild(s);
     });
-    document.querySelector('.foot')?.after(b);
+    document.querySelector('.foot-links')?.append(b);
   }
 }
 
