@@ -68,8 +68,10 @@ help:
 
 # --- local ------------------------------------------------------------------
 
-test: build-test
-	python3 -m pytest -q
+# Measure the production shell before compiling the browser-only test probes.
+test: test-fast
+	$(MAKE) build-test
+	python3 -m pytest -q tests/test_ui.py
 
 # Everything except the browser tests, which need chromium.
 test-fast: build

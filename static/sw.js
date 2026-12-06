@@ -13,6 +13,7 @@ const SHELL = OWNER + VERSION + '-' + BUILD + '-shell';
 const DATA = OWNER + 'forecast';
 const ART = OWNER + 'scenes-v3';
 const ART_PATH = SCOPE + 'scenes/v3/';
+const RETIRED_SCENE = ART_PATH + 'winter-overcast.webp';
 const LEGACY = /^yw-[0-9a-f]{12}-(shell|data)$/;
 const DATA_PATHS = ['api/weather', 'api/cities'].map((path) => SCOPE + path);
 const CORE = ['', 'app.js', 'clouds.avif', 'config.js', 'manifest.webmanifest',
@@ -73,6 +74,9 @@ worker.addEventListener('activate', (event) => {
     await Promise.all(names.filter((name) => LEGACY.test(name)
       || (name.startsWith(OWNER) && name !== SHELL && name !== DATA && name !== ART))
       .map((name) => caches.delete(name)));
+    if (names.includes(ART)) {
+      await (await caches.open(ART)).delete(RETIRED_SCENE);
+    }
     await worker.clients.claim();
   })());
 });
@@ -90,6 +94,10 @@ worker.addEventListener('fetch', (event) => {
   if (request.method !== 'GET' || request.cache === 'no-store'
       || request.headers.has('Authorization') || request.headers.has('X-Debug-Token')) return;
 
+  if (url.pathname === RETIRED_SCENE) {
+    event.respondWith(new Response(null, { status: 404 }));
+    return;
+  }
   if (!url.search && url.pathname.startsWith(ART_PATH)
       && /^[a-z-]+\.webp$/.test(url.pathname.slice(ART_PATH.length))) {
     event.respondWith(sceneResponse(request));
@@ -105,9 +113,10 @@ worker.addEventListener('fetch', (event) => {
     }).catch(() => {}));
     event.respondWith(pending.catch(async () => {
       const cached = await (await caches.open(DATA)).match(request);
-      return cached || new Response(JSON.stringify({
+      if (cached && !request.headers.has('X-Weather-Refresh')) return cached;
+      return new Response(JSON.stringify({
         health: { status: 'down', warnings: ['Нет сети и нет кэша'] },
-      }), { status: 503, headers: { 'Content-Type': 'application/json' } });
+      }), { status: 503, headers: { 'Content-Type': 'application/json', 'X-Weather-Offline': '1' } });
     }));
     return;
   }

@@ -41,7 +41,13 @@ even small controls in the composition of the whole screen.
   time beneath the reading. Keep the refresh action on the saved section's
   heading. The region control filters the directory in place. Use single rows for cities, with a country or region below the name. Mark the selected city, give names room to wrap, and keep scrolling and the on-screen keyboard independent of the forecast behind the sheet.
   During a city change, keep one named status in view above the scrolling
-  list. A failed change puts the retry action beside that status.
+  list, with a cancel action beside it. Update the
+  status when the server takes longer than usual. A failed change keeps the
+  previous forecast and offers a retry beside the status.
+- **Refresh.** Keep the forecast timestamp and show the result of a manual
+  refresh near its button. Show elapsed seconds while the request runs and
+  report how long it took. Keep the forecast visible during a timeout or
+  connection failure. Announce status changes without reading out every tick.
 - **Install offer.** Align the compact row with the plot and daily list. Use the app icon, a clear action and an independent dismissal target. In Safari, keep the guide to three ordered steps with action headings, brief location hints and recognizable Safari symbols. Size the sheet to its content within the available viewport and leave room below the last line for the bottom fade.
 - **Icons.** Keep the two-lobed cloud and flat base, warm sun disc, simple moon and short precipitation marks. Use consistent optical weight at hourly and daily sizes. The install icon uses the sun-and-cloud silhouette against a dusk field. Keep it in sync with the manifest, Apple touch icon and install guide.
 
@@ -51,6 +57,7 @@ The source artwork lives in [static/scenes](../static/scenes/). Introduce revisi
 
 Regional illustrations are selected from the forecast coordinates after the
 weather and solar light determine the base scene. The landscape evokes a region.
+Keep generic landscapes free of identifiable city landmarks.
 Use the base scene when the weather or location has no regional match, and fall
 back to it when the regional image is unavailable. Load only the active art and
 cache it on demand. Review both sides of the date line for South Pacific scenes.

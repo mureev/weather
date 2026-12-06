@@ -3265,6 +3265,22 @@ retry fails or loses the current reading or the last day's hourly curve.
 **What would reverse it.** Remove the retry if repeated full-field checks in
 the affected local-midnight window establish that the default is reliable.
 
+## 72. Let the picker recover from a stalled city request
+
+The city choice has its own deadline through the end of the response body.
+If the worker or browser takes longer to abort, a late answer cannot apply
+the cancelled choice. Keep the current forecast visible under the picker,
+label the slow request there, and let the user cancel or choose another city.
+Show a retry when the deadline expires.
+
+The footer refresh uses the same deadline. It shows elapsed seconds and
+reports the outcome beside the forecast timestamp. An offline cache can still
+show weather. A manual refresh reports when it could not connect.
+
+**What would reverse it.** Revisit the waiting times when measured city
+requests consistently complete sooner or require longer to deliver usable
+weather.
+
 ## Traps that cost real time
 
 Kept because each was invisible until it wasn't.

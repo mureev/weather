@@ -31,6 +31,6 @@
 <span class="sr" id="saved-status" role="status"></span>
 <div class="place-feedback">
   <div id="place-feedback" role="status" aria-atomic="true"></div>
-  <button type="button" id="retry-place" hidden>{t('placeRetry')}</button>
+  <button type="button" id="place-action" hidden>{t('placeRetry')}</button>
 </div>
 <div id="plist" bind:this={results}></div>
