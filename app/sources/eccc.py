@@ -15,7 +15,7 @@ ITEMS = "https://api.weather.gc.ca/collections/citypageweather-realtime/items/"
 # Keep each record's identity and anchor together. Never search upstream with
 # the user's coordinates or pick a result from across an international border.
 SITES = (
-    ("on-118", "Ottawa (Kanata - Orléans)", 45.40, -75.69, "America/Toronto"),
+    ("on-118", "Ottawa", 45.40, -75.69, "America/Toronto"),
     ("on-143", "Toronto", 43.65, -79.38, "America/Toronto"),
     ("bc-74", "Vancouver", 49.24, -123.12, "America/Vancouver"),
     ("qc-147", "Montréal", 45.51, -73.55, "America/Toronto"),
@@ -104,8 +104,10 @@ def parse(raw, place: Place, now: dt.datetime, preferred_tz: str | None) -> Fore
     site_id, name, lat, lon, site_tz = site
     props = payload["properties"]
     xlon, xlat = payload["geometry"]["coordinates"]
+    names = (name, "Ottawa (Kanata - Orléans)") if site_id == "on-118" else (name,)
     if (site != site_for(place) or payload["id"] != site_id or props["identifier"] != site_id
-            or _en(props, "name") != name or abs(xlat - lat) > 0.01 or abs(xlon - lon) > 0.01):
+            or _en(props, "name") not in names
+            or not (abs(xlat - lat) <= 0.01 and abs(xlon - lon) <= 0.01)):
         raise ParseError("wrong place in ECCC City Page Weather")
     tz = ZoneInfo(preferred_tz or site_tz)
     c = props["currentConditions"]

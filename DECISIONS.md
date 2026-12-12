@@ -3301,6 +3301,16 @@ Only a manual action sets the separate checked time.
 **What would reverse it.** If connectivity changes trigger repeated requests
 in practice, coalesce those events while retaining the final retry.
 
+## 74. Match both published names for the Ottawa bulletin
+
+The Canadian City Page Weather feed now labels on-118 “Ottawa”. Earlier
+bulletins called it “Ottawa (Kanata - Orléans)”. Accept exactly those two
+labels for that site. Both identifiers, the geographic anchor and the
+requested location still have to agree. No other site inherits the alias.
+
+**What would reverse it.** Remove the longer name if ECCC retires it
+permanently. A new identifier or location requires independent verification.
+
 ## Traps that cost real time
 
 Kept because each was invisible until it wasn't.
