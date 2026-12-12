@@ -140,6 +140,7 @@ function renderHealth(d: Partial<Forecast>, view: ForecastSource | null) {
 let loading = 0;
 let asked: PlaceChoice | null = null;
 let manualRefresh: AbortController | null = null;
+let reconnectPending = false;
 const WEATHER_TIMEOUT = 25_000;
 
 async function load(place?: PlaceChoice, options?: { signal: AbortSignal; headers: Record<string, string> }):
@@ -198,6 +199,24 @@ Promise<PlaceResult | undefined> {
   }
 }
 
+async function reconnectForecast() {
+  if (document.hidden || asked || (!state.place && !state.data)) return;
+  if (manualRefresh) {
+    reconnectPending = true;
+    return;
+  }
+  // A network interface coming up does not mean the server is reachable.
+  // Bypass the worker fallback without recording a manual check.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), WEATHER_TIMEOUT);
+  try {
+    const result = await load(undefined, { signal: controller.signal, headers: { 'X-Weather-Refresh': '1' } });
+    if (result === 'applied') $('refresh-status').textContent = '';
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function refreshForecast() {
   if (manualRefresh || asked) return;
   if (!state.place && !state.data) { push('place'); return; }
@@ -228,6 +247,10 @@ async function refreshForecast() {
   status.textContent = result ? tf(refreshed ? 'refreshDone'
     : result === 'timed-out' ? 'refreshTimedOut'
     : result === 'network' ? 'refreshOffline' : 'refreshFailed', seconds()) : '';
+  if (reconnectPending) {
+    reconnectPending = false;
+    if (result && !refreshed) void reconnectForecast();
+  }
 }
 
 /* --------------------------------------------------------------- geolocation
@@ -776,6 +799,7 @@ function boot() {
 
   window.addEventListener('online', () => {
     retryHeroArt();
+    void reconnectForecast();
     const d = state.data;
     if (d) refreshHeroArt(d, activeWeather(d));
   });

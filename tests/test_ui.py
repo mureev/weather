@@ -2495,6 +2495,20 @@ class TestServiceWorker:
         finally:
             ctx.close()
 
+    def test_visible_forecast_recovers_when_connection_returns(self, page):
+        page.wait_for_function("() => !!navigator.serviceWorker.controller")
+        page.context.set_offline(True)
+        try:
+            page.locator("#btn-refresh").click()
+            page.get_by_text(re.compile(r"^Нет связи с сервером · \d+ с$")).wait_for()
+        finally:
+            with page.expect_response(lambda r: "/api/weather" in r.url and r.ok
+                                      and r.request.headers.get("x-weather-refresh") == "1", timeout=5000):
+                page.context.set_offline(False)
+        page.wait_for_function("() => !document.querySelector('#refresh-status').textContent", timeout=4000)
+        assert page.locator("#stamp").inner_text().startswith("Данные на ")
+        assert page.locator("#city").inner_text() == "Йошкар-Ола"
+
     def test_explicit_forecast_actions_report_a_lost_connection(self, page):
         page.wait_for_function("() => !!navigator.serviceWorker.controller")
         # A cached forecast is useful to read offline. It cannot confirm
@@ -2610,6 +2624,36 @@ class TestEachAnswerBelongsToItsQuestion:
         assert "sources" in kept, "the cached forecast was overwritten"
         if stale:
             assert kept["health"]["status"] == "stale"
+
+    def test_reconnect_during_a_failed_manual_refresh_retries_once(self, quiet):
+        ctx, pg = quiet
+        forecast = pg.evaluate("structuredClone(state.data)")
+        forecast["sources"]["yandex"]["current"]["temp_c"] = 17
+        calls = []
+
+        def answer(route):
+            calls.append(route.request.headers.get("x-weather-refresh"))
+            _json(route, forecast)
+
+        ctx.route("**/api/weather*", answer)
+        pg.evaluate("""() => {
+            const real = window.fetch;
+            window.fetch = (input, options) => {
+                if (!options?.headers?.['X-Weather-Refresh']) return real(input, options);
+                window.fetch = real;
+                return new Promise((_, reject) => { window.failRequest = reject; });
+            };
+        }""")
+        pg.locator("#btn-refresh").click()
+        pg.evaluate("""() => {
+            window.dispatchEvent(new Event('online'));
+            window.dispatchEvent(new Event('online'));
+            window.failRequest(new TypeError('offline'));
+        }""")
+        pg.wait_for_function("() => document.querySelector('.hero .t').textContent === '17°'", timeout=4000)
+        assert calls == ["1"]
+        assert pg.locator("#refresh-status").inner_text() == ""
+        assert pg.locator("#stamp").inner_text().startswith("Данные на ")
 
     def test_manual_refresh_shows_elapsed_time_and_recovers_from_a_timeout(self, quiet):
         _, pg = quiet

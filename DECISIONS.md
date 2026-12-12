@@ -3289,6 +3289,18 @@ verification timestamp, use it for the checked time.
 requests consistently complete sooner or require longer to deliver usable
 weather.
 
+## 73. Refresh the visible forecast when connectivity returns
+
+A phone can lose and regain connectivity without the app leaving the foreground.
+Retry the displayed city on the online event unless a city choice or manual
+refresh is in progress. If a manual request then fails, retry once even
+if the interface came up more than once. Use the same deadline and network requirement as a
+manual check. A cached reply cannot establish that the server is reachable.
+Only a manual action sets the separate checked time.
+
+**What would reverse it.** If connectivity changes trigger repeated requests
+in practice, coalesce those events while retaining the final retry.
+
 ## Traps that cost real time
 
 Kept because each was invisible until it wasn't.
