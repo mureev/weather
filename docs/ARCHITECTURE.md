@@ -269,7 +269,8 @@ by design, and a service worker that takes a push without showing a notification
 has its subscription revoked after three strikes.
 
 That is not a limitation you engineer around, it is one you design *for*: render
-the cached payload instantly, refetch on every return to the foreground, and put
+the cached payload instantly, refetch on every return to the foreground and
+when connectivity returns while the forecast is visible, and put
 the timestamp somewhere you cannot miss it. The app never pretends the number on
 screen is newer than it is.
 
