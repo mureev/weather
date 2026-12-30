@@ -26,16 +26,28 @@ from pathlib import Path
 from typing import cast
 
 from fastapi import APIRouter, FastAPI, HTTPException, Query, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
 from . import cities
 from .config import settings
-from .contract import Cities, DayDetail, Forecast, Region, SearchResults, Source
+from .contract import (
+    Cities,
+    DayDetail,
+    Forecast,
+    QueryError,
+    Region,
+    SearchQuota,
+    SearchResults,
+    Source,
+)
 from .models import Status, prune
 from .service import (
     ORDER,
+    DayUnavailable,
+    RateLimitedForecast,
     cache_stats,
     client,
     cold,
@@ -106,6 +118,15 @@ async def security_headers(request: Request, call_next):
 
 # --- API -------------------------------------------------------------------
 
+RETRY_HEADERS = {"Retry-After": "60"}
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_query(_request: Request, _error: RequestValidationError):
+    # The default validation body repeats the submitted location or search.
+    return JSONResponse({"detail": "Invalid query parameters"}, status_code=400)
+
+
 def _resolve(city: str | None, lat: float | None, lon: float | None, *, exact: bool = False):
     """Resolve forecasts, day detail and credits with the same location rules."""
     if (lat is None) != (lon is None):
@@ -120,7 +141,7 @@ def _resolve(city: str | None, lat: float | None, lon: float | None, *, exact: b
     if city:
         place = cities.get(city)
         if place is None:
-            raise HTTPException(404, f"unknown city {city!r}")
+            raise HTTPException(404, "unknown city")
         return place
     return cities.default()
 
@@ -149,7 +170,17 @@ async def source_page(provider: str, lang: Lang = "ru", city: str | None = None,
     return HTMLResponse(render_credits(BASE, lang, cast(Source, provider), place), headers=headers)
 
 
-@api.get("/api/weather", response_model=Forecast, responses={503: {"model": Forecast}})
+BAD_QUERY = {400: {"model": QueryError}}
+PLACE_ERRORS = {**BAD_QUERY, 404: {"model": QueryError}}
+RETRY = {"Retry-After": {"description": "Seconds before retrying", "required": True,
+                         "schema": {"type": "integer", "minimum": 1}}}
+
+
+@api.get("/api/weather", response_model=Forecast, responses={
+    **PLACE_ERRORS,
+    429: {"model": Forecast, "headers": RETRY},
+    503: {"model": Forecast, "headers": RETRY},
+})
 async def weather(request: Request,
                   city: str | None = None,
                   lat: float | None = None,
@@ -189,10 +220,12 @@ async def weather(request: Request,
         place = _resolve(city, lat, lon, exact=exact)
         w = await get_weather(place, force=force and token)
         health = w.health.status.value
-        code = 200 if w.health.status is not Status.DOWN else 503
-        response = JSONResponse(w.to_dict(detail=token), status_code=code,
-                                headers={"Cache-Control": "no-store" if token else "no-cache"})
-        status = code
+        headers = {"Cache-Control": "no-store" if token else "no-cache"}
+        status = 200
+        if w.health.status is Status.DOWN:
+            status = 429 if isinstance(w, RateLimitedForecast) else 503
+            headers.update(RETRY_HEADERS)
+        response = JSONResponse(w.to_dict(detail=token), status_code=status, headers=headers)
         return response
     except HTTPException as error:
         status = error.status_code
@@ -203,7 +236,11 @@ async def weather(request: Request,
                      status, health, round((time.monotonic() - started) * 1000))
 
 
-@api.get("/api/day", response_model=DayDetail, responses={204: {"description": "No source detail"}})
+@api.get("/api/day", response_model=DayDetail, responses={
+    **PLACE_ERRORS,
+    204: {"description": "No source detail"},
+    503: {"model": QueryError, "headers": RETRY},
+})
 async def day_detail(date: str,
                      city: str | None = None,
                      lat: float | None = None,
@@ -228,14 +265,19 @@ async def day_detail(date: str,
     except (TypeError, ValueError):
         raise HTTPException(400, "date must be yyyy-mm-dd") from None
 
-    got = await get_day(place, want)
+    try:
+        got = await get_day(place, want)
+    except DayUnavailable as error:
+        raise HTTPException(503, "Day detail unavailable", headers={
+            "Retry-After": str(error.retry_after), "Cache-Control": "no-store",
+        }) from None
     if got is None:
         return Response(status_code=204)
     return JSONResponse({"source": "yandex", "day": prune(asdict(got))},
                         headers={"Cache-Control": "no-cache"})
 
 
-@api.get("/api/cities", response_model=Cities)
+@api.get("/api/cities", response_model=Cities, responses=BAD_QUERY)
 async def city_list(region: Region | None = None):
     return {"default": settings.default_city,
             "cities": [{"slug": p.slug, "name": p.name, "name_en": p.name_en}
@@ -243,8 +285,11 @@ async def city_list(region: Region | None = None):
             "capitals": geocode.capitals(region)}
 
 
-@api.get("/api/search", response_model=SearchResults,
-         responses={429: {"model": SearchResults}, 503: {"model": SearchResults}})
+@api.get("/api/search", response_model=SearchResults, responses={
+    **BAD_QUERY,
+    429: {"model": SearchQuota, "headers": RETRY},
+    503: {"model": SearchResults, "headers": RETRY},
+})
 async def search(q: str = Query(min_length=2, max_length=64)):
     async with client() as c:
         try:
@@ -252,12 +297,12 @@ async def search(q: str = Query(min_length=2, max_length=64)):
             # forecast someone asks for after finding a city.
             found = await geocode.search(c, q, allow_fetch=lambda: cold.take(reserve=5))
         except geocode.Unavailable:
-            return JSONResponse({"results": []}, status_code=503)
+            return JSONResponse({"results": []}, status_code=503, headers=RETRY_HEADERS)
     if found is None:
         # The cold-fetch budget is spent (`COLD_FETCHES_PER_HOUR`). `results`
         # stays a list, which is all the client reads.
         return JSONResponse({"results": [], "detail": "слишком часто"},
-                            status_code=429, headers={"Retry-After": "60"})
+                            status_code=429, headers=RETRY_HEADERS)
     return {"results": found}
 
 

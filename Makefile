@@ -97,15 +97,10 @@ build-test:
 	npm --prefix frontend run build:test
 
 contract:
-	@schema=$$(mktemp); trap 'rm -f "$$schema"' EXIT; \
-	python3 -m tools.export_openapi > "$$schema" && \
-	frontend/node_modules/.bin/openapi-typescript --alphabetize "$$schema" -o frontend/src/api.generated.ts
+	npm --prefix frontend run contract
 
 contract-check:
-	@schema=$$(mktemp); types=$$(mktemp); trap 'rm -f "$$schema" "$$types"' EXIT; \
-	python3 -m tools.export_openapi > "$$schema" && \
-	frontend/node_modules/.bin/openapi-typescript --alphabetize "$$schema" -o "$$types" && \
-	diff -u frontend/src/api.generated.ts "$$types"
+	npm --prefix frontend run contract:check
 
 # Native arch, so it starts fast. For looking at it, not for shipping -- CI
 # builds what ships. Stamped all the same, so /api/version on localhost says

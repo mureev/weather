@@ -1433,6 +1433,39 @@ class TestDayDetail:
         assert page.locator("#content .src.sel").get_attribute(
             "data-src") == "openmeteo"
 
+    @pytest.mark.parametrize("delay", [60, 601])
+    def test_day_detail_retries_only_after_the_server_delay(self, quiet, delay):
+        ctx, pg = quiet
+        calls = []
+
+        def detail(route):
+            calls.append(route.request.url)
+            if len(calls) == 1:
+                route.fulfill(status=503, headers={"Retry-After": str(delay)},
+                              json={"detail": "Day detail unavailable"})
+            else:
+                route.continue_()
+
+        ctx.route("**/api/day?*", detail)
+        pg.click('.src[data-src="yandex"]')
+        row = pg.locator(".day[data-day]").nth(4)
+        with pg.expect_response(lambda r: "/api/day?" in r.url and r.status == 503):
+            row.click()
+        for seconds in (0, delay - 1):
+            if seconds:
+                pg.clock.set_fixed_time(FIXTURE_NOW + dt.timedelta(seconds=seconds))
+                row.click()
+            pg.locator("#screen .part").first.wait_for()
+            assert pg.locator("#screen .part").count() == 4
+            pg.click("#close")
+            pg.locator(".screen.open").wait_for(state="hidden")
+            assert len(calls) == 1
+        pg.clock.set_fixed_time(FIXTURE_NOW + dt.timedelta(seconds=delay))
+        with pg.expect_response(lambda r: "/api/day?" in r.url and r.status == 200):
+            row.click()
+        pg.locator("#screen .hour").first.wait_for(state="attached")
+        assert len(calls) == 2
+
     def test_the_deeper_day_arrives_and_replaces_the_curve(self, page):
         """The screen renders from the payload in hand and takes the per-day
         page as an upgrade. So: eight three-hourly columns appear where the
@@ -2703,10 +2736,11 @@ class TestServiceWorker:
         with page.expect_response(lambda r: r.url.endswith("/api/cities") and r.ok
                                   and r.from_service_worker, timeout=4000):
             with page.expect_response(lambda r: r.url.endswith("/api/cities") and r.from_service_worker
-                                      and r.headers.get("x-weather-offline") == "1"):
+                                      and r.headers.get("x-weather-offline") == "1") as offline:
                 page.evaluate("window.dispatchEvent(new Event('online'))")
         page.locator("#btn-place").click()
         page.locator('li[data-slug="kazan"] .nm').wait_for(timeout=4000)
+        assert offline.value.headers["retry-after"] == "60"
         assert calls == [True, True, True]
 
     @pytest.mark.parametrize("failure", ["transport", "http", "syntax", "late"])
@@ -2852,6 +2886,26 @@ class TestServiceWorker:
         page.wait_for_function("() => !document.querySelector('#refresh-status').textContent", timeout=4000)
         assert page.locator("#stamp").inner_text().startswith("Данные на ")
         assert page.locator("#city").inner_text() == "Йошкар-Ола"
+
+    def test_quota_response_keeps_the_last_forecast_until_recovery(self, page):
+        page.wait_for_function("() => !!navigator.serviceWorker.controller")
+        original = page.evaluate("localStorage.getItem('yw.payload')")
+        assert original
+        limited = json.loads(original)
+        limited["health"].update(status="down", warnings=["Слишком много запросов"])
+        for view in limited["sources"].values():
+            view.pop("current", None)
+            view.update(available=False, reason="слишком часто", hourly=[], daily=[])
+        page.context.route("**/api/weather*", lambda route: route.fulfill(
+            status=429, json=limited, headers={"Retry-After": "60"}), times=1)
+        with page.expect_response(lambda r: r.from_service_worker and r.status == 429):
+            page.locator("#btn-refresh").click()
+        page.get_by_text(re.compile(r"^Не удалось обновить · \d+ с$")).wait_for()
+        assert page.evaluate("localStorage.getItem('yw.payload')") == original
+        assert page.locator(".hero .t").inner_text().endswith("°")
+        with page.expect_response(lambda r: "/api/weather" in r.url and r.from_service_worker and r.ok):
+            page.locator("#btn-refresh").click()
+        page.get_by_text(re.compile(r"^Готово · \d+ с$")).wait_for()
 
     def test_explicit_forecast_actions_report_a_lost_connection(self, page):
         page.wait_for_function("() => !!navigator.serviceWorker.controller")

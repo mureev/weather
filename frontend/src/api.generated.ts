@@ -354,11 +354,6 @@ export interface components {
             /** Wind Ms */
             wind_ms?: number | null;
         };
-        /** HTTPValidationError */
-        HTTPValidationError: {
-            /** Detail */
-            detail?: components["schemas"]["ValidationError"][];
-        };
         /** Place */
         Place: {
             /**
@@ -384,6 +379,11 @@ export interface components {
             /** Yandex Slug */
             yandex_slug?: string | null;
         };
+        /** QueryError */
+        QueryError: {
+            /** Detail */
+            detail: string;
+        };
         /** SearchCity */
         SearchCity: {
             /** Lat */
@@ -403,6 +403,13 @@ export interface components {
             /** Subtitle En */
             subtitle_en: string | null;
         };
+        /** SearchQuota */
+        SearchQuota: {
+            /** Detail */
+            detail: string;
+            /** Results */
+            results: components["schemas"]["SearchCity"][];
+        };
         /** SearchResults */
         SearchResults: {
             /** Results */
@@ -413,19 +420,6 @@ export interface components {
          * @enum {string}
          */
         Status: "ok" | "degraded" | "stale" | "down";
-        /** ValidationError */
-        ValidationError: {
-            /** Context */
-            ctx?: Record<string, never>;
-            /** Input */
-            input?: unknown;
-            /** Location */
-            loc: (string | number)[];
-            /** Message */
-            msg: string;
-            /** Error Type */
-            type: string;
-        };
     };
     responses: never;
     parameters: never;
@@ -452,16 +446,44 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "capitals": [
+                     *         {
+                     *           "lat": 35.69,
+                     *           "lon": 139.69,
+                     *           "name": "Токио",
+                     *           "name_en": "Tokyo",
+                     *           "slug": "tokio@35.69,139.69",
+                     *           "subtitle": "Япония",
+                     *           "subtitle_en": "Japan"
+                     *         }
+                     *       ],
+                     *       "cities": [
+                     *         {
+                     *           "name": "Йошкар-Ола",
+                     *           "name_en": "Yoshkar-Ola",
+                     *           "slug": "yoshkar-ola"
+                     *         }
+                     *       ],
+                     *       "default": "yoshkar-ola"
+                     *     }
+                     */
                     "application/json": components["schemas"]["Cities"];
                 };
             };
-            /** @description Validation Error */
-            422: {
+            /** @description Bad Request */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    /**
+                     * @example {
+                     *       "detail": "Invalid query parameters"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["QueryError"];
                 };
             };
         };
@@ -487,6 +509,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "day": {
+                     *         "date": "2026-11-18",
+                     *         "temp_max_c": 4
+                     *       },
+                     *       "source": "yandex"
+                     *     }
+                     */
                     "application/json": components["schemas"]["DayDetail"];
                 };
             };
@@ -497,13 +528,51 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Validation Error */
-            422: {
+            /** @description Bad Request */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    /**
+                     * @example {
+                     *       "detail": "Invalid query parameters"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["QueryError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "unknown city"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["QueryError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    /**
+                     * @description Seconds before retrying
+                     * @example 601
+                     */
+                    "Retry-After": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "Day detail unavailable"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["QueryError"];
                 };
             };
         };
@@ -525,33 +594,74 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "results": [
+                     *         {
+                     *           "lat": 35.69,
+                     *           "lon": 139.69,
+                     *           "name": "Токио",
+                     *           "name_en": "Tokyo",
+                     *           "slug": "tokio@35.69,139.69",
+                     *           "subtitle": "Япония",
+                     *           "subtitle_en": "Japan"
+                     *         }
+                     *       ]
+                     *     }
+                     */
                     "application/json": components["schemas"]["SearchResults"];
                 };
             };
-            /** @description Validation Error */
-            422: {
+            /** @description Bad Request */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    /**
+                     * @example {
+                     *       "detail": "Invalid query parameters"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["QueryError"];
                 };
             };
             /** @description Too Many Requests */
             429: {
                 headers: {
+                    /**
+                     * @description Seconds before retrying
+                     * @example 60
+                     */
+                    "Retry-After": number;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SearchResults"];
+                    /**
+                     * @example {
+                     *       "detail": "слишком часто",
+                     *       "results": []
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SearchQuota"];
                 };
             };
             /** @description Service Unavailable */
             503: {
                 headers: {
+                    /**
+                     * @description Seconds before retrying
+                     * @example 60
+                     */
+                    "Retry-After": number;
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "results": []
+                     *     }
+                     */
                     "application/json": components["schemas"]["SearchResults"];
                 };
             };
@@ -578,24 +688,232 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "fetched_at": "2026-11-15T19:00:00+00:00",
+                     *       "health": {
+                     *         "age_s": 0,
+                     *         "divergence_c": {},
+                     *         "status": "degraded",
+                     *         "warnings": []
+                     *       },
+                     *       "night": true,
+                     *       "place": {
+                     *         "lat": 56.6344,
+                     *         "lon": 47.8999,
+                     *         "name": "Йошкар-Ола",
+                     *         "name_en": "Yoshkar-Ola",
+                     *         "slug": "yoshkar-ola"
+                     *       },
+                     *       "selected": "yandex",
+                     *       "sources": {
+                     *         "gismeteo": {
+                     *           "available": false,
+                     *           "daily": [],
+                     *           "dropped_fields": [],
+                     *           "fallback_profile": false,
+                     *           "hourly": [],
+                     *           "key": "gismeteo",
+                     *           "label": "Gismeteo",
+                     *           "provenance": {},
+                     *           "warnings": []
+                     *         },
+                     *         "openmeteo": {
+                     *           "available": true,
+                     *           "current": {
+                     *             "temp_c": 2
+                     *           },
+                     *           "daily": [],
+                     *           "dropped_fields": [],
+                     *           "fallback_profile": false,
+                     *           "hourly": [],
+                     *           "key": "openmeteo",
+                     *           "label": "Open-Meteo",
+                     *           "provenance": {},
+                     *           "warnings": []
+                     *         },
+                     *         "yandex": {
+                     *           "available": true,
+                     *           "current": {
+                     *             "temp_c": 2
+                     *           },
+                     *           "daily": [],
+                     *           "dropped_fields": [],
+                     *           "fallback_profile": false,
+                     *           "hourly": [],
+                     *           "key": "yandex",
+                     *           "label": "Яндекс Погода",
+                     *           "provenance": {},
+                     *           "warnings": []
+                     *         }
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["Forecast"];
                 };
             };
-            /** @description Validation Error */
-            422: {
+            /** @description Bad Request */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    /**
+                     * @example {
+                     *       "detail": "Invalid query parameters"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["QueryError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "detail": "unknown city"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["QueryError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    /**
+                     * @description Seconds before retrying
+                     * @example 60
+                     */
+                    "Retry-After": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "fetched_at": "2026-11-15T19:00:00+00:00",
+                     *       "health": {
+                     *         "age_s": 0,
+                     *         "divergence_c": {},
+                     *         "status": "down",
+                     *         "warnings": []
+                     *       },
+                     *       "night": true,
+                     *       "place": {
+                     *         "lat": 0,
+                     *         "lon": 0,
+                     *         "name": "Example",
+                     *         "slug": "example"
+                     *       },
+                     *       "selected": "yandex",
+                     *       "sources": {
+                     *         "gismeteo": {
+                     *           "available": false,
+                     *           "daily": [],
+                     *           "dropped_fields": [],
+                     *           "fallback_profile": false,
+                     *           "hourly": [],
+                     *           "key": "gismeteo",
+                     *           "label": "Gismeteo",
+                     *           "provenance": {},
+                     *           "warnings": []
+                     *         },
+                     *         "openmeteo": {
+                     *           "available": false,
+                     *           "daily": [],
+                     *           "dropped_fields": [],
+                     *           "fallback_profile": false,
+                     *           "hourly": [],
+                     *           "key": "openmeteo",
+                     *           "label": "Open-Meteo",
+                     *           "provenance": {},
+                     *           "warnings": []
+                     *         },
+                     *         "yandex": {
+                     *           "available": false,
+                     *           "daily": [],
+                     *           "dropped_fields": [],
+                     *           "fallback_profile": false,
+                     *           "hourly": [],
+                     *           "key": "yandex",
+                     *           "label": "Яндекс Погода",
+                     *           "provenance": {},
+                     *           "warnings": []
+                     *         }
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Forecast"];
                 };
             };
             /** @description Service Unavailable */
             503: {
                 headers: {
+                    /**
+                     * @description Seconds before retrying
+                     * @example 60
+                     */
+                    "Retry-After": number;
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "fetched_at": "2026-11-15T19:00:00+00:00",
+                     *       "health": {
+                     *         "age_s": 0,
+                     *         "divergence_c": {},
+                     *         "status": "down",
+                     *         "warnings": []
+                     *       },
+                     *       "night": true,
+                     *       "place": {
+                     *         "lat": 56.6344,
+                     *         "lon": 47.8999,
+                     *         "name": "Йошкар-Ола",
+                     *         "name_en": "Yoshkar-Ola",
+                     *         "slug": "yoshkar-ola"
+                     *       },
+                     *       "selected": "yandex",
+                     *       "sources": {
+                     *         "gismeteo": {
+                     *           "available": false,
+                     *           "daily": [],
+                     *           "dropped_fields": [],
+                     *           "fallback_profile": false,
+                     *           "hourly": [],
+                     *           "key": "gismeteo",
+                     *           "label": "Gismeteo",
+                     *           "provenance": {},
+                     *           "warnings": []
+                     *         },
+                     *         "openmeteo": {
+                     *           "available": false,
+                     *           "daily": [],
+                     *           "dropped_fields": [],
+                     *           "fallback_profile": false,
+                     *           "hourly": [],
+                     *           "key": "openmeteo",
+                     *           "label": "Open-Meteo",
+                     *           "provenance": {},
+                     *           "warnings": []
+                     *         },
+                     *         "yandex": {
+                     *           "available": false,
+                     *           "daily": [],
+                     *           "dropped_fields": [],
+                     *           "fallback_profile": false,
+                     *           "hourly": [],
+                     *           "key": "yandex",
+                     *           "label": "Яндекс Погода",
+                     *           "provenance": {},
+                     *           "warnings": []
+                     *         }
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["Forecast"];
                 };
             };

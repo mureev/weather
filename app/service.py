@@ -530,32 +530,39 @@ def _record_divergence(w: Weather) -> None:
                     f"{a} and {b} disagree by {abs(delta):.1f}°C")
 
 
+class RateLimitedForecast(Weather):
+    """Distinguish quota exhaustion from a provider outage without changing the payload."""
+
+
 def _refused(place: Place, previous) -> Weather:
     """The cold-fetch budget is spent: the last payload if there is one, else
     an envelope that says why -- the shape the client already renders for an
     outage -- and nothing goes upstream. Never cached."""
-    w = Weather(place=place, health=Health(),
-                fetched_at=local_now("UTC").isoformat(timespec="seconds"))
+    warning = "Слишком много запросов — попробуйте через минуту"
+    if previous is not None:
+        return _stale(previous, warning)
+    w = RateLimitedForecast(place=place, health=Health(),
+                            fetched_at=local_now("UTC").isoformat(timespec="seconds"))
     for k in BASE_SOURCES:
         w.sources[k] = SourceView(key=k, label=LABELS[k], reason="слишком часто")
-    if previous is not None:
-        return _all_down(w, previous)
     w.health.status = Status.DOWN
-    w.health.warnings.append("Слишком много запросов — попробуйте через минуту")
+    w.health.warnings.append(warning)
     return w
+
+
+def _stale(previous, warning: str) -> Weather:
+    stale = previous.value
+    stale.health.status = Status.STALE
+    stale.health.age_s = previous.age_s
+    stale.health.warnings = [warning]
+    return stale
 
 
 def _all_down(w: Weather, previous) -> Weather:
     """Nothing worked. The last good payload, or an honest failure."""
     if previous is not None:
-        stale = previous.value
-        stale.health.status = Status.STALE
-        stale.health.age_s = previous.age_s
-        stale.health.warnings = [
-            f"Данные устарели на {previous.age_s // 60} мин — "
-            "ни один источник сейчас не отвечает"
-        ]
-        return stale
+        return _stale(previous, f"Данные устарели на {previous.age_s // 60} мин — "
+                                "ни один источник сейчас не отвечает")
 
     w.health.status = Status.DOWN
     w.health.warnings.append("Ни один источник не отвечает, кэш пуст")
@@ -574,14 +581,19 @@ _days: TTLCache[Day] = TTLCache(settings.cache_ttl_s, settings.stale_grace_s,
                                 settings.cache_max_entries * 4)
 
 
+class DayUnavailable(Exception):
+    def __init__(self, age_s: int = 0):
+        # A cache entry is fresh through the last whole second of its TTL.
+        self.retry_after = max(1, _days_missing.ttl_s + 1 - age_s)
+
+
 async def get_day(place: Place, want: dt.date) -> Day | None:
     """The deep detail for one day, fetched when somebody opens it.
 
     Returns None rather than raising when the day simply has no page -- a GPS
     fix has no slug to address, and a date outside the ten is not an error, it
-    is a question with no answer. A *failed* fetch also returns None: the day
-    screen already has the four parts of day from the main payload, and losing
-    an upgrade should cost detail rather than break the screen.
+    is a question with no answer. A failed fetch raises DayUnavailable while
+    the browser keeps the main forecast visible.
     """
     today = local_now(place.tz).date()
     if yandex_day.url_for(place, (want - today).days) is None:
@@ -597,15 +609,15 @@ async def get_day(place: Place, want: dt.date) -> Day | None:
         fresh = _days.get_fresh(key)
         if fresh is not None:
             return _sunlit_hours(fresh.value, place)
-        if _days_missing.get_fresh(key) is not None:
-            return None
+        if failure := _days_missing.get_fresh(key):
+            raise DayUnavailable(failure.age_s)
         try:
             async with client() as c:
                 day = await yandex_day.load(c, place, want, today=today)
         except Exception as e:
-            log.info("day detail %s unavailable: %s", key, e)
+            log.info("day detail unavailable: %s", type(e).__name__)
             _days_missing.put(key, True)
-            return None
+            raise DayUnavailable() from None
         # Only the hours need checking: everything else this page carries is
         # prose -- sunrise, sunset, day length -- and `check_series` now applies
         # the per-hour contracts as well as looking at the series' shape.
