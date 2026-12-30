@@ -238,6 +238,10 @@ async def _build(place: Place, key: str) -> Weather:
                 openmeteo.fetch(c, place),
             )
 
+        # Regional routing also reads this grid, before per-source validation.
+        if om_raw is not None and not isinstance(om_raw, dict):
+            log.warning("open-meteo returned an unexpected response type")
+            om_raw = None
         om_raw = await openmeteo.local_window(c, place, om_raw, now)
 
     weather = Weather(place=place, fetched_at=now.isoformat(timespec="seconds"),

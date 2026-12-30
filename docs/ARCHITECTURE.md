@@ -230,6 +230,11 @@ the reading from source selection. A previous forecast remains available
 under the ordinary stale-cache rules. The age of a cached download and the
 age of the reading can differ.
 
+An Open-Meteo response that is not an object counts as a missing source.
+A response with a damaged current reading can still benefit from a retry
+to correct the local date window. Other providers can supply the forecast
+using the known timezone.
+
 The browser checks the selected Open-Meteo reading against the same
 window as time passes. It also checks the age of the download for every
 source. A saved city keeps the download time and the reading time when
