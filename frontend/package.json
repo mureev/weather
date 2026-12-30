@@ -11,7 +11,8 @@
     "contract": "cd .. && python3 -m tools.export_openapi --write && openapi-typescript --alphabetize contracts/weather.openapi.json -o frontend/src/api.generated.ts",
     "contract:check": "cd .. && python3 -m tools.export_openapi --check && openapi-typescript --alphabetize contracts/weather.openapi.json --check -o frontend/src/api.generated.ts",
     "journeys": "tsc -p tsconfig.journeys.json && playwright test",
-    "check": "svelte-check --tsconfig ./tsconfig.json"
+    "check": "svelte-check --tsconfig ./tsconfig.json",
+    "test": "tsc -p tsconfig.specs.json && vitest run --coverage && node specs/check-coverage.mjs"
   },
   "dependencies": {
     "svelte": "5.59.2"
@@ -20,11 +21,17 @@
     "@axe-core/playwright": "4.14.1",
     "@playwright/test": "1.63.0",
     "@sveltejs/vite-plugin-svelte": "7.3.2",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/svelte": "5.4.2",
     "@types/node": "26.6.12",
+    "@vitest/browser-playwright": "5.1.2",
+    "@vitest/coverage-v8": "5.1.2",
     "openapi-typescript": "7.13.0",
+    "playwright": "1.63.0",
     "playwright-core": "1.63.0",
     "svelte-check": "4.7.8",
     "typescript": "5.9.3",
-    "vite": "8.4.0"
+    "vite": "8.4.0",
+    "vitest": "5.1.2"
   }
 }

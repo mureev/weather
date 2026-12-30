@@ -1,0 +1,61 @@
+import { expect, test, vi } from 'vitest';
+import { waitFor } from '@testing-library/svelte';
+import shell from '../../static/index.html?raw';
+import type { Forecast } from '../src/api';
+
+declare const __RECORDING__: { forecast: Forecast; cities: unknown; search: unknown };
+
+test('choose a city and compare readings', async () => {
+  const { forecast, cities } = __RECORDING__;
+  vi.setSystemTime(new Date(forecast.fetched_at));
+  const html = new DOMParser().parseFromString(shell, 'text/html');
+  html.querySelectorAll('script').forEach(node => node.remove());
+  document.head.append(...html.head.querySelectorAll('meta,style'));
+  document.body.replaceChildren(...html.body.children);
+  window.YW_BASE = '/weather';
+  vi.spyOn(navigator.serviceWorker, 'register').mockResolvedValue({} as ServiceWorkerRegistration);
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.includes('/api/search')) return Response.json(__RECORDING__.search);
+    if (url.includes('/api/cities')) return Response.json(cities);
+    if (url.includes('/api/weather')) return Response.json(forecast);
+    throw new Error(url);
+  });
+  await import('../src/main');
+  document.dispatchEvent(new Event('DOMContentLoaded'));
+  const click = (selector: string) => document.querySelector<HTMLElement>(selector)!.click();
+  await waitFor(() => click('[data-slug=kazan] .bookmark'));
+  await waitFor(() => expect(document.querySelector('[data-saved]')?.textContent).toMatch(/Kazan|Казань/));
+  click('[data-saved] .bookmark');
+  await waitFor(() => expect(document.querySelector('[data-saved]')).toBeNull());
+  const query = document.querySelector<HTMLInputElement>('#q')!;
+  query.value = 'tokyo';
+  query.dispatchEvent(new Event('input', { bubbles: true }));
+  await waitFor(() => expect(document.querySelector('[data-find]')?.textContent).toMatch(/Tokyo|Токио/));
+  query.value = '';
+  query.dispatchEvent(new Event('input', { bubbles: true }));
+  const celsius = forecast.sources.yandex.current!.temp_c!;
+  const degrees = (value: number) => (value < 0 && Math.round(Math.abs(value)) ? '−' : '') +
+    Math.round(Math.abs(value)) + '°';
+  await waitFor(() => click('[data-slug=yoshkar-ola] .nm'));
+  const reading = () => document.querySelector('#reading .t')?.textContent;
+  await waitFor(() => expect(reading()).toBe(degrees(celsius)));
+  click('#content [data-src=openmeteo]');
+  await waitFor(() => expect(reading()).toBe(degrees(forecast.sources.openmeteo.current!.temp_c!)));
+  click('#content [data-src=yandex]');
+  await waitFor(() => expect(reading()).toBe(degrees(celsius)));
+  click('.day');
+  await waitFor(() => expect(document.querySelectorAll('#screen .part')).toHaveLength(4));
+  click('#close');
+  await waitFor(() => expect(document.querySelector('#screen.open')).toBeNull());
+  click('#btn-units');
+  await waitFor(() => click('label:has(#unit-F)'));
+  click('#close');
+  await waitFor(() => expect(reading()).toBe(degrees(celsius * 9 / 5 + 32)));
+  await waitFor(() => expect(document.querySelector('#screen.open')).toBeNull());
+  click('#btn-refresh');
+  await waitFor(() => expect(document.querySelector('#refresh-status')?.textContent).toMatch(/Готово|Done/));
+  await import('./diagnostics');
+  await waitFor(() => expect(document.querySelector('#dbg pre')?.textContent).toBeTruthy(), { timeout: 8000 });
+  click('#dbg button');
+  expect(document.querySelector('#dbg')).toBeNull();
+}, 12000);

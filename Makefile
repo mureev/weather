@@ -71,6 +71,7 @@ help:
 # Measure the production shell before compiling the browser-only test probes.
 test: test-fast
 	npm --prefix frontend run journeys
+	npm --prefix frontend test
 	$(MAKE) build-test
 	python3 -m pytest -q tests/test_ui.py
 

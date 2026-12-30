@@ -2070,6 +2070,15 @@ Until then every dependency waited for the owner's word (`AGENTS.md`), and the
 lock was a day old. This is what came in when that changed, how the locks are
 kept, and the one earlier choice worth revisiting: the HTTP client.
 
+**Browser coverage.** Vitest runs Svelte in Chromium through its Playwright
+provider. Testing Library waits for visible state changes. Pin the DOM and
+Playwright peers directly to match the browser already installed for CI.
+The V8 provider measures original lines including the worker and diagnostics,
+which live outside the frontend directory. Check the report against the file
+list so a path change cannot silently drop them. Keep the 70% line floor.
+Revisit if coverage stops mapping to the Svelte source or the existing
+browser job runs out of time.
+
 **Browser journeys.** The Node Playwright runner and axe check complete
 journeys on the production bundle. The Python suite still checks visual
 details, timing and transport on the fixture build. Pin both Playwright

@@ -53,6 +53,9 @@ The fixture server runs offline. Choose a city in the picker. Try `YW_MOCK=degra
 For the full checks, install Chromium with `python -m playwright install chromium`
 and run `make check`. The journey tests use local ports 18140–18142 and run axe
 on the production bundle before the browser tests with fixture probes.
+Run `npm --prefix frontend test` with the Python environment active to check
+browser coverage alone. Vitest requires 70% line coverage across the frontend,
+service worker and diagnostics.
 
 **Trace a forecast.** A [Yandex timestamp](app/extract.py) enters the [FastAPI contract](app/contract.py), becomes a generated TypeScript field and drives [precipitation timing](frontend/src/forecast.ts) in the Svelte card. Vite bundles the browser code into one asset. FastAPI serves it and the forecast from the same origin. [Architecture](docs/ARCHITECTURE.md) · [CI](https://github.com/mureev/weather/actions/workflows/ci.yml)
 
