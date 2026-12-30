@@ -4,27 +4,11 @@
 
 ## Start here
 
-If you are picking this up cold, read these four things and skip the rest until
-you need it:
-
-1. **`make check` must pass before you believe anything.** No network. The
-   parser tests run against real captured HTML, not invented markup.
-2. **The fixtures in `tests/fixtures/` are ground truth.** When a site
-   redesigns, `make fixtures` re-records from production and the test diff tells
-   you exactly what moved. That two-minute loop is what this project is built
-   around.
-3. **`DECISIONS.md` holds the reasoning.** The code is cheap to regenerate; the
-   reasoning is not. That is not a platitude here — this project's predecessor
-   lost its entire codebase and was rebuilt in an afternoon from surviving
-   documentation, and the *only* thing that mattered was the why.
-4. **The forecast is its own diagnostic.** Every `/api/weather` payload
-   carries, per source: available, why not, the provenance tier of every field
-   and the fallback profile; and between them, the pairwise divergence.
-   `/api/version` names the build, and `make status` reads both. It answers
-   "what is wrong" without guessing. The full text behind a failure — URLs
-   tried, exceptions, which route reached Gismeteo — comes along only for the
-   debug token. (`/api/health`, which used to say all of it to anyone, is
-   retired: `DECISIONS.md` §38.)
+Start with [the six user journeys](../README.md#main-flows) and
+[design decisions](../DECISIONS.md). Run `make check` with the locked
+tools and Chromium installed. Tests use captured responses and loopback
+servers. Use `make status` for a separate check of the live build, source
+availability and temperature differences. Keep diagnostic tokens private.
 
 ---
 
@@ -63,15 +47,36 @@ in `tests/test_invariants.py` and record the reason in the same change.
 
 ## Architecture
 
+The browser owns the selected place, preferences, bookmarks and last
+forecast. The service owns short-lived in-memory caches and coordinates
+requests. Providers own their underlying data. Follow the
+[API contract](../contracts/weather.openapi.json) and
+[configuration example](../.env.example) when changing a boundary.
+
+```mermaid
+flowchart TD
+    Browser[Browser and service worker] --> API[Same-origin API]
+    API --> Search[Directory and search]
+    Search --> Geo[Local entries and Open-Meteo geocoding]
+    API --> Forecast[Forecast service and cache]
+    Forecast -->|Registered place| Pages[Yandex and Gismeteo]
+    Forecast -->|All places| Grid[Open-Meteo forecast]
+    Forecast -->|Other coordinates| Regional[Eligible regional adapters]
+    Regional --> Feeds[NWS, ECCC, DWD and MET Norway]
+    API --> Day[Day detail cache]
+    Day -->|Eligible place and date| Yandex[Yandex day page]
 ```
-iPhone PWA ──HTTPS──▶ mureev.com/weather ──┬─▶ yandex.ru/pogoda    RSC flight JSON
-(same origin only)                         ├─▶ gismeteo.ru  ─┐    window.M.state
-                                           │   meteofor.lv ─┘    (same data, two doors)
-                                           └─▶ Open-Meteo         plain JSON API
-                                            ▼
-                           parse → validate → grade, per source
-                    GET /api/weather → all three + a health block
-```
+
+### Trace a journey
+
+| Journey | Path and recovery |
+| --- | --- |
+| F1 Find | The picker uses `/api/cities`, `/api/search` or browser location. The selected place goes to `/api/weather`. A failed choice leaves the picker available. |
+| F2 Plan | A day opens from the forecast. The browser can request `/api/day` for Yandex. Late detail cannot replace a different day, city or provider. |
+| F3 Compare | The source switch reads the current payload. Credit links lead to provider information. Missing sources leave the available forecasts usable. |
+| F4 Save | Bookmarks live in browser storage. A saved-city refresh checks each requested forecast and reports how many readings it updated. Storage failure can limit changes to the session. |
+| F5 Customize | Locale and unit controls format the values in the browser. The next visit can restore preferences if storage is available. |
+| F6 Return | The service worker caches the shell. The page restores the last forecast from local storage, checks age and requests new data. A failed refresh can leave old data visible. |
 
 The app fetches the connected providers concurrently and returns them together.
 Switching sources uses that payload. Registered slugs can carry verified
@@ -94,13 +99,9 @@ later six-hour samples are used only for those daily ranges.
 | Gismeteo | header prose + grid | typed attrs, own page, ~25 h | typed attrs | 4 parts × 13 metrics | — | only known ids |
 | Open-Meteo | JSON API | JSON API, ~240 h | JSON API | hourly, any day | — | ✓ by lat/lon |
 
-The **per-day detail** column is what the day screen renders, and the three
-entries in it are genuinely different kinds of thing rather than three
-completions of the same table — see the front-end section below.
-
-The front end has no idea *how* any number was extracted. That indirection is
-the maintainability story: when a site redesigns — not if — one parser changes
-and nothing downstream notices.
+These rows describe the three base sources. Regional adapters expose
+available fields through the same forecast model. A provider with fewer
+days or missing hours can still contribute a useful current reading.
 
 ### City discovery
 
@@ -289,14 +290,22 @@ Plus **page identity**, which is separate and the most important of all: a page
 that parses perfectly but describes the wrong city is rejected before a single
 number is believed. See `DECISIONS.md` §2.
 
-Degradation is graded, per source, independently:
+### Forecast responses
 
-```
-a field fails a contract  -> drop that field, serve the rest, say so
-the source is unusable    -> that tab is disabled, with the reason on it
-every source is unusable  -> serve the last good payload, marked stale
-nothing cached either     -> 503 with a DOWN forecast
-cold quota spent          -> stale forecast if available, otherwise 429 with a DOWN forecast
+On a cache miss the service checks the request budget for ad hoc places.
+It validates each source independently. A rejected field can be dropped
+while the rest of the source remains usable.
+
+```mermaid
+flowchart TD
+    Budget{Fetch allowed?} -->|Yes| Valid{Any usable source?}
+    Valid -->|Yes| Current[200 ok or degraded]
+    Valid -->|No| Previous{Previous forecast within grace?}
+    Budget -->|No| Previous
+    Previous -->|Yes| Stale[200 stale with original time]
+    Previous -->|No| Reason{Quota refused?}
+    Reason -->|Yes| Limited[429 down]
+    Reason -->|No| Down[503 down]
 ```
 
 Forecast and search errors with status 429 or 503 include `Retry-After: 60`.
@@ -364,12 +373,9 @@ the remaining wait in `Retry-After`. Reopening the day respects this delay.
 name. Search, geolocation and saved cities are all answers to the same question,
 so they belong in one place rather than three permanent strips.
 
-**Two languages, chosen on the phone.** Russian or English, from the
-browser's own preference or the switch in the footer, and nothing about the
-choice goes upstream. The sources speak only Russian, so an English screen
-names a condition from its icon -- the reading of the phrase the server has
-already checked -- rather than translating the phrase, and leaves out prose it
-has no known shape for (`DECISIONS.md` §36).
+The browser chooses Russian or English from its preferences or the
+footer switch. It uses condition icons to name weather in English where
+the original prose is Russian. See [decision 36](../DECISIONS.md).
 
 **Installing is offered once, and only where it can happen**: in Safari outside
 the home screen, or in a browser that has handed over `beforeinstallprompt`. A
@@ -379,15 +385,9 @@ browser's own one-tap install — and a × that means never (`DECISIONS.md` §35
 
 ### The iOS constraint that shapes all of it
 
-**A PWA cannot refresh in the background. At all.** Background Sync, Periodic
-Background Sync and Background Fetch are unsupported; silent push is prohibited
-by design, and a service worker that takes a push without showing a notification
-has its subscription revoked after three strikes.
-
-That is not a limitation you engineer around, it is one you design *for*: render
-the cached payload instantly, refetch on every return to the foreground and
-when connectivity returns while the forecast is visible, and put
-the data timestamp in the footer. If the network is still unavailable when
+Weather relies on foreground updates. Restore the cached forecast, show
+its timestamp and refresh on return to the foreground or reconnection
+while visible. If the network is still unavailable when
 the page receives `online`, retry once after one second within the same
 deadline. A newer load supersedes the retry. Only a manual refresh records
 a separate check time. See [decision 73](../DECISIONS.md).
