@@ -85,6 +85,7 @@ export interface SavedReading {
   at: string;
   icon?: string | null;
   stale?: boolean;
+  observed?: number | null;
   source?: SourceKey;
 }
 export let readings: Record<string, SavedReading> = {};

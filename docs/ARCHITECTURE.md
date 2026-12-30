@@ -199,6 +199,12 @@ the reading from source selection. A previous forecast remains available
 under the ordinary stale-cache rules. The age of a cached download and the
 age of the reading can differ.
 
+The browser checks the selected Open-Meteo reading against the same
+window as time passes. It also checks the age of the download for every
+source. A saved city keeps the download time and the reading time when
+available. A legacy Open-Meteo entry without a reading time needs a
+refresh before it can count as current.
+
 ### How it knows a parser broke
 
 The failure that hurts is not the loud one. A parser returning nothing is caught

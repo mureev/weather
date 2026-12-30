@@ -3388,6 +3388,14 @@ runtime counts as introducing it there. Keep the separate weekly audit.
 **What would reverse it.** Revisit if digest updates fall behind patches or the comparison hides a
 runtime change. Check the last published revision before retrying a release.
 
+## 76. Keep both timestamps for Open-Meteo
+
+A new download can contain an old reading. See the
+[decision and review conditions](docs/adr/0001-reading-time.md).
+
+**What would reverse it.** Revisit the window if typical publication
+delays exceed it or the provider changes its time convention.
+
 ## Traps that cost real time
 
 Kept because each was invisible until it wasn't.

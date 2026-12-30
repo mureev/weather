@@ -7,7 +7,7 @@ import { bindHourControls, forecastPosition, observeHours, restoreForecastPositi
 import { clearView, cssVar, element as $, show } from './dom';
 import { bindSheets, current, dragging, dragBelongsToSheet, goDetent, openScreen, pop, push, pushMs, setSheet, sheetH } from './sheets';
 import type { ScreenName, ScreenSpec } from './sheets';
-import { cityHour, dayLabel, dayOn, forecastTitle, hourOf, hoursOn, outOfDate, pickSource, precipitationMessage } from './forecast';
+import { cityHour, dayLabel, dayOn, forecastTitle, hourOf, hoursOn, forecastExpired, pickSource, precipitationMessage } from './forecast';
 import { clockTime, COND, EN, fmtT, LANG, placeName, STR, t, tf } from './locale';
 import { beginPlaceAttempt, placeAttempts } from './place-attempts';
 import type { PlaceResult } from './place-attempts';
@@ -41,7 +41,7 @@ function updateForecastTime() {
     const label = dayLabel(current.arg, true).a;
     if (title?.nodeType === Node.TEXT_NODE && title.textContent !== label) title.textContent = label;
   }
-  renderBadge(d);
+  renderBadge(d, activeSource(d));
   renderStamp(d);
   refreshHeroArt(d, activeWeather(d));
 }
@@ -127,8 +127,8 @@ function renderStamp(d: Partial<Forecast> | null) {
   $('data-stamp').textContent = checked ? data : '';
 }
 
-function renderBadge(d: Partial<Forecast>) {
-  const status = d.health?.status === 'down' ? 'down' : outOfDate(d.fetched_at) ? 'stale' : d.health?.status || 'ok';
+function renderBadge(d: Partial<Forecast>, view?: ForecastSource | null) {
+  const status = d.health?.status === 'down' ? 'down' : forecastExpired(d, view) ? 'stale' : d.health?.status || 'ok';
   const badge = $('badge');
   badge.className = 'badge ' + status;
   badge.textContent = status === 'ok' ? '' : t(status);
@@ -136,7 +136,7 @@ function renderBadge(d: Partial<Forecast>) {
 
 function renderHealth(d: Partial<Forecast>, view: ForecastSource | null) {
   const h = d.health;
-  renderBadge(d);
+  renderBadge(d, view);
   renderStamp(d);
 
   const notes = $('notes');
@@ -279,7 +279,10 @@ async function refreshForecast() {
   button.removeAttribute('aria-disabled');
   elapsed.textContent = '';
   const data = state.data;
-  const refreshed = result === 'applied' && data && data.health.status !== 'stale';
+  // A working connection can deliver an old reading. Retrying the same
+  // cached response would clear the failure without refreshing the data.
+  const received = result === 'applied' && data && data.health.status !== 'stale';
+  const refreshed = received && !forecastExpired(data, activeSource(data));
   if (refreshed) {
     footerCheck = { slug: data.place.slug, at: new Date() };
     renderStamp(data);
@@ -289,7 +292,7 @@ async function refreshForecast() {
     : result === 'network' ? 'refreshOffline' : 'refreshFailed', seconds()) : '';
   if (reconnectPending) {
     reconnectPending = false;
-    if (result && !refreshed) void reconnectForecast();
+    if (result && !received) void reconnectForecast();
   }
 }
 
@@ -417,8 +420,8 @@ function keepReading(place: PlaceChoice, forecast: Forecast): boolean {
   if (reading?.temp_c == null) return false;
   const stale = forecast.health.status === 'stale';
   rememberReading(place.slug, { temp: reading.temp_c, icon: reading.icon,
-    at: forecast.fetched_at, stale, source: key });
-  return !stale;
+    at: forecast.fetched_at, stale, source: key, observed: reading.observed_epoch });
+  return !forecastExpired(forecast, forecast.sources[key]);
 }
 
 async function refreshSavedCities() {
@@ -920,9 +923,13 @@ function boot() {
 }
 
 
-function activeWeather(forecast: Forecast) {
+function activeSource(forecast: Forecast) {
   const key = pickSource(forecast);
-  return key ? forecast.sources[key]?.current : undefined;
+  return key ? forecast.sources[key] : undefined;
+}
+
+function activeWeather(forecast: Forecast) {
+  return activeSource(forecast)?.current;
 }
 
 // Only the fixture build exposes these probes. The production bundle drops
