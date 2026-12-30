@@ -246,7 +246,7 @@ async def day_detail(date: str,
                      lat: float | None = None,
                      lon: float | None = None,
                      exact: bool = False):
-    """One day, in as much depth as any source here offers.
+    """Yandex Weather details for one day. Apply them only to the Yandex forecast.
 
     Fetched on demand rather than shipped with the forecast, and that is a
     deliberate trade rather than an optimisation: Yandex publishes a page per
