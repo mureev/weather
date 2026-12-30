@@ -96,7 +96,11 @@ def check_point(payload: dict, point: Point, now: dt.datetime) -> list[str]:
         problems.append("availability: Open-Meteo did not answer")
         return problems
 
-    temperature = (source.get("current") or {}).get("temp_c")
+    current = source.get("current") or {}
+    stamp = current.get("observed_epoch")
+    if type(stamp) is not int or not -300 <= fetched.timestamp() - stamp < 3600:
+        problems.append("freshness: Open-Meteo reading outside the fetch window")
+    temperature = current.get("temp_c")
     if type(temperature) not in (int, float) or not math.isfinite(temperature):
         problems.append("contract: current temperature missing")
     dates = [row.get("date") for row in source.get("daily") or []]

@@ -153,7 +153,7 @@ async def local_window(client, place: Place, raw, now: dt.datetime):
                        for field in _HOURLY.split(","))
             or not all(field in current and (current[field] is not None or first_current.get(field) is None)
                        for field in _CURRENT.split(","))
-            or current.get("temperature_2m") is None or not current.get("time")):
+            or current.get("temperature_2m") is None or not fresh_at_fetch(_current_epoch(retry), now)):
         return raw
     # A correct list of day labels alone used to conceal an empty last curve.
     last = today + dt.timedelta(days=9)
@@ -189,6 +189,32 @@ def _epoch(stamp: Any, offset_s: Any) -> int | None:
     return int(naive.replace(tzinfo=dt.UTC).timestamp()) - int(offset_s)
 
 
+def fresh_at_fetch(epoch: int | None, now: dt.datetime) -> bool:
+    return epoch is not None and -300 <= now.timestamp() - epoch < 3600
+
+
+def _current_epoch(raw: dict[str, Any]) -> int | None:
+    """Resolve local time with the supplied offset. Never guess a DST fold."""
+    stamp = raw["current"].get("time")
+    if not isinstance(stamp, str) or len(stamp) < 16 or stamp[10] != "T":
+        return None
+    try:
+        reading = dt.datetime.fromisoformat(stamp)
+        if reading.tzinfo is not None:
+            return int(reading.timestamp())
+        offset = raw.get("utc_offset_seconds")
+        if type(offset) is not int or not -43200 <= offset <= 50400:
+            return None
+        instant = reading.replace(tzinfo=dt.timezone(dt.timedelta(seconds=offset)))
+        if "timezone" in raw:
+            local = instant.astimezone(ZoneInfo(raw["timezone"]))
+            if local.replace(tzinfo=None) != reading:
+                return None
+        return int(instant.timestamp())
+    except (ValueError, TypeError, ZoneInfoNotFoundError, OverflowError, OSError):
+        return None
+
+
 def to_current(raw: dict[str, Any]) -> Current | None:
     c = (raw or {}).get("current") or {}
     if "temperature_2m" not in c:
@@ -213,7 +239,7 @@ def to_current(raw: dict[str, Any]) -> Current | None:
         wind_ms=_num(c.get("wind_speed_10m")),
         wind_dir=wind_dir_from_bearing(c.get("wind_direction_10m")),
         observed_at=c.get("time"),
-        observed_epoch=_epoch(c.get("time"), (raw or {}).get("utc_offset_seconds")),
+        observed_epoch=_current_epoch(raw),
     )
 
 

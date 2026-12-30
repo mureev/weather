@@ -21,7 +21,7 @@ def response(first):
     }
 
 
-@pytest.mark.parametrize("case", ["aligned", "shifted", "offline", "incomplete", "whole-hour"])
+@pytest.mark.parametrize("case", ["aligned", "shifted", "offline", "incomplete", "stale", "whole-hour"])
 def test_local_midnight_uses_the_returned_zone_and_preserves_the_first_answer(monkeypatch, case):
     now = dt.datetime(2026, 12, 5, 18, 43, tzinfo=dt.UTC)
     today = dt.date(2026, 12, 6)
@@ -30,6 +30,9 @@ def test_local_midnight_uses_the_returned_zone_and_preserves_the_first_answer(mo
     if case == "whole-hour":
         original["timezone"] = "Asia/Dhaka"
     corrected = response(today)
+    original["current"]["time"] = "2026-12-06T00:15"
+    if case == "stale":
+        corrected["current"]["time"] = "2026-12-05T22:15"
     if case == "incomplete":
         corrected["hourly"]["temperature_2m"] = [2] * 216 + [None] * 24
     requests = []
@@ -67,6 +70,7 @@ def test_newfoundland_corrects_a_forecast_one_day_ahead(monkeypatch):
     original = response(today + dt.timedelta(days=1))
     corrected = response(today)
     for payload in (original, corrected):
+        payload["current"]["time"] = "2026-12-05T23:45"
         payload.update(timezone="America/St_Johns", utc_offset_seconds=-12600)
     calls = []
 
@@ -82,3 +86,60 @@ def test_newfoundland_corrects_a_forecast_one_day_ahead(monkeypatch):
     assert calls[0]["timezone"] == "America/St_Johns"
     assert "forecast_days" not in calls[0]
     assert (calls[0]["start_date"], calls[0]["end_date"]) == ("2026-12-05", "2026-12-14")
+
+
+@pytest.mark.parametrize("age,accepted", [(-301, False), (-300, True), (3599, True), (3600, False)])
+def test_age_at_fetch_controls_availability(age, accepted):
+    from app import service
+
+    now = dt.datetime(2026, 12, 6, 3, 15, tzinfo=dt.UTC)
+    stamp = (now - dt.timedelta(seconds=age)).isoformat()
+    raw = {"current": {"time": stamp, "temperature_2m": 0}}
+    view = service._view_from_openmeteo(raw, now)
+    assert view.available is accepted
+    assert (view.current is not None) is accepted
+
+
+@pytest.mark.parametrize("stamp,offset,zone,expected", [
+    ("2026-12-06T00:15", 20700, "Asia/Kathmandu", "2026-12-05T18:30Z"),
+    ("2026-12-05T23:45", -12600, "America/St_Johns", "2026-12-06T03:15Z"),
+    ("2026-11-01T01:15", -14400, "America/New_York", "2026-11-01T05:15Z"),
+    ("2026-11-01T01:15", -18000, "America/New_York", "2026-11-01T06:15Z"),
+    ("2026-11-01T01:15", None, "America/New_York", None),
+    ("2026-03-08T02:15", -18000, "America/New_York", None),
+    ("2026-12-06T00:15+05:45", 20700, "Asia/Kathmandu", "2026-12-05T18:30Z"),
+    ("2026-12-05T18:30Z", 20700, "Asia/Kathmandu", "2026-12-05T18:30Z"),
+    ("2026-12-06T00:15", 3600, "Asia/Kathmandu", None),
+    ("2026-12-06T00:15", True, "UTC", None),
+    ("2026-12-06", 0, "UTC", None),
+    ("bad", 0, "UTC", None),
+    (None, 0, "UTC", None),
+])
+def test_reading_identifies_one_instant(stamp, offset, zone, expected):
+    raw = {"current": {"time": stamp, "temperature_2m": 7}, "timezone": zone, "utc_offset_seconds": offset}
+    reading = openmeteo.to_current(raw)
+    assert reading.observed_epoch == (None if expected is None else dt.datetime.fromisoformat(expected).timestamp())
+
+
+def test_date_only_mock_uses_one_instant_after_moscow_midnight(monkeypatch):
+    import subprocess
+    import sys
+
+    monkeypatch.setenv("YW_TODAY", "2026-11-15")
+    monkeypatch.setenv("YW_MOCK", "degraded")
+    monkeypatch.delenv("YW_NOW", raising=False)
+    subprocess.run([sys.executable, "-c", """
+import datetime as dt
+from app import sun
+real = dt.datetime(2026, 12, 30, 22, 0, tzinfo=dt.UTC)
+sun.local_now = lambda tz: real.astimezone(sun.zone(tz))
+from tests import mock_server
+from fastapi.testclient import TestClient
+from app.main import app
+response = TestClient(app).get('/weather/api/weather')
+assert response.status_code == 200
+forecast = response.json()
+assert forecast['selected'] == 'openmeteo'
+assert forecast['fetched_at'] == '2026-11-14T22:00:00+00:00'
+assert forecast['sources']['openmeteo']['current']['observed_at'] == '2026-11-15T01:00'
+"""], check=True)

@@ -186,6 +186,19 @@ until one answers, and it remembers which one did. `make routes` shows you that
 walk from whatever machine you run it on. The full story, including why the
 proxy instinct was backwards, is `DECISIONS.md` §7.
 
+### Open-Meteo reading time
+
+At fetch time, accept a current reading less than one hour old and at most
+five minutes ahead. This is the app's tolerance for delays and clock skew.
+Resolve local timestamps with the response offset. When a named zone is
+present, check that the instant maps back to the same wall time. An explicit
+offset in the timestamp already identifies the instant.
+
+If this check fails, keep the timezone for regional providers and exclude
+the reading from source selection. A previous forecast remains available
+under the ordinary stale-cache rules. The age of a cached download and the
+age of the reading can differ.
+
 ### How it knows a parser broke
 
 The failure that hurts is not the loud one. A parser returning nothing is caught
