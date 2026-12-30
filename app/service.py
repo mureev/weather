@@ -276,7 +276,7 @@ async def _build(place: Place, key: str) -> Weather:
     if place.ad_hoc or gm == (None, "нет города"):
         weather.sources["gismeteo"].supported = False
     weather.sources["openmeteo"] = _safely(
-        "openmeteo", _view_from_openmeteo, om_raw, place.tz)
+        "openmeteo", _view_from_openmeteo, om_raw, now, place.tz)
 
     # Which door actually opened. Never rendered; it is the first thing you
     # want when Gismeteo is fine on your laptop and disabled on the server.
@@ -481,7 +481,7 @@ def _reason(error: str | None) -> str:
     return error if len(error) < 22 else "недоступен"
 
 
-def _view_from_openmeteo(raw, tz: str = "UTC") -> SourceView:
+def _view_from_openmeteo(raw, now: dt.datetime, tz: str = "UTC") -> SourceView:
     sv = SourceView(key="openmeteo", label=LABELS["openmeteo"])
     if not raw:
         sv.available = False
@@ -493,6 +493,11 @@ def _view_from_openmeteo(raw, tz: str = "UTC") -> SourceView:
         sv.reason = "нет данных"
         return sv
 
+    # A successful download can still contain an old model reading.
+    if not openmeteo.fresh_at_fetch(cur.observed_epoch, now):
+        sv.reason = "нет данных"
+        sv.detail.append("Open-Meteo current time missing, invalid or outside the freshness window")
+        return sv
     rep = Report()
     sv.current = validate_current(cur, rep)
     sv.daily = validate_days(openmeteo.to_daily(raw), rep)

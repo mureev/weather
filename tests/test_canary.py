@@ -18,7 +18,7 @@ def payload() -> dict:
             "yandex": {"supported": False, "available": False},
             "openmeteo": {
                 "available": True,
-                "current": {"temp_c": 0},
+                "current": {"temp_c": 0, "observed_epoch": int(NOW.timestamp())},
                 "daily": [{"date": f"2026-01-{day:02}"} for day in range(2, 12)],
                 "hourly": [{"at": int(NOW.timestamp()) + i * 3600, "temp_c": 0} for i in range(24)],
                 "provenance": {"temp_c": 1},
@@ -138,3 +138,9 @@ def test_regional_check_reads_provider_fields_even_when_the_global_forecast_is_h
         "dwd hourly timestamps are missing or misplaced",
         "dwd dropped precip_prob",
     ]
+
+def test_world_check_catches_old_readings_inside_a_new_response():
+    data = payload()
+    for stamp in (None, True, int(NOW.timestamp()) - 3600, int(NOW.timestamp()) + 301):
+        data["sources"]["openmeteo"]["current"]["observed_epoch"] = stamp
+        assert check_point(data, TOKYO, NOW) == ["freshness: Open-Meteo reading outside the fetch window"]

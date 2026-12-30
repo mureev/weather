@@ -71,6 +71,7 @@ def client_(request, monkeypatch):
         # Close enough to agree with the fixture's +16°, so the referee stays
         # quiet and we are testing the happy path rather than the alarm.
         return {
+            "utc_offset_seconds": 10800,
             "current": {"time": STAMP, "temperature_2m": OM_NOW,
                         "apparent_temperature": 15.0, "relative_humidity_2m": 88,
                         "surface_pressure": 993.0, "wind_speed_10m": 1.2,
@@ -373,7 +374,7 @@ class TestWeatherEndpoint:
         and «сегодня» follow `place.tz`, so Novosibirsk was four hours out."""
         async def om(_c, _place):
             return {"timezone": "Asia/Novosibirsk", "utc_offset_seconds": 25200,
-                    "current": {"time": "2026-07-31T22:00", "temperature_2m": 9.0}}
+                    "current": {"time": service.local_now("Asia/Novosibirsk").strftime("%Y-%m-%dT%H:%M"), "temperature_2m": 9.0}}
 
         monkeypatch.setattr(openmeteo, "fetch", om)
         d = client_.get("/weather/api/weather?lat=55.03&lon=82.92").json()
@@ -387,7 +388,7 @@ class TestWeatherEndpoint:
 
         async def forecast(*_a, **_kw):
             return {"timezone": "Asia/Thimphu", "utc_offset_seconds": 21600,
-                    "current": {"time": "2026-11-15T17:00", "temperature_2m": 13.0}}
+                    "current": {"time": service.local_now("Asia/Thimphu").strftime("%Y-%m-%dT%H:%M"), "temperature_2m": 13.0}}
 
         monkeypatch.setattr(openmeteo, "fetch", forecast)
         monkeypatch.setattr(service, "_yandex", unexpected)
@@ -616,7 +617,7 @@ class TestDegradation:
             raise RuntimeError("connection refused")
 
         async def fake_om(_client, _place):
-            return {"current": {"time": STAMP,
+            return {"current": {"time": service.local_now("UTC").isoformat(),
                                 "temperature_2m": OM_NOW, "weather_code": 0}}
 
         monkeypatch.setattr(yandex_html, "fetch_html", boom)
@@ -669,7 +670,7 @@ class TestDegradation:
             raise RuntimeError("stubbed out")
 
         async def cold_om(_c, _p):
-            return {"current": {"time": STAMP,
+            return {"current": {"time": service.local_now("UTC").isoformat(),
                                 "temperature_2m": -12.0, "weather_code": 0}}
 
         monkeypatch.setattr(yandex_html, "fetch_html", fake_fetch)
@@ -1580,3 +1581,32 @@ def test_source_credits_link_to_the_selected_forecast(client_):
     assert page.headers["Cache-Control"] == "no-store"
     assert client_.get(f"{base}/openmeteo", params={"lat": 45.4}).status_code == 400
     assert client_.get(f"{base}/openmeteo", params=coords | {"lat": 91}).status_code == 400
+
+
+def test_old_global_reading_yields_to_another_source_or_a_marked_cache(client_, monkeypatch):
+    stamp = service.local_now("UTC")
+    current = {"time": stamp.isoformat(), "temperature_2m": 7}
+
+    async def forecast(*args):
+        return {"timezone": "Asia/Thimphu", "current": current}
+
+    monkeypatch.setattr(openmeteo, "fetch", forecast)
+    url = "/weather/api/weather?lat=27.47&lon=89.64&exact=true"
+    first = client_.get(url).json()
+    assert first["selected"] == "openmeteo"
+    current.update(time=(stamp - dt.timedelta(hours=1)).isoformat(), temperature_2m=28)
+    monkeypatch.setattr(service._cache, "get_fresh", lambda key: None)
+    saved = client_.get(url).json()
+    assert saved["health"]["status"] == "stale"
+    assert saved["sources"]["openmeteo"]["current"]["temp_c"] == 7
+    assert saved["fetched_at"] == first["fetched_at"]
+    service.invalidate()
+    cold = client_.get(url)
+    assert cold.status_code == 503
+    assert cold.json()["health"]["status"] == "down"
+    assert cold.json()["place"]["tz"] == "Asia/Thimphu"
+    other = client_.get("/weather/api/weather").json()
+    assert other["selected"] == "yandex"
+    assert other["health"]["status"] == "degraded"
+    assert not other["sources"]["openmeteo"]["available"]
+    assert "current" not in other["sources"]["openmeteo"]

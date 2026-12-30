@@ -125,7 +125,8 @@ def test_regional_failure_cannot_hide_the_global_forecast(monkeypatch):
         raise TimeoutError
 
     async def global_forecast(client, place):
-        return {"timezone": "America/Anchorage", "current": {"temperature_2m": 17}}
+        return {"timezone": "America/Anchorage",
+                "current": {"time": service.local_now("UTC").isoformat(), "temperature_2m": 17}}
 
     monkeypatch.setattr(nws, "fetch", reject)
     monkeypatch.setattr(openmeteo, "fetch", global_forecast)

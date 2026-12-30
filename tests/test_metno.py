@@ -105,7 +105,8 @@ def test_metno_obeys_expiry_revalidates_and_backs_off(monkeypatch):
 
 def test_metno_is_a_second_choice_and_uses_the_last_verified_zone(monkeypatch):
     place = cities.ad_hoc(-21.14, -175.20)
-    grid = {"timezone": "Pacific/Tongatapu", "current": {"temperature_2m": 23}}
+    grid = {"timezone": "Pacific/Tongatapu",
+            "current": {"time": service.local_now("UTC").isoformat(), "temperature_2m": 23}}
     raw = payload(dt.datetime.now(dt.UTC).replace(minute=0, second=0, microsecond=0))
 
     async def global_forecast(*_):

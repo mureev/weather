@@ -111,7 +111,7 @@ async def _gm_fetch(_client, url, **_kw):
 # series that steps more than 8° between adjacent hours and a sawtooth is
 # indistinguishable from the row misalignment that check exists to catch.
 TODAY = (dt.date.fromisoformat(os.environ["YW_TODAY"])
-         if os.environ.get("YW_TODAY") else dt.date.today())
+         if os.environ.get("YW_TODAY") else service.local_now("Europe/Moscow").date())
 
 # The synthetic series starts on **the pinned day**, not on a date typed here.
 # It used to be a literal `dt.date(2026, 8, 13)` beside a `TODAY` that moves,
@@ -152,8 +152,10 @@ if os.environ.get("YW_TODAY"):
     def _pinned_now(tz: str) -> dt.datetime:
         if _at is not None:
             return _at.astimezone(_sun.zone(tz))
-        now = _real_now(tz)
-        return now.replace(year=TODAY.year, month=TODAY.month, day=TODAY.day)
+        # Pin the date once in the recording's zone, even across UTC midnight.
+        local = _real_now("Europe/Moscow")
+        pinned = local.replace(year=TODAY.year, month=TODAY.month, day=TODAY.day)
+        return pinned.astimezone(_sun.zone(tz))
 
     _sun.local_now = _pinned_now
     _service.local_now = _pinned_now
@@ -169,17 +171,6 @@ _HOURS = 24 * 10
 _FACT = re.search(r'\\?"fact\\?":\s*\{\\?"temperature\\?":(-?\d+(?:\.\d+)?)', RAW)
 _BASE = round(float(_FACT.group(1)) - 0.6, 1) if _FACT else 15.4
 
-# And its clock is the pinned instant, when there is one, on the fifteen-minute
-# step the API reports in. A literal 22:00 matched the August fixtures' 21:15;
-# against a morning it opened this tab's hours at ten at night, because the
-# strip is aligned to the observation (`service.align_to_now`).
-_OM_NOW = (dt.datetime.fromisoformat(os.environ["YW_NOW"])
-           .astimezone(dt.timezone(dt.timedelta(hours=3)))
-           if os.environ.get("YW_NOW") else None)
-_OM_TIME = (f"{_DAY0.isoformat()}T22:00" if _OM_NOW is None else
-            _OM_NOW.replace(minute=_OM_NOW.minute // 15 * 15)
-            .strftime("%Y-%m-%dT%H:%M"))
-
 
 def _diurnal(base: float, i: int) -> float:
     """Warmest at 15:00, coldest at 03:00, drifting a little over the period."""
@@ -190,6 +181,9 @@ def _diurnal(base: float, i: int) -> float:
 async def _om(_client, place):
     if MODE == "down":
         return None
+    # Use the same quarter hour for pinned recordings and the interactive mock.
+    now = service.local_now("Europe/Moscow")
+    stamp = now.replace(minute=now.minute // 15 * 15).strftime("%Y-%m-%dT%H:%M")
     base = -14.0 if MODE == "winter" else _BASE
     code = 71 if MODE == "winter" else 3
     midnight = dt.datetime.combine(_DAY0, dt.time())
@@ -201,7 +195,7 @@ async def _om(_client, place):
         # which instant any of them names.
         "utc_offset_seconds": 10800,
         "timezone": "Europe/Moscow",
-        "current": {"time": _OM_TIME,
+        "current": {"time": stamp,
                     "temperature_2m": base,
                     "apparent_temperature": base - 1,
                     "relative_humidity_2m": 88, "surface_pressure": 993.0,
