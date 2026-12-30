@@ -17,7 +17,7 @@
 pytest==9.1.1        # the suite
 ruff==0.16.10        # lint, the first step of the gate
 playwright==1.63.0   # the browser suite, tools/phone.py and tools/shoot.py
-pillow==12.3.0       # pixel comparisons: the status-bar seam tests, tools/phone.py
+pillow==13.0.0       # pixel comparisons: the status-bar seam tests, tools/phone.py
 
 # Starlette's TestClient, which tests/test_api.py drives the app through. From
 # Starlette 1.7 it prefers httpx2 -- Pydantic's maintained continuation of
