@@ -251,6 +251,12 @@ source. A saved city keeps the download time and the reading time when
 available. A legacy Open-Meteo entry without a reading time needs a
 refresh before it can count as current.
 
+A missing or invalid download timestamp or one more than five minutes
+ahead of the device clock makes the forecast stale. Hide future times
+until the clock catches up. Count a saved city as updated only if the
+reading is current and the browser accepted it. Older responses cannot
+replace a newer reading within the clock tolerance.
+
 ### How it knows a parser broke
 
 The failure that hurts is not the loud one. A parser returning nothing is caught

@@ -3171,7 +3171,7 @@ class TestEachAnswerBelongsToItsQuestion:
 
     def test_refresh_updates_the_check_time_when_forecast_data_is_cached(self, quiet):
         ctx, pg = quiet
-        pg.clock.install(time=FIXTURE_NOW.replace(second=0, microsecond=0))
+        pg.clock.install(time=(FIXTURE_NOW + dt.timedelta(minutes=1)).replace(second=0, microsecond=0))
         forecast = pg.evaluate("structuredClone(state.data)")
         ctx.route("**/api/weather*", lambda route: _json(route, forecast))
         stamp = pg.locator("#stamp")
@@ -3996,3 +3996,76 @@ def test_smoke_checks_the_display_and_both_builds(browser, monkeypatch):
         assert report["stage"] == "display"
     finally:
         page.close()
+
+
+def test_future_saved_reading_can_be_replaced(browser, server):
+    ctx = browser.new_context(locale="en-US", service_workers="block")
+    try:
+        pg = ctx.new_page()
+        pg.clock.install(time=FIXTURE_NOW)
+        pg.goto(server, wait_until="networkidle")
+        pg.get_by_role("button", name="Save Tokyo", exact=True).click()
+        pg.locator("#refresh-cities").click()
+        pg.get_by_text("Cities updated 1 of 1").wait_for()
+        pg.get_by_role("button", name="London United Kingdom", exact=True).first.click()
+        pg.locator("#screen").wait_for(state="hidden")
+        pg.evaluate("""() => {
+            const readings = JSON.parse(localStorage.getItem('yw.savedReadings'));
+            Object.values(readings)[0].at = '2099-01-01T00:00:00Z';
+            localStorage.setItem('yw.savedReadings', JSON.stringify(readings));
+            const data = JSON.parse(localStorage.getItem('yw.payload'));
+            data.fetched_at = '2099-01-01T00:00:00Z';
+            localStorage.setItem('yw.payload', JSON.stringify(data));
+        }""")
+        ctx.route("**/api/weather*", lambda route: route.abort())
+        pg.reload(wait_until="networkidle")
+        assert pg.locator("#badge.stale").count() == 1
+        assert not pg.locator("#stamp").inner_text()
+        pg.locator("#btn-place").click()
+        assert "out of date" in pg.locator("[data-saved] .city-reading").inner_text()
+        assert not pg.locator("[data-saved] time").count()
+        ctx.unroute("**/api/weather*")
+        pg.locator("#refresh-cities").click()
+        pg.get_by_text("Cities updated 1 of 1").wait_for(timeout=4000)
+        assert "out of date" not in pg.locator("[data-saved] time").inner_text()
+
+        def ahead(route):
+            data = route.fetch().json()
+            data["fetched_at"] = (FIXTURE_NOW + dt.timedelta(minutes=1)).isoformat()
+            data["sources"][data["selected"]]["current"]["temp_c"] = 37
+            _json(route, data)
+
+        ctx.route("**/api/weather*", ahead)
+        pg.locator("#refresh-cities").click()
+        pg.locator("[data-saved] .city-reading").filter(has_text="37").wait_for(timeout=4000)
+        pg.get_by_text("Cities updated 1 of 1").wait_for(timeout=4000)
+        assert not pg.locator("[data-saved] time").count()
+
+        def older(route):
+            data = route.fetch().json()
+            data["fetched_at"] = (FIXTURE_NOW - dt.timedelta(hours=2)).isoformat()
+            data["sources"][data["selected"]]["current"]["temp_c"] = 12
+            _json(route, data)
+
+        ctx.unroute("**/api/weather*")
+        ctx.route("**/api/weather*", older)
+        pg.locator("#refresh-cities").click()
+        pg.get_by_text("Cities updated 0 of 1").wait_for(timeout=4000)
+        assert "37" in pg.locator("[data-saved] .city-reading").inner_text()
+    finally:
+        ctx.close()
+
+
+def test_clock_rollback_hides_future_times_and_keeps_the_forecast(quiet):
+    ctx, pg = quiet
+    ctx.route("**/api/weather*", lambda route: None)
+    stamp = pg.locator("#stamp")
+    original = stamp.inner_text()
+    assert original.startswith("Данные на ")
+    temperature = pg.locator(".hero .t").inner_text()
+    for seconds in (-301, -300, 0):
+        pg.clock.set_fixed_time(FIXTURE_NOW + dt.timedelta(seconds=seconds))
+        pg.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        assert pg.locator("#badge.stale").count() == int(seconds < -300)
+        assert stamp.inner_text() == (original if seconds == 0 else "")
+        assert pg.locator(".hero .t").inner_text() == temperature

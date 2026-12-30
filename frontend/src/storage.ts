@@ -1,3 +1,4 @@
+import { CLOCK_SKEW_MS, fetchedTime } from './clock.svelte';
 import { warn } from './warn';
 import { isSourceKey } from './api';
 import type { Forecast, PlaceChoice, SourceKey } from './api';
@@ -104,11 +105,19 @@ export let readings: Record<string, SavedReading> = {};
 let readingsDirty = false;
 
 export function rememberReading(slug: string, reading: SavedReading) {
-  if (!saved.some(p => p.slug === slug)) return;
+  if (!saved.some(p => p.slug === slug)) return false;
   const old = readings[slug];
-  if (old && (old.at > reading.at || JSON.stringify(old) === JSON.stringify(reading))) return;
+  if (old) {
+    const previous = fetchedTime(old.at);
+    const next = fetchedTime(reading.at);
+    const now = Date.now();
+    const latest = now + CLOCK_SKEW_MS;
+    if (previous <= latest && !(previous <= next && next <= latest)) return false;
+    if (JSON.stringify(old) === JSON.stringify(reading)) return true;
+  }
   readings[slug] = reading;
   readingsDirty = true;
+  return true;
 }
 
 export function saveReadings() {
@@ -142,7 +151,7 @@ export function restoreSavedPlaces() {
   readings = Object.fromEntries(
     saved.flatMap(({ slug }) => {
       const read = storedReadings?.[slug];
-      return read && Number.isFinite(read.temp) && Number.isFinite(Date.parse(read.at))
+      return read && Number.isFinite(read.temp)
         ? [[slug, { ...read, source: isSourceKey(read.source) ? read.source : undefined }]]
         : [];
     })
