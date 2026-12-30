@@ -145,6 +145,8 @@ export interface components {
             observed_epoch?: number | null;
             /** Pressure Mmhg */
             pressure_mmhg?: number | null;
+            /** Snow Depth Cm */
+            snow_depth_cm?: number | null;
             /** Temp C */
             temp_c?: number | null;
             /** Wind Dir */

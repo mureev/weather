@@ -29,6 +29,9 @@ even small controls in the composition of the whole screen.
 - **Current weather.** On narrow portrait screens, the painting spans the viewport width. In installed mode it reaches behind the status area from the resting position. Keep interactive content inside the safe area, with a short contrast wash over the system indicators. Preserve the height available to the hourly forecast and the rounded lower edge. On wider screens the artwork sits inside the forecast column.
 - **Large temperature.** Check `−4°`, `−44°`, `−1°`, `4°`, `0°`, and `—` at 320 and 393 px in both themes. Inspect the rendered gap before the first digit and before the degree sign. Check the unit control and the compact day range separately.
 - **Sources.** Give a single connected provider a quiet credit line at the end of its forecast. For places with several providers, show each name and reading together. Use pressed buttons in a labelled group, with an underline and stronger text on the active provider. Leave a disabled choice visible when a connected provider has a temporary failure. The provider list follows the selected city. Close the forecast with an inset divider and a linked source row. Align the name with the weather values and reserve room for its chevron when the name wraps. Put the direct Open-Meteo credit, station, sampling note and day update time in smaller type below the source row. In My cities, caption each attributable saved reading with its provider.
+  Link the full provider directory from the main forecast's source credit.
+  If the forecast is unavailable, put the link beside that message.
+  Keep the directory accessible before a city is selected.
 - **Hourly strip.** Show four complete icon, temperature and time columns. Centre each curve marker under its hour. The plot begins at the leading edge shared with the daily rows. Extend the line to the plot boundaries without adding sample markers. Use one track and a recognizable mark for each continuous rain, snow, mix or hail interval. Give a screen reader the name of the metric beside each visible precipitation value. Preserve the first visible forecast hour on a source switch when the new chart has the same instant. Keep the strip free of a visible scrollbar and preserve page controls for keyboard use.
 - **Daily outlook.** Use compact rows with thin dividers. Fit `Tomorrow` beside the weather icon at 320 px. Leave room for the condition to wrap and keep both temperatures visible. Give the main strip and list accessible section titles. Show a visible cadence label in the day sheet when it helps distinguish hourly from three-hourly data.
 - **Sheets.** Day detail, city selection and installation share the inset lip and curved header. The lip moves with the sheet and stays out of hit testing. Keep the grabber, close action and heading on the front surface. Maintain the two detents, history-backed dismissal, keyboard access and focus return. The day uses a small horizontal crop of its own artwork.
@@ -41,7 +44,19 @@ even small controls in the composition of the whole screen.
   time beneath the reading. Keep the refresh action on the saved section's
   heading. The region control filters the directory in place. Use single rows for cities, with a country or region below the name. Mark the selected city, give names room to wrap, and keep scrolling and the on-screen keyboard independent of the forecast behind the sheet.
   During a city change, keep one named status in view above the scrolling
-  list. A failed change puts the retry action beside that status.
+  list, with a cancel action beside it. Update the
+  status when the server takes longer than usual. A failed change keeps the
+  previous forecast and offers a retry beside the status.
+- **Footer.** Align its divider and forecast times to the weather rows.
+  Leave comparable space between the divider and the text above and below it.
+  Put Refresh on the right, aligned to the first timestamp, with a 44 px tap
+  target. After a successful manual
+  check, show its time above the data timestamp, even when the response used
+  the same forecast. Include the date for times from another day. Place
+  request feedback directly below. Keep language and the compact build
+  control in the secondary row.
+  Keep the forecast visible on failure and announce status changes without
+  reading out every tick of the elapsed timer.
 - **Install offer.** Align the compact row with the plot and daily list. Use the app icon, a clear action and an independent dismissal target. In Safari, keep the guide to three ordered steps with action headings, brief location hints and recognizable Safari symbols. Size the sheet to its content within the available viewport and leave room below the last line for the bottom fade.
 - **Icons.** Keep the two-lobed cloud and flat base, warm sun disc, simple moon and short precipitation marks. Use consistent optical weight at hourly and daily sizes. The install icon uses the sun-and-cloud silhouette against a dusk field. Keep it in sync with the manifest, Apple touch icon and install guide.
 
@@ -51,6 +66,7 @@ The source artwork lives in [static/scenes](../static/scenes/). Introduce revisi
 
 Regional illustrations are selected from the forecast coordinates after the
 weather and solar light determine the base scene. The landscape evokes a region.
+Keep generic landscapes free of identifiable city landmarks.
 Use the base scene when the weather or location has no regional match, and fall
 back to it when the regional image is unavailable. Load only the active art and
 cache it on demand. Review both sides of the date line for South Pacific scenes.

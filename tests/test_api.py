@@ -1151,7 +1151,7 @@ class TestTheInstallIcon:
         assert response.headers["cache-control"] == "no-cache"
 
     def test_revisioned_scenes_have_the_media_type_the_worker_requires(self, client_):
-        response = client_.get("/weather/scenes/v2/rain.webp")
+        response = client_.get("/weather/scenes/v3/rain.webp")
         assert response.status_code == 200
         assert response.headers["content-type"] == "image/webp"
         assert "immutable" in response.headers["cache-control"]

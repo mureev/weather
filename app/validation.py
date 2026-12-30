@@ -161,7 +161,7 @@ def check_value(field_name: str, value: float | None, rep: Report,
 def validate_current(cur: Current | None, rep: Report) -> Current | None:
     if cur is None:
         return None
-    for f in ("temp_c", "feels_like_c", "pressure_mmhg", "humidity_pct", "wind_ms"):
+    for f in ("temp_c", "feels_like_c", "pressure_mmhg", "humidity_pct", "wind_ms", "snow_depth_cm"):
         setattr(cur, f, check_value(f, getattr(cur, f), rep))
     return cur
 

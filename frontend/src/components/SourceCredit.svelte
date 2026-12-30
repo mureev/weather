@@ -29,5 +29,8 @@
     {#if date && forecast.fetched_at}
       <time datetime={forecast.fetched_at}>{ago(forecast.fetched_at)}</time>
     {/if}
+    {#if !date}
+      <a class="source-directory" href={creditsUrl()}>{t('allSources')}</a>
+    {/if}
   </div>
 </div>

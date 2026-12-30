@@ -71,6 +71,37 @@ def test_eccc_route_requires_the_correct_city_not_a_nearby_foreign_result():
         eccc.parse((payload, site), place, dt.datetime(2026, 11, 30, tzinfo=dt.UTC), None)
 
 
+@pytest.mark.parametrize("name", ["Ottawa", "Ottawa (Kanata - Orléans)"])
+def test_eccc_ottawa_labels_require_the_same_site_and_coordinates(name):
+    place = cities.ad_hoc(45.40, -75.69)
+    site = eccc.site_for(place)
+    now = dt.datetime(2026, 12, 12, 11, 14, tzinfo=dt.UTC)
+    stamp = "2026-12-12T11:00:00Z"
+    temp = {"value": {"en": -5}, "units": {"en": "C"}}
+    props = {
+        "identifier": "on-118", "name": {"en": name},
+        "currentConditions": {"timestamp": {"en": stamp}, "temperature": temp},
+        "hourlyForecastGroup": {"hourlyForecasts": [
+            {"timestamp": f"2026-12-12T{hour}:00:00Z", "temperature": temp} for hour in range(12, 24)
+        ]},
+        "forecastGroup": {"timestamp": {"en": stamp}, "forecasts": [
+            {"period": {"value": {"en": day}},
+             "abbreviatedForecast": {"textSummary": {"en": "Overcast"}}}
+            for day in ("Saturday", "Sunday", "Monday", "Tuesday")
+        ]},
+    }
+    payload = {"id": "on-118", "geometry": {"coordinates": [-75.69, 45.40]}, "properties": props}
+    forecast = eccc.parse((payload, site), place, now, None)
+    assert forecast.current.temp_c == -5
+    assert len(forecast.hourly) == 12 and len(forecast.daily) == 4
+    for wrong in ({"id": "on-143"}, {"properties": {**props, "identifier": "on-143"}},
+                  {"geometry": {"coordinates": [-79.38, 43.65]}},
+                  {"geometry": {"coordinates": [float("nan"), 45.40]}},
+                  {"geometry": {"coordinates": [-75.69, float("nan")]}}):
+        with pytest.raises(ParseError, match="wrong place"):
+            eccc.parse(({**payload, **wrong}, site), place, now, None)
+
+
 def test_eccc_accepts_a_bulletin_published_shortly_before_its_scheduled_time():
     group = {
         "timestamp": {"en": "2026-11-30T16:00:00Z"},

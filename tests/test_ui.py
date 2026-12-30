@@ -635,6 +635,7 @@ def test_first_visit_starts_with_world_cities_and_remembers_the_selection(browse
         recovery = pg.get_by_role("button", name="Choose a city", exact=True)
         recovery.wait_for()
         assert recovery.evaluate("el => el === document.activeElement")
+        assert pg.get_by_role("link", name="All sources", exact=True).is_visible()
         assert not pg.locator("#btn-units").is_visible()
         recovery.click()
         pg.get_by_role("combobox", name="Region").select_option("AS")
@@ -778,9 +779,31 @@ class TestSourceSwitching:
         sheet = page.locator('#screen[data-screen="day"]')
         assert "/credits/openmeteo?" in sheet.locator(".source-details").get_attribute("href")
         assert sheet.locator(".source-credit").evaluate("e => e === e.parentElement.lastElementChild")
+        assert sheet.locator(".source-directory").count() == 0
 
         sheet.locator('.src[data-src="yandex"]').click()
         assert "/credits/yandex?" in sheet.locator(".source-details").get_attribute("href")
+
+    def test_source_directory_survives_redraw_and_opens_from_forecast_or_error(self, page):
+        directory = page.get_by_role("link", name="Все источники", exact=True)
+        assert page.locator("#content .source-credit").get_by_role(
+            "link", name="Все источники", exact=True).get_attribute("href") == "/weather/credits?lang=ru"
+        assert page.locator(".foot a").count() == 0
+        assert directory.bounding_box()["height"] >= 44
+        directory.focus()
+        page.evaluate("render(state.data)")
+        assert directory.evaluate("el => el === document.activeElement")
+        directory.click()
+        heading = page.get_by_role("heading", name="Источники прогноза", exact=True)
+        heading.wait_for()
+
+        page.go_back()
+        page.locator("#content .source-credit").wait_for()
+        page.evaluate("render(null)")
+        assert page.locator("#content .err").get_by_role(
+            "link", name="Все источники", exact=True).is_visible()
+        directory.click()
+        heading.wait_for()
 
     def test_an_unavailable_source_is_disabled_and_says_why(self, page):
         gm = page.locator('.src[data-src="gismeteo"]')
@@ -1905,7 +1928,7 @@ class TestItIsLegibleInDaylight:
         page.locator("#city").click()
         page.evaluate("""() => {
           const art = new Image();
-          art.src = 'scenes/v2/earth.webp';
+          art.src = 'scenes/v3/earth.webp';
           return art.decode();
         }""")
         got, need = self._worst(page, ("#screen-title",), Image)["#screen-title"]
@@ -1918,6 +1941,37 @@ class TestItIsLegibleInDaylight:
 
 
 class TestWeatherScenes:
+    @pytest.mark.parametrize(("depth", "today_depth", "icon", "condition", "expected"), [
+        (None, 10.3, "overcast", "Пасмурно", "winter-overcast-meadow"),
+        (0, 10.3, "overcast", "Пасмурно", "overcast"),
+        (None, None, "overcast", "Пасмурно", "overcast"),
+        (3, 10.3, "snow", "Снег", "snow"),
+        (10, 10.3, "overcast", "Небольшой снег", "snow"),
+        (3, 10.3, "rain", "Дождь", "rain"),
+    ])
+    def test_ground_cover_uses_today_and_keeps_the_active_weather(
+            self, quiet, depth, today_depth, icon, condition, expected):
+        _, pg = quiet
+        # Tomorrow forecasts snow in every case.
+        with pg.expect_request(lambda r: r.url.endswith("/" + expected + ".webp")):
+            pg.evaluate("""({depth, todayDepth, icon, condition, today}) => {
+              const d = state.data;
+              d.sunlight = [[0, 'day']];
+              chooseSource('yandex');
+              Object.assign(d.sources.yandex.current, {icon, condition, temp_c:-7, wind_ms:3});
+              d.sources.openmeteo.current.observed_at = today + 'T10:15';
+              d.sources.openmeteo.current.snow_depth_cm = depth;
+              d.sources.gismeteo.daily = [{date:today, snow_depth_cm:todayDepth},
+                {date:'2099-12-07', snow_depth_cm:15, icon:'snow'}];
+              render(d);
+            }""", {"depth": depth, "todayDepth": today_depth, "icon": icon,
+                   "condition": condition, "today": FIXTURE_DAY.isoformat()})
+        pg.wait_for_function("""expected => {
+          const image = document.querySelector('#sky-art');
+          return document.querySelector('#hero').dataset.scene === expected
+              && image.complete && image.naturalWidth > 0;
+        }""", arg=expected)
+
     def test_regional_art_depends_on_forecast_coordinates_weather_and_light(self, quiet):
         _, pg = quiet
         for lat, lon, icon, light, temp, expected in (
@@ -1947,7 +2001,7 @@ class TestWeatherScenes:
 
     def test_unavailable_regional_art_falls_back_on_hero_and_day_sheet(self, quiet):
         ctx, pg = quiet
-        ctx.route("**/scenes/v2/west-africa-rain.webp", lambda route: route.abort())
+        ctx.route("**/scenes/v3/west-africa-rain.webp", lambda route: route.abort())
         pg.evaluate("""() => {
           const forecast = state.data;
           Object.assign(forecast.place, {lat:6.45, lon:3.39});
@@ -1999,10 +2053,10 @@ class TestWeatherScenes:
         art = page.locator('#screen .dayhero[data-scene="showers"] img')
         art.wait_for()
         assert art.evaluate("img => img.decode().then(() => img.naturalWidth)") == 1100
-        page.wait_for_function("async () => !!await caches.match('scenes/v2/showers.webp')")
+        page.wait_for_function("async () => !!await caches.match('scenes/v3/showers.webp')")
         page.context.set_offline(True)
         assert page.evaluate("""async () => {
-            const response = await fetch('scenes/v2/showers.webp');
+            const response = await fetch('scenes/v3/showers.webp');
             return response.ok && response.headers.get('content-type') === 'image/webp';
         }""")
         page.context.set_offline(False)
@@ -2157,8 +2211,44 @@ class TestTheDayScreenSitsWhereTheForecastDoes:
 
 
 class TestLayoutDoesNotWrap:
-    def test_the_footer_stays_on_one_line(self, page):
-        assert page.locator(".foot .line").bounding_box()["height"] < 30
+    def test_footer_times_and_refresh_share_a_row_on_a_narrow_screen(self, page):
+        page.set_viewport_size({"width": 320, "height": 852})
+        times = page.locator(".foot-meta").bounding_box()
+        refresh = page.locator("#btn-refresh").bounding_box()
+        assert times["x"] + times["width"] <= refresh["x"]
+        assert refresh["height"] >= 44 and refresh["x"] + refresh["width"] <= 320
+
+    @pytest.mark.parametrize("width", [320, 393])
+    def test_footer_divider_spacing_holds_when_a_check_time_appears(self, quiet, width):
+        ctx, pg = quiet
+        pg.set_viewport_size({"width": width, "height": 852})
+        forecast = pg.evaluate("""() => {
+            state.data.health.warnings = [];
+            for (const source of Object.values(state.data.sources)) source.warnings = [];
+            render(state.data);
+            return structuredClone(state.data);
+        }""")
+        ctx.route("**/api/weather?*", lambda route: _json(route, forecast))
+
+        def check_spacing():
+            above, below, offset = pg.evaluate("""() => {
+                const text = selector => {
+                    const range = document.createRange();
+                    range.selectNodeContents(document.querySelector(selector));
+                    return range.getBoundingClientRect();
+                };
+                const line = document.querySelector('.foot').getBoundingClientRect().top;
+                const stamp = text('#stamp');
+                return [line - text('.source-meta .source-directory').bottom, stamp.top - line,
+                    text('#btn-refresh').top - stamp.top];
+            }""")
+            assert 11 <= above <= 21 and 11 <= below <= 21, (above, below)
+            assert abs(above - below) <= 4 and abs(offset) <= 2, (above, below, offset)
+
+        check_spacing()
+        pg.locator("#btn-refresh").click()
+        pg.locator("#data-stamp").wait_for()
+        check_spacing()
 
     def test_no_fact_cell_wraps(self, page):
         heights = page.locator("#hero-facts dd").evaluate_all(
@@ -2369,6 +2459,10 @@ class TestServiceWorker:
                 await old.put(weather + '?old=1', new Response('{}'));
                 await old.put(weather + '?private=1',
                     new Response('{}', {headers: {'Cache-Control': 'no-store'}}));
+                const scope = location.pathname.replace('api/version', '');
+                const art = await caches.open('cm-weather:' + scope + ':scenes-v3');
+                await art.put(scope + 'scenes/v3/winter-overcast.webp', new Response('retired'));
+                await art.put(scope + 'scenes/v3/winter-overcast-meadow.webp', new Response('current'));
             }""")
             pg.goto(server)
             pg.wait_for_function("() => !!navigator.serviceWorker.controller")
@@ -2379,7 +2473,9 @@ class TestServiceWorker:
                 return names.includes('unrelated-home')
                     && !names.includes('yw-000000000000-data')
                     && !!await data.match('api/weather?old=1')
-                    && !await data.match('api/weather?private=1');
+                    && !await data.match('api/weather?private=1')
+                    && !await caches.match('scenes/v3/winter-overcast.webp')
+                    && !!await caches.match('scenes/v3/winter-overcast-meadow.webp');
             }""")
             pg.evaluate("""async () => {
                 await fetch('api/weather?audit=1', {headers: {'X-Debug-Token': 'fixture-only'}});
@@ -2398,6 +2494,36 @@ class TestServiceWorker:
             assert pg.evaluate("fetch('manifest.webmanifest?lang=en').then(r => r.json()).then(m => m.name)") == "Weather"
         finally:
             ctx.close()
+
+    def test_visible_forecast_recovers_when_connection_returns(self, page):
+        page.wait_for_function("() => !!navigator.serviceWorker.controller")
+        page.context.set_offline(True)
+        try:
+            page.locator("#btn-refresh").click()
+            page.get_by_text(re.compile(r"^Нет связи с сервером · \d+ с$")).wait_for()
+        finally:
+            with page.expect_response(lambda r: "/api/weather" in r.url and r.ok
+                                      and r.request.headers.get("x-weather-refresh") == "1", timeout=5000):
+                page.context.set_offline(False)
+        page.wait_for_function("() => !document.querySelector('#refresh-status').textContent", timeout=4000)
+        assert page.locator("#stamp").inner_text().startswith("Данные на ")
+        assert page.locator("#city").inner_text() == "Йошкар-Ола"
+
+    def test_explicit_forecast_actions_report_a_lost_connection(self, page):
+        page.wait_for_function("() => !!navigator.serviceWorker.controller")
+        # A cached forecast is useful to read offline. It cannot confirm
+        # that a manual refresh reached the server.
+        page.wait_for_function("async () => !!await caches.match('api/weather?city=yoshkar-ola')")
+        page.context.set_offline(True)
+        try:
+            page.locator("#btn-refresh").click()
+            page.get_by_text(re.compile(r"^Нет связи с сервером · \d+ с$")).wait_for()
+            page.locator("#btn-place").click()
+            page.locator('li[data-slug="kazan"] .nm').click()
+            page.get_by_text("Нет связи с сервером · Казань", exact=True).wait_for()
+            assert page.locator("#city").inner_text() == "Йошкар-Ола"
+        finally:
+            page.context.set_offline(False)
 
 
 # A request can be made to lose a race *inside the page*: `window.__slow` maps
@@ -2478,20 +2604,126 @@ class TestEachAnswerBelongsToItsQuestion:
         shown = pg.locator("#screen-body .hour .hv").all_inner_texts()
         assert shown != first, f"Moscow's {date} shows Yoshkar-Ola's hours"
 
-    def test_a_failed_refresh_keeps_the_forecast_on_screen(self, quiet):
-        """The worker's "no network, no cache" and the server's "all down" are
-        503s in the payload's shape. Either replaced the forecast, and the
-        copy in localStorage with it."""
+    @pytest.mark.parametrize("stale", [False, True])
+    def test_a_failed_refresh_keeps_the_forecast_on_screen(self, quiet, stale):
+        """A usable stale fallback and a 503 both leave the reading visible."""
         ctx, pg = quiet
         hero = pg.locator(".hero .t").inner_text()
-        ctx.route("**/api/weather*", lambda r: _json(
-            r, {"health": {"status": "down", "warnings": ["Нет сети"]}}, 503))
+        if stale:
+            forecast = pg.evaluate("structuredClone(state.data)")
+            forecast["health"]["status"] = "stale"
+            ctx.route("**/api/weather*", lambda r: _json(r, forecast))
+        else:
+            ctx.route("**/api/weather*", lambda r: _json(
+                r, {"health": {"status": "down", "warnings": ["Нет сети"]}}, 503))
         pg.click("#btn-refresh")
-        pg.wait_for_timeout(800)
+        pg.get_by_text(re.compile(r"^Не удалось обновить · \d+ с$")).wait_for()
         assert pg.locator(".hero .t").all_inner_texts() == [hero], \
             "a failed refresh replaced the forecast with an error card"
         kept = pg.evaluate("JSON.parse(localStorage.getItem('yw.payload'))")
         assert "sources" in kept, "the cached forecast was overwritten"
+        if stale:
+            assert kept["health"]["status"] == "stale"
+
+    def test_reconnect_during_a_failed_manual_refresh_retries_once(self, quiet):
+        ctx, pg = quiet
+        forecast = pg.evaluate("structuredClone(state.data)")
+        forecast["sources"]["yandex"]["current"]["temp_c"] = 17
+        calls = []
+
+        def answer(route):
+            calls.append(route.request.headers.get("x-weather-refresh"))
+            _json(route, forecast)
+
+        ctx.route("**/api/weather*", answer)
+        pg.evaluate("""() => {
+            const real = window.fetch;
+            window.fetch = (input, options) => {
+                if (!options?.headers?.['X-Weather-Refresh']) return real(input, options);
+                window.fetch = real;
+                return new Promise((_, reject) => { window.failRequest = reject; });
+            };
+        }""")
+        pg.locator("#btn-refresh").click()
+        pg.evaluate("""() => {
+            window.dispatchEvent(new Event('online'));
+            window.dispatchEvent(new Event('online'));
+            window.failRequest(new TypeError('offline'));
+        }""")
+        pg.wait_for_function("() => document.querySelector('.hero .t').textContent === '17°'", timeout=4000)
+        assert calls == ["1"]
+        assert pg.locator("#refresh-status").inner_text() == ""
+        assert pg.locator("#stamp").inner_text().startswith("Данные на ")
+
+    def test_manual_refresh_shows_elapsed_time_and_recovers_from_a_timeout(self, quiet):
+        _, pg = quiet
+        pg.clock.install(time=FIXTURE_NOW)
+        pg.evaluate("""() => {
+            const fetchForecast = window.fetch;
+            window.fetch = (input, options) => {
+              if (!options?.headers?.['X-Weather-Refresh']) return fetchForecast(input, options);
+              window.fetch = fetchForecast;
+              return new Promise(() => {});
+            };
+        }""")
+        refresh = pg.locator("#btn-refresh")
+        refresh.click()
+        assert pg.locator("#refresh-status").inner_text() == "Обновляем…"
+        assert refresh.get_attribute("aria-disabled") == "true"
+        pg.clock.fast_forward(4_000)
+        assert pg.locator("#refresh-elapsed").inner_text() == "4 с"
+        pg.clock.fast_forward(21_000)
+        pg.get_by_text(re.compile(r"^Время ожидания истекло · \d+ с$")).wait_for()
+        assert pg.locator("#refresh-elapsed").inner_text() == ""
+        assert pg.locator("#city").inner_text() == "Йошкар-Ола"
+        refresh.click()
+        pg.get_by_text(re.compile(r"^Готово · \d+ с$")).wait_for()
+
+    def test_refresh_updates_the_check_time_when_forecast_data_is_cached(self, quiet):
+        ctx, pg = quiet
+        pg.clock.install(time=FIXTURE_NOW.replace(second=0, microsecond=0))
+        forecast = pg.evaluate("structuredClone(state.data)")
+        ctx.route("**/api/weather*", lambda route: _json(route, forecast))
+        stamp = pg.locator("#stamp")
+        data_stamp = pg.locator("#data-stamp")
+        data_time = stamp.inner_text()
+        assert data_time.startswith("Данные на ")
+        refresh = pg.locator("#btn-refresh")
+        refresh.click()
+        pg.get_by_text(re.compile(r"^Готово · \d+ с$")).wait_for()
+        check_time = stamp.inner_text()
+        assert re.fullmatch(r"Проверено · \d\d:\d\d:\d\d", check_time)
+        assert data_stamp.inner_text() == data_time
+
+        pg.clock.fast_forward(5_000)
+        refresh.click()
+        pg.get_by_text(re.compile(r"^Готово · \d+ с$")).wait_for()
+        later = stamp.inner_text()
+        assert later.rsplit(":", 1)[0] == check_time.rsplit(":", 1)[0] and later != check_time
+        assert data_stamp.inner_text() == data_time
+        assert pg.evaluate("state.data.fetched_at") == forecast["fetched_at"]
+
+        ctx.unroute("**/api/weather*")
+        ctx.route("**/api/weather*", lambda route: _json(route, {}, 503))
+        refresh.click()
+        pg.get_by_text(re.compile(r"^Не удалось обновить · \d+ с$")).wait_for()
+        assert stamp.inner_text() == later
+
+        ctx.unroute("**/api/weather*")
+        pg.locator("#btn-place").click()
+        pg.locator('li[data-slug="kazan"] .nm').click()
+        pg.wait_for_function("() => document.getElementById('city').textContent === 'Казань'")
+        assert stamp.inner_text().startswith("Данные на ")
+        assert data_stamp.inner_text() == ""
+
+    def test_footer_includes_the_date_of_previous_day_data(self, quiet):
+        _, pg = quiet
+        pg.evaluate("""() => {
+            state.data.fetched_at = new Date(Date.now() - 86400000).toISOString();
+            render(state.data);
+        }""")
+        stamp = pg.locator("#stamp").inner_text()
+        assert re.fullmatch(r"Данные на \d{1,2} [^,]+,? \d\d:\d\d", stamp), stamp
 
     def test_now_is_the_column_whose_time_it_is_not_one_with_the_same_hour(
             self, quiet):
@@ -2564,9 +2796,10 @@ class TestEachAnswerBelongsToItsQuestion:
         row.click()
         status = pg.locator("#place-feedback")
         assert pg.evaluate("""() => {
-          const status = document.getElementById('place-feedback').getBoundingClientRect();
+          const panel = document.querySelector('.place-feedback').getBoundingClientRect();
           const list = document.getElementById('screen-body').getBoundingClientRect();
-          return status.top >= list.top && status.bottom <= Math.min(list.bottom, innerHeight);
+          return Math.abs(panel.top - list.top) < 1
+            && panel.bottom <= Math.min(list.bottom, innerHeight);
         }""")
         assert "Лагос" in status.inner_text()
         retry = pg.get_by_role("button", name="Повторить", exact=True)
@@ -2609,18 +2842,45 @@ class TestEachAnswerBelongsToItsQuestion:
         pg.evaluate("""() => {
           const fetchForecast = window.fetch;
           window.fetch = (input, options) => String(input).endsWith('city=kazan')
-            ? new Promise((_, reject) => {
-                options.signal.addEventListener('abort', () => reject(options.signal.reason), {once:true});
+            ? Promise.resolve({
+                ok: true, json: () => new Promise(resolve => { window.finishKazan = resolve; })
               })
             : fetchForecast(input, options);
         }""")
         pg.locator("#btn-place").click()
         pg.locator('li[data-slug="kazan"] .nm').click()
-        pg.clock.fast_forward(26_000)
+        pg.wait_for_function("() => !!window.finishKazan")
+        pg.clock.fast_forward(5_000)
+        assert pg.locator("#place-feedback").inner_text() == "Ответ задерживается · Казань"
+        assert pg.get_by_role("button", name="Отменить", exact=True).is_visible()
+        pg.clock.fast_forward(21_000)
         pg.get_by_role("button", name="Повторить", exact=True).wait_for()
         assert pg.locator("#place-feedback").inner_text() == "Долгий ответ · Казань"
+        pg.evaluate("""() => {
+            const late = structuredClone(state.data);
+            Object.assign(late.place, {slug: 'kazan', name: 'Казань'});
+            window.finishKazan(late);
+        }""")
         assert pg.locator("#city").inner_text() == "Йошкар-Ола"
         assert pg.evaluate("YW_DIAGNOSTICS.placeAttempts()[0].result") == "timed-out"
+
+    def test_city_choice_can_be_cancelled_without_closing_the_picker(self, quiet):
+        _, pg = quiet
+        pg.evaluate("""() => {
+            const fetchForecast = window.fetch;
+            window.fetch = (input, options) => String(input).endsWith('city=kazan')
+              ? new Promise(() => {})
+              : fetchForecast(input, options);
+        }""")
+        pg.locator("#btn-place").click()
+        pg.locator('li[data-slug="kazan"] .nm').click()
+        pg.get_by_role("button", name="Отменить", exact=True).click()
+        pg.wait_for_function("() => !asked")
+        assert pg.locator("#screen").is_visible()
+        assert pg.locator("#place-feedback").inner_text() == ""
+        assert pg.evaluate("YW_DIAGNOSTICS.placeAttempts()[0].result") == "cancelled"
+        pg.locator('li[data-slug="moscow"] .nm').click()
+        pg.wait_for_function("() => document.getElementById('city').textContent === 'Москва'")
 
     def test_delayed_gps_cannot_dismiss_a_different_sheet(self, quiet):
         _, pg = quiet

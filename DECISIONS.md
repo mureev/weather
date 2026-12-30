@@ -3218,7 +3218,9 @@ those fields when adding an adapter or changing its data product. The date
 records when the published conditions were checked.
 
 Credit the active source in a linked row after the final forecast data on
-both screens. Align it with the weather rows. Credit Open-Meteo separately
+both screens. Align it with the weather rows. Link the full provider directory
+from the main forecast's credit block and the unavailable forecast message.
+Credit Open-Meteo separately
 under that row, where it can be described as comparison data when another
 provider is active. Keep the direct link next to each saved Open-Meteo reading.
 Saved readings retain the selected provider alongside the timestamp. Older
@@ -3251,6 +3253,63 @@ the panel colour alone miss the drop in contrast.
 **What would reverse it.** Give a scene dedicated night artwork if its weather
 cues are still hard to read at the installed phone crop, or if it needs so much
 correction that it loses its atmosphere.
+
+## 71. Check the returned local forecast dates at fractional-zone midnight
+
+At 18:43 UTC on 5 December the default Kathmandu response began on the 5th,
+although the city had crossed midnight at 18:15 UTC. An explicit date range
+returned the 6th through the 15th. GPS and search places initially carry
+Europe/Moscow, so compare the returned IANA zone to the same instant recorded
+in the build's fetched_at. Repeat only a complete ten-date sequence exactly
+one day ahead or behind in a fractional zone. Keep the first answer when the bounded
+retry fails or loses the current reading or the last day's hourly curve.
+
+**What would reverse it.** Remove the retry if repeated full-field checks in
+the affected local-midnight window establish that the default is reliable.
+
+## 72. Let the picker recover from a stalled city request
+
+The city choice has its own deadline through the end of the response body.
+If the worker or browser takes longer to abort, a late answer cannot apply
+the cancelled choice. Keep the current forecast visible under the picker,
+label the slow request there, and let the user cancel or choose another city.
+Show a retry when the deadline expires.
+
+The footer refresh uses the same deadline. It shows elapsed seconds and
+reports the outcome beside the forecast timestamp. An offline cache can still
+show weather. A manual refresh reports when it could not connect.
+
+The server can return a cached forecast with the same `fetched_at` on a
+successful request. Keep that data time visible and show the last successful
+manual check separately for the current city. A failed or stale response
+keeps the previous check time. If the API later exposes a distinct
+verification timestamp, use it for the checked time.
+
+**What would reverse it.** Revisit the waiting times when measured city
+requests consistently complete sooner or require longer to deliver usable
+weather.
+
+## 73. Refresh the visible forecast when connectivity returns
+
+A phone can lose and regain connectivity without the app leaving the foreground.
+Retry the displayed city on the online event unless a city choice or manual
+refresh is in progress. If a manual request then fails, retry once even
+if the interface came up more than once. Use the same deadline and network requirement as a
+manual check. A cached reply cannot establish that the server is reachable.
+Only a manual action sets the separate checked time.
+
+**What would reverse it.** If connectivity changes trigger repeated requests
+in practice, coalesce those events while retaining the final retry.
+
+## 74. Match both published names for the Ottawa bulletin
+
+The Canadian City Page Weather feed now labels on-118 “Ottawa”. Earlier
+bulletins called it “Ottawa (Kanata - Orléans)”. Accept exactly those two
+labels for that site. Both identifiers, the geographic anchor and the
+requested location still have to agree. No other site inherits the alias.
+
+**What would reverse it.** Remove the longer name if ECCC retires it
+permanently. A new identifier or location requires independent verification.
 
 ## Traps that cost real time
 

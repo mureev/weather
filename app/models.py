@@ -67,6 +67,7 @@ class Current:
     # an ISO stamp from one source, a formatted local time from another -- and
     # code that has to line two series up needs a number, not prose.
     observed_epoch: int | None = None
+    snow_depth_cm: float | None = None
 
 
 @dataclass
