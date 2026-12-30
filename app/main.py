@@ -31,7 +31,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
-from . import cities
+from . import cities, logs
 from .config import settings
 from .contract import (
     SEARCH_LIMIT,
@@ -60,6 +60,7 @@ from .source_credits import CREDIT_SITES, CREDITS, Lang, render_credits
 from .sources import geocode
 from .version import BUILD, SHELL, info
 
+logs.configure()
 logging.basicConfig(level=getattr(logging, settings.log_level.upper(), 20),
                     format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("yw")
