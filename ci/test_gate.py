@@ -17,6 +17,7 @@ class GateTest(unittest.TestCase):
         verify({"jobs": self.jobs, "total_count": len(self.jobs) if count is None else count}, self.needs, "merge", 2)
 
     def test_complete_attempt_with_optional_jobs(self):
+        self.jobs.append({"name": "check live forecast", "status": "queued"})
         self.jobs.extend([{"name": "publish image"}, {"name": "upstreams unchanged"}, {"name": "Merge gate"}])
         self.check()
 
