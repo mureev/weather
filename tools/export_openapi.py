@@ -11,6 +11,38 @@ from app.contract import BROWSER_PATHS
 from app.main import api
 
 
+def _nullable(schema: dict, components: dict) -> None:
+    """Rewrite only disjoint null pairs. Leave examples and arbitrary unions alone."""
+    for child in schema.get("properties", {}).values():
+        _nullable(child, components)
+    if isinstance(schema.get("items"), dict):
+        _nullable(schema["items"], components)
+    for keyword in ("prefixItems", "allOf", "anyOf", "oneOf"):
+        for child in schema.get(keyword, []):
+            _nullable(child, components)
+
+    pair = schema.get("anyOf", [])
+    null = {"type": "null"}
+    if len(pair) != 2 or null not in pair:
+        return
+    value = pair[1] if pair[0] == null else pair[0]
+    if set(value) == {"$ref"}:
+        prefix = "#/components/schemas/"
+        ref = value["$ref"]
+        target = components.get(ref.removeprefix(prefix), {}) if ref.startswith(prefix) else {}
+        if isinstance(target.get("type"), str) and target["type"] != "null" and "oneOf" not in schema:
+            schema["oneOf"] = schema.pop("anyOf")
+        return
+    kind = value.get("type")
+    if (kind not in ("string", "number", "integer", "boolean")
+            or value.keys() - {"type", "enum"} or value.keys() & schema.keys()):
+        return
+    del schema["anyOf"]
+    schema["type"] = [kind, "null"]
+    if "enum" in value:
+        schema["enum"] = [*value["enum"], None]
+
+
 def browser_schema() -> dict:
     schema = get_openapi(
         title="CM Weather API", version="1.0.0",
@@ -23,6 +55,12 @@ def browser_schema() -> dict:
         path["get"]["responses"].pop("422", None)
     for name in ("HTTPValidationError", "ValidationError"):
         schema["components"]["schemas"].pop(name, None)
+    components = schema["components"]["schemas"]
+    for component in components.values():
+        _nullable(component, components)
+    for path in schema["paths"].values():
+        for parameter in path["get"].get("parameters", []):
+            _nullable(parameter["schema"], components)
     _examples(schema)
     return schema
 

@@ -432,7 +432,7 @@ export interface operations {
     city_list_api_cities_get: {
         parameters: {
             query?: {
-                region?: ("EU" | "AS" | "AF" | "AM" | "OC") | null;
+                region?: "EU" | "AS" | "AF" | "AM" | "OC" | null;
             };
             header?: never;
             path?: never;
