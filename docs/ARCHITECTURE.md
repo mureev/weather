@@ -104,6 +104,14 @@ and nothing downstream notices.
 
 ### City discovery
 
+Send `lat` and `lon` together to `/api/weather`, `/api/day` and
+`/credits/{provider}`. A single coordinate returns HTTP 400 even with a
+`city` parameter. A full pair takes precedence over the slug. GPS can
+resolve to a nearby registered city. A search result uses `exact=true`
+to keep the selected coordinates. Without coordinates the forecast uses
+the requested city or the configured default. A provider page without a
+location shows general credits.
+
 The picker opens before the first forecast request. `/api/cities` returns the
 configured city shortcuts and eight featured capitals, or a regional list
 when a continent is selected. Exact capital names
