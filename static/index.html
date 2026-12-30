@@ -126,8 +126,7 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
   background-color:var(--bg);
   box-shadow:0 -1px 0 color-mix(in srgb,var(--fg) 13%,transparent),
              0 -18px 60px rgba(7,13,25,.36)}
-/* The narrow lip belongs to the moving sheet and sits behind its header.
-   Keep it out of hit testing so the dimmed forecast still dismisses it. */
+/* Let taps through the lip to dismiss the sheet. */
 .screen::before{content:'';position:absolute;
   inset:-9px clamp(16px,4vw,48px) auto;height:36px;
   border-radius:24px 24px 0 0;pointer-events:none;
@@ -140,8 +139,7 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
              visibility 0s linear var(--push-ms)}
 .screen.open{visibility:visible;
   transition:transform var(--push-ms) var(--push-ease),visibility 0s}
-/* While a finger is on it the transform is set frame by frame, so the
-   transition has to be out of the way or every move is chasing a 460ms ease. */
+/* Follow the finger without easing each frame. */
 .screen.dragging{transition:none}
 /* At the medium detent, dragging resizes the sheet. */
 .screen[data-detent="mid"] .body{overflow:hidden}
@@ -175,8 +173,7 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
   background:var(--sheet-surface);border-radius:inherit;
   box-shadow:inset 0 1px 0 color-mix(in srgb,var(--fg) 8%,transparent);
   position:relative}
-/* The close button dismisses the sheet through history (§26). */
-/* Centre the close button on the header, with one inset on all sides. */
+/* Centre Close with equal insets (§26). */
 .navbar .close{position:absolute;top:0;bottom:0;
   right:max(var(--nav-inset),calc((100% - var(--col))/2));
   margin-block:auto;
@@ -287,8 +284,7 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
 .capital-list .nm{min-height:52px}
 .empty{padding:20px 4px;color:var(--faint);font-size:15px}
 
-/* Lock the root scroller while preserving the sheet's own scroll. Keeping
-   body in flow avoids a reflow during the transition (DECISIONS.md §31). */
+/* Lock the root without reflowing the sheet (§31). */
 html.locked{overflow:hidden;overscroll-behavior:none}
 
 /* Day sections follow the source's available fields. See docs/ARCHITECTURE.md. */
@@ -711,9 +707,7 @@ a.source-directory{display:inline-flex;align-items:center;min-height:44px}
   <div class="navbar">
     <button class="sheet-grab" id="sheet-grab" aria-label="Развернуть панель"
       aria-controls="screen-body" aria-expanded="false"></button>
-    <!-- Order matters, and not for layout: the close button is *last* in the
-         DOM so it is last in the tab and VoiceOver order, matching where it
-         sits on screen. CSS positions it (see `.navbar .close`). -->
+    <!-- Keep Close last in tab and VoiceOver order. -->
     <div class="t" id="screen-title" tabindex="-1"></div>
     <button class="close" id="close" aria-label="Закрыть">
       <svg viewBox="0 0 13 13" aria-hidden="true">

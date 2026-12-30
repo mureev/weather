@@ -3285,6 +3285,13 @@ manual check separately for the current city. A failed or stale response
 keeps the previous check time. If the API later exposes a distinct
 verification timestamp, use it for the checked time.
 
+A first offline launch can restore the forecast from device storage before
+the worker has cached the city directory. Retry a missing directory on
+reconnection or reopening the picker. Share an active request and remember
+a connection change during startup. Allow one delayed retry for a network
+failure on reconnection, as in §73. A server error waits for a new action.
+Refresh the list in place to preserve the search field and the current city.
+
 **What would reverse it.** Revisit the waiting times when measured city
 requests consistently complete sooner or require longer to deliver usable
 weather.
