@@ -28,6 +28,39 @@ you need it:
 
 ---
 
+## Invariants
+
+The numbers below match the references to `AGENTS.md` in [Decisions](../DECISIONS.md).
+Ask the owner before changing any of them. Update the corresponding tests
+in `tests/test_invariants.py` and record the reason in the same change.
+
+1. Drop rejected values (`None`). Clamping can turn a pressure reading in a
+   temperature cell into a believable forecast.
+2. Check page identity before trusting values. Keep `check_identity` in
+   `extract.py` and `sources/gismeteo.py`. Agreement with another source
+   cannot establish that the city is right.
+3. Address Yandex by slug or coordinates. Never use `?geoid=`, which it ignores.
+4. Serve every subresource locally, including fonts, scripts and tiles.
+   Keep the self-only CSP and the worker's cross-origin refusal.
+5. Keep phone headers and timezone off upstream requests. Send only rounded
+   coordinates on demand.
+6. Retry another route on `Blocked` or `httpx2` errors. Stop on `ParseError`
+   so a parser failure stays visible.
+7. Ask before adding a build step. The original build restriction (§21)
+   predates the approved Svelte build (§55), which emits one shell asset.
+8. Bound every cache and queue. City queries and GPS fixes have no fixed key set.
+9. Read shared values from their owner. For example, `cssVar` reads
+   `--push-ms` from CSS. Test agreement across languages.
+10. Check that related fields describe the same instant. Extend
+    `validation.check_coherence` when adding a field with a sibling.
+11. Keep parsers deterministic. Pass `today=` explicitly, read the clock
+    only as an argument default and prefer the page's stated date.
+12. Identify cells by content and container (`ru_text.classify`) and days by
+    date. Row and column offsets can put the right number on the wrong day.
+13. Leave horizontal swipes to iOS. Push a history entry for each screen
+    and dismiss via `history.back()` even on vertical drags. Use `clientX`
+    only to yield sideways gestures. Avoid competing pointer or gesture handlers.
+
 ## Architecture
 
 ```
@@ -398,8 +431,17 @@ export DEBUG_TOKEN=...                  # the one the server runs with
 make fixtures                           # re-record from the VPS, then run tests
 ```
 
-Tests passing against re-recorded HTML means the parser is still correct against
-reality. Tests failing tells you exactly which assumption broke.
+Run `make check` after recording. A test may require things of the page,
+never of the weather (§45). Distinguish changed markup from changed conditions
+before touching the parser or test. Keep `latlon.html` as the older Yandex
+`AppFact` example alongside `FactWithoutCharacter` (§46).
+
+Fix the highest available [extraction tier](#extraction-three-tiers-three-mechanisms).
+`tests/test_ladder.py` removes tiers from captured pages and checks that the
+next tier returns the same numbers. After deployment, run `make canary` and
+inspect `sources.<source>.fallback_profile` in `/api/weather`. All tier 3
+means only shape matching remains. The weekly canary checks live sources
+independently of the release tests.
 
 ```bash
 make routes                             # which way in to Gismeteo works from here
@@ -441,6 +483,11 @@ deployed?" should not require squinting.
 
 ## Layout
 
+Only `main.py` imports FastAPI and only `http.py` builds an outbound client.
+Keep source adapters independent of `service`, `routing` and `main`.
+Keep `extract`, `ru_text`, `validation` and `sun` free of I/O.
+`tests/test_invariants.py` checks these boundaries.
+
 ```
 app/
   main.py            FastAPI routes, CSP, static mount, BASE_PATH
@@ -479,6 +526,37 @@ tools/               diagnostics (see tools/README.md)
 
 Read the [deployment guide](../DEPLOY.md), [decision history](../DECISIONS.md)
 and [project instructions](../AGENTS.md).
+
+## Traps that have already cost real time
+
+One line each; the story is behind the reference — a § of `DECISIONS.md`,
+*Traps* for the list that closes it, or the file named.
+
+- Yandex's minus is **U+2212**, not a hyphen; invisible in summer. *Traps*
+- `(\d{1,2})\s*°` reads `743°` as `+43`; every numeric pattern has a `(?<![\d.,])` guard. *Traps*
+- The forecast block renders **twice**; a naive walk finds 20 days. *Traps*
+- `"безоблачно"` contains `"облачно"`; substring order is load-bearing. *Traps*
+- An `<svg>` with no width or height is 300×150 and wrecks the layout. *Traps*
+- **`position: fixed` on `<body>` shrinks a standalone iOS app to the small viewport**; lock with `html.locked`. §26
+- **Re-date a workaround before you inherit it**: a comment about a browser bug says *when*. §26
+- **A symptom in the stylesheet can have its cause in the JavaScript.** §26
+- **`overflow-x: auto` turns the other axis's `visible` into `auto`**; state both. `tests/test_ui.py`
+- **A line box is taller than its font size**: 11.5px text, a 16.7px line, a 15px row. `static/index.html`
+- **A test that hardcodes fixture values tests the weather**; cross-check another way. `_row_pairs`, `tests/test_gismeteo.py`
+- **A test that needs the recording's weather tests the weather too**; forge the case, or ask the page's clock. §45
+- **A missing icon does not look missing**: the wrong one is drawn instead. `tests/test_invariants.py`
+- **Look at it**: two tabs named one date differently, with 400-odd tests green. §23
+- **A stub whose signature drifts fails like a broken upstream.** *Traps*
+- **Fixtures from two recordings are not a smaller reality.** *Traps*
+- **An outage answers 200**, and a recorder must never overwrite its own evidence. §32
+- **A periodic animation has a divisibility constraint**; express it in the code. §30
+- **A pinned clock is an instant, not a time of day.** §28
+- **When a source drops a data blob, only one symptom looks broken.** §27
+- **iOS tints the blur under an installed app's clock with `html`'s background colour.** §41
+- **`overscroll-behavior` on `<body>` does nothing in WebKit**; it is read off `<html>`. §41
+- **The curve's points are the only `<circle>`s in the chart, and a test counts them**; draw any other dot as a path. §43
+
+---
 
 ## Project maintenance
 
