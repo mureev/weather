@@ -4069,3 +4069,127 @@ def test_clock_rollback_hides_future_times_and_keeps_the_forecast(quiet):
         assert pg.locator("#badge.stale").count() == int(seconds < -300)
         assert stamp.inner_text() == (original if seconds == 0 else "")
         assert pg.locator(".hero .t").inner_text() == temperature
+
+
+def test_saved_refresh_uses_one_deadline_and_keeps_completed_cities(browser, server):
+    ctx = browser.new_context(locale="en-US", service_workers="block")
+    try:
+        pg = ctx.new_page()
+        pg.clock.install(time=FIXTURE_NOW)
+        pg.goto(server, wait_until="networkidle")
+        for city in ("Tokyo", "London", "Cairo"):
+            pg.get_by_role("button", name=f"Save {city}", exact=True).click(timeout=3000)
+        pg.evaluate("""() => {
+            const real = window.fetch;
+            window.calls = 0;
+            window.fetch = async (input, options) => {
+                if (!String(input).includes('/api/weather')) return real(input, options);
+                if (++calls !== 1) return real(input, options);
+                const r = await real(input, options);
+                const data = await r.json();
+                window.heldSignal = options.signal; document.documentElement.dataset.held = "true";
+                r.json = () => new Promise(resolve => { window.release = () => resolve(data); });
+                return r;
+            };
+        }""")
+        button = pg.locator("#refresh-cities")
+        button.click()
+        pg.locator("[data-saved] time").nth(1).wait_for(timeout=4000)
+        pg.locator("html[data-held]").wait_for(state="attached", timeout=3000)
+        assert pg.evaluate("calls") == 3
+        assert pg.evaluate("typeof release") == "function"
+        pg.clock.fast_forward(25000)
+        pg.get_by_text("Cities updated 2 of 3").wait_for(timeout=3000)
+        assert pg.locator("#saved-status").get_attribute("role") == "status"
+        assert pg.locator("#refresh-cities:focus").count() == 1
+        assert pg.evaluate("heldSignal.aborted")
+        pg.evaluate("release()")
+        assert pg.locator("[data-saved] time").count() == 2
+        button.click()
+        pg.get_by_text("Cities updated 3 of 3").wait_for(timeout=4000)
+        assert pg.locator("[data-saved] time").count() == 3
+    finally:
+        ctx.close()
+
+
+@pytest.mark.parametrize("lookup", ["region", "search"])
+def test_picker_recovers_from_a_stalled_lookup_body(quiet, lookup):
+    _, pg = quiet
+    pg.clock.install(time=FIXTURE_NOW)
+    pg.locator("#btn-place").click()
+    pg.evaluate(r"""() => {
+        const real = window.fetch;
+        window.fetch = async (input, options) => {
+            if (!/api\/(?:search|cities)\?/.test(input)) return real(input, options);
+            window.held = options.signal;
+            return {ok:true, json:() => new Promise(resolve => {
+                window.release = () => resolve({results:[], capitals:[]});
+                document.documentElement.dataset.held = 'true';
+            })};
+        };
+    }""")
+    if lookup == "region":
+        pg.locator("#place-region").select_option("AF")
+        message = "Список городов недоступен."
+    else:
+        pg.locator("#q").fill("Лион")
+        message = "Поиск пока недоступен. Попробуйте ещё раз."
+    pg.locator("html[data-held]").wait_for(state="attached", timeout=3000)
+    pg.clock.fast_forward(25000)
+    assert pg.evaluate("held.aborted")
+    pg.evaluate("release()")
+    pg.get_by_text(message, exact=True).first.wait_for(timeout=3000)
+
+
+def test_day_timeout_releases_pending_detail_for_reopen(quiet):
+    _, pg = quiet
+    pg.clock.install(time=FIXTURE_NOW)
+    pg.evaluate("""() => {
+        const real = window.fetch;
+        window.dayCalls = 0;
+        window.fetch = (input, options) => {
+            if (!String(input).includes('/api/day?') || ++dayCalls !== 1) return real(input, options);
+            window.held = options.signal;
+            return Promise.resolve({ok:true,status:200,json:() => new Promise(resolve => {
+                document.documentElement.dataset.held = "true";
+                window.release = () => resolve({day:null});
+            })});
+        };
+    }""")
+    pg.click('.src[data-src="yandex"]')
+    row = pg.locator(".day[data-day]").nth(4)
+    row.click()
+    pg.locator("html[data-held]").wait_for(state="attached", timeout=3000)
+    pg.clock.fast_forward(25000)
+    assert pg.evaluate("held.aborted")
+    assert pg.locator("#screen .part").count() == 4
+    pg.click("#close")
+    pg.locator(".screen.open").wait_for(state="hidden")
+    with pg.expect_response(lambda r: "/api/day?" in r.url and r.status == 200, timeout=4000):
+        row.click()
+    pg.locator("#screen .hour").first.wait_for(state="attached", timeout=4000)
+    pg.evaluate("release()")
+    assert pg.locator("#screen .hour").count() > 0
+    assert pg.evaluate("dayCalls") == 2
+
+
+def test_foreground_refresh_ignores_a_body_after_timeout(quiet):
+    _, pg = quiet
+    pg.clock.install(time=FIXTURE_NOW)
+    pg.evaluate("""() => {
+        const data = structuredClone(state.data);
+        data.place.slug = 'wrong-city';
+        window.fetch = async (input, options) => {
+            window.held = options.signal;
+            return {ok:true,json:() => new Promise(resolve => {
+                document.documentElement.dataset.held = "true";
+                window.release = () => resolve(data);
+            })};
+        };
+        document.dispatchEvent(new Event('visibilitychange'));
+    }""")
+    pg.locator("html[data-held]").wait_for(state="attached", timeout=3000)
+    pg.clock.fast_forward(25000)
+    assert pg.evaluate("held.aborted")
+    pg.evaluate("release()")
+    assert pg.evaluate("state.data.place.slug") == "yoshkar-ola"
