@@ -2070,6 +2070,12 @@ Until then every dependency waited for the owner's word (`AGENTS.md`), and the
 lock was a day old. This is what came in when that changed, how the locks are
 kept, and the one earlier choice worth revisiting: the HTTP client.
 
+**Contract lint.** Use Spectral core and its OpenAPI rules directly. Check
+for unused components in the saved contract and confirm the rule catches
+an intentionally unused schema in memory. Reject external references before
+resolution. The CLI adds bundling dependencies this check does not need.
+Revisit when the OpenAPI version changes.
+
 **Browser coverage.** Vitest runs Svelte in Chromium through its Playwright
 provider. Testing Library waits for visible state changes. Pin the DOM and
 Playwright peers directly to match the browser already installed for CI.
