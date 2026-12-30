@@ -2966,6 +2966,48 @@ class TestEachAnswerBelongsToItsQuestion:
     answer to another: a day page under the wrong city, an old query's results
     under a new one, an error in place of the forecast it failed to refresh."""
 
+    def test_late_yandex_details_never_replace_open_meteo(self, quiet):
+        ctx, pg = quiet
+        pending = []
+        ctx.route("**/api/day?**", lambda route: pending.append(route))
+        pg.evaluate("""() => {
+            const json = Response.prototype.json;
+            Response.prototype.json = async function () {
+                const body = await json.call(this);
+                if (this.url.includes('/api/day?')) window.dayRead = true;
+                return body;
+            };
+        }""")
+        row = pg.locator(".day[data-day]").first
+        date = row.get_attribute("data-day")
+        with pg.expect_request("**/api/day?**"):
+            row.click()
+        other = pg.locator('#screen [data-src="openmeteo"]')
+        other.click()
+        assert other.get_attribute("aria-pressed") == "true"
+        readings = pg.locator("#screen .hour .hv")
+        readings.first.wait_for()
+        # At phone width ResizeObserver hides clipped hours after first paint.
+        # Compare both the visible strip and the complete underlying series.
+        pg.locator("#screen .hour[data-partial]").first.wait_for(state="attached")
+        assert readings.first.is_visible()
+        series = readings.all_text_contents()
+        assert "−40°" not in series
+        before = readings.all_inner_texts()
+        assert "−40°" not in before
+        with pg.expect_response("**/api/day?**"):
+            _json(pending[0], {"day": {"date": date, "hours": [
+                {"time": f"{date}T{h:02d}:00+03:00", "temp_c": -40.0} for h in range(0, 24, 3)
+            ]}})
+        pg.wait_for_function("window.dayRead === true")
+        assert other.get_attribute("aria-pressed") == "true"
+        assert readings.first.is_visible()
+        assert readings.all_text_contents() == series
+        assert readings.all_inner_texts() == before
+        pg.locator('#screen [data-src="yandex"]').click()
+        pg.locator("#screen .hour .hv").filter(has_text="−40°").first.wait_for(timeout=3000)
+        assert len(pending) == 1
+
     def test_a_day_screen_never_shows_another_citys_day_page(self, quiet):
         """The per-day cache was keyed "source|date", so Moscow's Tuesday drew
         Yoshkar-Ola's Tuesday and never asked for its own."""

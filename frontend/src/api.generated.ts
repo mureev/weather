@@ -30,7 +30,7 @@ export interface paths {
         };
         /**
          * Day Detail
-         * @description One day, in as much depth as any source here offers.
+         * @description Yandex Weather details for one day. Apply them only to the Yandex forecast.
          *
          *     Fetched on demand rather than shipped with the forecast, and that is a
          *     deliberate trade rather than an optimisation: Yandex publishes a page per
@@ -216,11 +216,6 @@ export interface components {
         /** DayDetail */
         DayDetail: {
             day: components["schemas"]["Day"];
-            /**
-             * Source
-             * @constant
-             */
-            source: "yandex";
         };
         /**
          * DayPart
@@ -514,8 +509,7 @@ export interface operations {
                      *       "day": {
                      *         "date": "2026-11-18",
                      *         "temp_max_c": 4
-                     *       },
-                     *       "source": "yandex"
+                     *       }
                      *     }
                      */
                     "application/json": components["schemas"]["DayDetail"];

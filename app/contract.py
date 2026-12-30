@@ -46,7 +46,6 @@ class Forecast(TypedDict):
 
 
 class DayDetail(TypedDict):
-    source: Literal["yandex"]
     day: Day
 
 

@@ -23,6 +23,14 @@ icons. [Locationforecast](https://docs.api.met.no/doc/locationforecast/HowTO) ·
 
 Bookmark cities in the picker to keep them in **My cities**. The list stays on the device.
 
+## Browser API compatibility
+
+[Contract v2](contracts/weather.openapi.json) removes the required `source`
+field from `GET /api/day`. It always identified Yandex Weather. Read `day`
+directly and apply it only to the Yandex forecast for the requested city and
+date. During rollout, accept responses with or without the old field. Clients
+that require `source` must update their validators. The URL stays the same.
+
 ## Main flows
 
 | Journey | What you do | What to expect |

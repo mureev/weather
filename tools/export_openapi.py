@@ -45,7 +45,7 @@ def _nullable(schema: dict, components: dict) -> None:
 
 def browser_schema() -> dict:
     schema = get_openapi(
-        title="CM Weather API", version="1.0.0",
+        title="CM Weather API", version="2.0.0",
         description="Enumerations may grow. Clients should tolerate unfamiliar values.",
         routes=[route for route in api.routes if getattr(route, "path", None) in BROWSER_PATHS],
     )
@@ -90,7 +90,7 @@ def _examples(schema: dict) -> None:
     example("search", 429, {"q": "Example"}, {"results": [], "detail": "слишком часто"})
     example("search", 503, {"q": "Example"}, {"results": []})
     example("day", 200, {"date": date, "city": city["slug"]},
-            {"source": "yandex", "day": {"date": date, "temp_max_c": 4}})
+            {"day": {"date": date, "temp_max_c": 4}})
     example("day", 204, {"date": "2001-01-01"})
     example("day", 400, {}, bad)
     example("day", 404, {"date": date, "city": "unknown"}, missing)

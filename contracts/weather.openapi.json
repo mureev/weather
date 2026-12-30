@@ -345,15 +345,9 @@
         "properties": {
           "day": {
             "$ref": "#/components/schemas/Day"
-          },
-          "source": {
-            "const": "yandex",
-            "title": "Source",
-            "type": "string"
           }
         },
         "required": [
-          "source",
           "day"
         ],
         "title": "DayDetail",
@@ -911,7 +905,7 @@
   "info": {
     "description": "Enumerations may grow. Clients should tolerate unfamiliar values.",
     "title": "CM Weather API",
-    "version": "1.0.0"
+    "version": "2.0.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -995,7 +989,7 @@
     },
     "/api/day": {
       "get": {
-        "description": "One day, in as much depth as any source here offers.\n\nFetched on demand rather than shipped with the forecast, and that is a\ndeliberate trade rather than an optimisation: Yandex publishes a page per\nday, so ten days is ten requests against the one this app spends per source\nper city per ten minutes. Multiplying the whole upstream footprint tenfold\nto deepen one tab is the wrong shape. So the request happens when somebody\nopens a day, is cached for the usual ten minutes, and *nothing depends on\nit* -- the day screen renders from the main payload first and takes this as\nan upgrade if it arrives. 204 when there is none, which is a real answer\nand not an error: a GPS fix has no addressable page, and neither does a\ndate outside the ten.",
+        "description": "Yandex Weather details for one day. Apply them only to the Yandex forecast.\n\nFetched on demand rather than shipped with the forecast, and that is a\ndeliberate trade rather than an optimisation: Yandex publishes a page per\nday, so ten days is ten requests against the one this app spends per source\nper city per ten minutes. Multiplying the whole upstream footprint tenfold\nto deepen one tab is the wrong shape. So the request happens when somebody\nopens a day, is cached for the usual ten minutes, and *nothing depends on\nit* -- the day screen renders from the main payload first and takes this as\nan upgrade if it arrives. 204 when there is none, which is a real answer\nand not an error: a GPS fix has no addressable page, and neither does a\ndate outside the ten.",
         "operationId": "day_detail_api_day_get",
         "parameters": [
           {
@@ -1062,8 +1056,7 @@
                   "day": {
                     "date": "2026-11-18",
                     "temp_max_c": 4
-                  },
-                  "source": "yandex"
+                  }
                 },
                 "schema": {
                   "$ref": "#/components/schemas/DayDetail"
