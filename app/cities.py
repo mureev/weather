@@ -47,7 +47,7 @@ def _parse_extra(spec: str) -> list[Place]:
     for raw in filter(None, (p.strip() for p in spec.split(","))):
         parts = raw.split(":")
         if len(parts) < 4:
-            log.warning("EXTRA_CITIES: skipping malformed entry %r", raw)
+            log.warning("EXTRA_CITIES: skipping malformed entry")
             continue
         slug, name, lat, lon = parts[0], parts[1], parts[2], parts[3]
         ys = parts[4] if len(parts) > 4 else slug
@@ -58,7 +58,7 @@ def _parse_extra(spec: str) -> list[Place]:
                       name_en=latin(name.strip()))
             )
         except ValueError:
-            log.warning("EXTRA_CITIES: bad coordinates in %r", raw)
+            log.warning("EXTRA_CITIES: bad coordinates")
     return out
 
 
@@ -103,8 +103,8 @@ def ad_hoc(lat: float, lon: float, name: str | None = None) -> Place:
 
     Coordinates are rounded before they go anywhere. The client rounds too;
     doing it again here means a hand-crafted request cannot make us send,
-    cache or log a precise fix -- except in uvicorn's access log, which writes
-    the request line down as it arrived, before any of this runs.
+    cache or log a precise fix. The access filter separately removes the
+    request target, including the original query.
     """
     p = settings.coord_precision
     lat, lon = round(float(lat), p), round(float(lon), p)

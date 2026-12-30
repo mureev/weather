@@ -149,8 +149,8 @@ class Settings:
     allow_geolocation: bool = field(default_factory=lambda: _b("ALLOW_GEOLOCATION", True))
     # Client rounds first; we round again server-side. Belt and braces: a
     # hand-crafted request cannot make us send a precise fix upstream, key a
-    # cache by it or write it into our own log lines. uvicorn's access log is
-    # the exception -- it records the request line as it arrived.
+    # cache by it or write it into our own log lines. The access filter in
+    # logs.py also removes the original query.
     coord_precision: int = field(default_factory=lambda: _i("COORD_PRECISION", 2))
 
     debug_token: str = field(default_factory=lambda: _s("DEBUG_TOKEN", ""))

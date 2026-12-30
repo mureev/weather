@@ -165,10 +165,10 @@ def _sunlit(weather: Weather) -> Weather:
     for sv in weather.sources.values():
         try:
             _sunlit_source(sv, place, now, dark_now)
-        except Exception:
+        except Exception as error:
             # This runs on every serve, over a cached payload. Anything it
             # raises would 500 every request until the entry expired.
-            log.exception("night icons for %s failed; served as parsed", sv.key)
+            log.error("night icons for %s failed: %s", sv.key, type(error).__name__)
     return weather
 
 
@@ -326,7 +326,7 @@ def _safely(key: str, build, *args) -> SourceView:
     try:
         return build(*args)
     except Exception as e:
-        log.exception("assembling %s failed", key)
+        log.error("assembling %s failed: %s", key, type(e).__name__)
         sv = SourceView(key=key, label=LABELS[key], reason="не прочиталось")
         sv.detail.append(f"{type(e).__name__}: {e}")
         return sv
@@ -334,15 +334,15 @@ def _safely(key: str, build, *args) -> SourceView:
 
 async def _yandex(c: httpx2.AsyncClient, place: Place):
     try:
-        got, url = await yandex_html.load(
+        got, _url = await yandex_html.load(
             c, place, today=local_now(place.tz).date())
-        log.info("yandex ok via %s", url)
+        log.info("yandex ok")
         return got, None
     except ParseError as e:
-        log.warning("yandex unusable: %s", e)
+        log.warning("yandex unusable: %s", type(e).__name__)
         return None, str(e)
     except Exception as e:
-        log.warning("yandex fetch error: %s", e)
+        log.warning("yandex fetch error: %s", type(e).__name__)
         return None, str(e)
 
 
@@ -354,7 +354,7 @@ async def _fetch_regional(c, place: Place, key: str, adapter):
         log.warning("%s request timed out", key)
         return None, "timeout"
     except Exception as error:
-        log.warning("%s request failed: %s", key, error)
+        log.warning("%s request failed: %s", key, type(error).__name__)
         return None, str(error)
 
 
@@ -387,7 +387,7 @@ def _view_from_regional(view: SourceView, adapter, raw, place: Place,
     except Exception as error:
         view.reason = "не прочиталось"
         view.detail.append(f"{type(error).__name__}: {error}")
-        log.warning("%s forecast rejected: %s", view.key, error)
+        log.warning("%s forecast rejected: %s", view.key, type(error).__name__)
         return view, None
 
 

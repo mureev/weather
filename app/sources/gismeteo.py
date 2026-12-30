@@ -89,7 +89,7 @@ def _load_extra() -> None:
                              (settings.gismeteo_ids or "").split(","))):
         parts = raw.split(":")
         if len(parts) != 2 or not re.fullmatch(r"[a-z0-9-]+-\d+", parts[1].strip()):
-            log.warning("GISMETEO_IDS: skipping malformed entry %r", raw)
+            log.warning("GISMETEO_IDS: skipping malformed entry")
             continue
         PATHS[parts[0].strip()] = parts[1].strip()
 
@@ -170,7 +170,7 @@ async def _optional(coro) -> str | None:
     try:
         return await coro
     except Exception as e:
-        log.info("gismeteo optional page unavailable: %s", e)
+        log.info("gismeteo optional page unavailable: %s", type(e).__name__)
         return None
 
 

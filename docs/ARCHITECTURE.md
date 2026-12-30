@@ -140,6 +140,13 @@ its status, forecast health and elapsed time. The new records contain no
 city names, searches, coordinates or persistent identifiers. The browser
 result, including a failure before any request arrived, stays on the device.
 
+Uvicorn access records keep the method and status. The app removes the
+address and request target before formatting. It reports provider failures
+by stage and exception class and stops HTTP transport logs from propagating.
+Recheck the formatter and logger names on server and HTTP client upgrades.
+Reverse proxies and upstream providers have their own logging policies.
+Treat token-protected diagnostics as sensitive.
+
 The bundled [directory](../app/capitals.json) is adapted from the
 [GeoNames cities15000 and alternate names exports](https://download.geonames.org/export/dump/)
 under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). It includes the
@@ -552,6 +559,7 @@ app/
   version.py         build stamp + shell hash for the service worker
   cities.py          registry + EXTRA_CITIES — lat/lon, never geoid
   models.py          the wire format: SourceView, Health, the envelope
+  logs.py            request privacy and safe transport logging
   http.py            the only place an outbound client is built
   routing.py         which door to knock on, and from where (Gismeteo)
   service.py         orchestration, per-source assembly, divergence

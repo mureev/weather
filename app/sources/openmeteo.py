@@ -110,7 +110,7 @@ async def _request(client, params) -> dict[str, Any] | None:
         r.raise_for_status()
         return r.json()
     except Exception as e:
-        log.warning("open-meteo fetch failed: %s", e)
+        log.warning("open-meteo fetch failed: %s", type(e).__name__)
         return None
 
 

@@ -142,22 +142,22 @@ async def fetch_gismeteo(place: Place, today: dt.date | None = None):
             async with asyncio.timeout(per), client(
                     http2=settings.gismeteo_http2, proxy=proxy or DIRECT,
                     timeout=per) as c:
-                got, url = await gismeteo.load(c, place, today=today,
+                got, _url = await gismeteo.load(c, place, today=today,
                                               host=host, timeout=per)
         except (Blocked, httpx2.HTTPError, TimeoutError) as e:
             last = f"{label_route(route)}: {_brief(e)}"
-            log.info("gismeteo route %d/%d refused -- %s", n, len(candidates), last)
+            log.info("gismeteo route %d/%d refused -- %s", n, len(candidates), type(e).__name__)
             if _sticky.get("route") == route:
                 del _sticky["route"]
             continue
         except ParseError as e:
-            log.warning("gismeteo unusable (%s): %s", label_route(route), e)
+            log.warning("gismeteo unusable: %s", type(e).__name__)
             return None, str(e)
         except Exception as e:                      # pragma: no cover
-            log.warning("gismeteo fetch error: %s", e)
+            log.warning("gismeteo fetch error: %s", type(e).__name__)
             return None, str(e)
         _sticky["route"] = route
-        log.info("gismeteo ok via %s", url)
+        log.info("gismeteo ok")
         return got, None
 
     return None, last

@@ -102,7 +102,7 @@ async def load(client: httpx2.AsyncClient, place: Place, *,
                 # Stop, as the Gismeteo route search does (DECISIONS §12):
                 # asking another way until some page agrees is the plausible
                 # wrong fix, and it defeats §2 by construction.
-                log.warning("identity check rejected %s: %s", url, bad)
+                log.warning("yandex identity check rejected the page")
                 raise ParseError(f"{url}: wrong place ({bad})")
             return got, url
 
