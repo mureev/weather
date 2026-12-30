@@ -313,6 +313,13 @@ The browser allows 25 seconds for an explicit place selection. The five
 seconds of headroom cover other work such as transfer and rendering.
 Synchronous parsing and cancellation cleanup can still take time.
 
+Search allows the same 20 seconds for both languages in parallel. Keep
+local matches and the successful language if the other times out. Cache
+only complete results. Day detail shares its 20 seconds between waiting
+for another request and fetching the page. A timeout while queued allows
+a retry after one second unless a cached result or failure is available.
+A failed original fetch retains the ten-minute failure cache.
+
 On a cache miss the service checks the request budget for ad hoc places.
 It validates each source independently. A rejected field can be dropped
 while the rest of the source remains usable.

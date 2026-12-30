@@ -44,7 +44,7 @@ from zoneinfo import ZoneInfo
 import httpx2
 
 from .cache import TTLCache
-from .config import settings
+from .config import FORECAST_BUDGET_S, settings
 from .http import client, transport_failure
 from .logs import log_fallback
 from .models import Day, Health, ParseError, Place, SourceView, Status, Weather
@@ -119,10 +119,6 @@ def _lock(key: str) -> asyncio.Lock:
         # yet before it could be returned.
         lock = _locks[key] = asyncio.Lock()
     return lock
-
-
-# Leave five seconds of the browser's 25-second window for rendering and transit.
-FORECAST_BUDGET_S = 20
 
 
 def _recent_failure(key: str):
@@ -676,9 +672,17 @@ _days: TTLCache[Day] = TTLCache(settings.cache_ttl_s, settings.stale_grace_s,
 
 
 class DayUnavailable(Exception):
-    def __init__(self, age_s: int = 0):
+    def __init__(self, age_s: int = 0, *, queued: bool = False):
         # A cache entry is fresh through the last whole second of its TTL.
-        self.retry_after = max(1, _days_missing.ttl_s + 1 - age_s)
+        self.retry_after = 1 if queued else max(1, _days_missing.ttl_s + 1 - age_s)
+
+
+def _cached_day(key: str, place: Place) -> Day | None:
+    if fresh := _days.get_fresh(key):
+        return _sunlit_hours(fresh.value, place)
+    if failure := _days_missing.get_fresh(key):
+        raise DayUnavailable(failure.age_s)
+    return None
 
 
 async def get_day(place: Place, want: dt.date) -> Day | None:
@@ -695,21 +699,32 @@ async def get_day(place: Place, want: dt.date) -> Day | None:
         # before any lock or client exists, so asking costs nothing.
         return None
     key = f"{place.slug}|{want.isoformat()}"
-    fresh = _days.get_fresh(key)
-    if fresh is not None:
-        return _sunlit_hours(fresh.value, place)
+    if day := _cached_day(key, place):
+        return day
 
-    async with _lock("day:" + key):
-        fresh = _days.get_fresh(key)
-        if fresh is not None:
-            return _sunlit_hours(fresh.value, place)
-        if failure := _days_missing.get_fresh(key):
-            raise DayUnavailable(failure.age_s)
+    deadline = asyncio.get_running_loop().time() + FORECAST_BUDGET_S
+    lock = _lock("day:" + key)
+    queued = lock.locked()
+    try:
+        async with asyncio.timeout_at(deadline):
+            await lock.acquire()
+    except TimeoutError:
+        log.warning("day lock timed out")
+        if day := _cached_day(key, place):
+            return day
+        raise DayUnavailable(queued=True) from None
+    try:
+        if day := _cached_day(key, place):
+            return day
         try:
-            async with client() as c:
+            if asyncio.get_running_loop().time() >= deadline:
+                raise TimeoutError
+            async with asyncio.timeout_at(deadline), client() as c:
                 day = await yandex_day.load(c, place, want, today=today)
         except Exception as e:
             log.info("day detail unavailable: %s", type(e).__name__)
+            if queued and isinstance(e, TimeoutError):
+                raise DayUnavailable(queued=True) from None
             _days_missing.put(key, True)
             raise DayUnavailable() from None
         # Only the hours need checking: everything else this page carries is
@@ -718,6 +733,8 @@ async def get_day(place: Place, want: dt.date) -> Day | None:
         day.hours = check_series(day.hours, Report())
         _days.put(key, day)
         return _sunlit_hours(day, place)
+    finally:
+        lock.release()
 
 
 def _sunlit_hours(day: Day, place: Place) -> Day:
