@@ -112,3 +112,5 @@ Do not clear a user's site data as a routine recovery step.
 
 See [the user guide](docs/user-guide.md#f6-check-for-new-data-and-return-offline)
 for installation and offline behaviour.
+
+See the [forecast reliability goals](docs/slo.md) for what readers need beyond a successful rollout.
