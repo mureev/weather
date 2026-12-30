@@ -1990,3 +1990,117 @@ def test_day_page_for_a_different_city_is_never_cached(client_, monkeypatch):
         assert response.json() == {"detail": "Day detail unavailable"}
     assert len(calls) == 1
     assert service._days.get_fresh(f"kazan|{today}") is None
+
+
+def test_search_deadline_keeps_one_language_and_does_not_cache_partial_results(client_, monkeypatch):
+    import asyncio
+
+    from app.sources import geocode
+
+    asked = []
+
+    async def slow(client, q, lang):
+        asked.append(lang)
+        if lang == "ru" or q == "testmissing":
+            await asyncio.sleep(5)
+        return [{"name": "Lyon", "country": "France", "latitude": 45.75, "longitude": 4.85, "id": 2996944}]
+
+    monkeypatch.setattr(geocode, "_ask", slow)
+    monkeypatch.setattr(geocode, "FORECAST_BUDGET_S", 0.05)
+    monkeypatch.setattr(geocode, "_cache", geocode.TTLCache(ttl_s=60, grace_s=60))
+    monkeypatch.setattr(service.cold, "take", lambda **kwargs: True)
+    for _ in range(2):
+        result = client_.get("/weather/api/search?q=lyon")
+        assert result.json()["results"][0]["name"] == "Lyon"
+    assert sorted(asked) == ["en", "en", "ru", "ru"]
+    failed = client_.get("/weather/api/search?q=testmissing")
+    assert failed.status_code == 503
+    assert failed.headers["Retry-After"] == "60"
+
+
+def test_day_deadline_records_a_failed_load_once(client_, monkeypatch):
+    import asyncio
+
+    calls = []
+
+    async def slow(*args, **kwargs):
+        calls.append(1)
+        await asyncio.sleep(5)
+
+    monkeypatch.setattr(service.yandex_day, "load", slow)
+    monkeypatch.setattr(service, "FORECAST_BUDGET_S", 0.05)
+    for _ in range(2):
+        failed = client_.get(f"/weather/api/day?city=kazan&date={RECORDED}")
+        assert failed.status_code == 503
+        assert int(failed.headers["Retry-After"]) >= 600
+    assert len(calls) == 1
+
+
+def test_day_waiter_timeout_does_not_poison_the_cache(client_, monkeypatch):
+    import asyncio
+    import weakref
+
+    from app import cities
+
+    monkeypatch.setattr(service, "_locks", weakref.WeakValueDictionary())
+
+    async def check():
+        place = cities.default()
+        started = asyncio.Event()
+        resume = asyncio.Event()
+        original = service.yandex_day.load
+
+        async def pause(*args, **kwargs):
+            started.set()
+            await resume.wait()
+            return await original(*args, **kwargs)
+
+        monkeypatch.setattr(service.yandex_day, "load", pause)
+        owner = asyncio.create_task(service.get_day(place, RECORDED))
+        await asyncio.wait_for(started.wait(), 2)
+        monkeypatch.setattr(service, "FORECAST_BUDGET_S", 0.05)
+        with pytest.raises(service.DayUnavailable) as failure:
+            await asyncio.wait_for(service.get_day(place, RECORDED), 1)
+        assert failure.value.retry_after == 1
+        assert service._days_missing.get_fresh(f"{place.slug}|{RECORDED}") is None
+        resume.set()
+        result = await owner
+        assert result.hours
+        assert await service.get_day(place, RECORDED) == result
+
+    asyncio.run(check())
+
+
+def test_day_waiter_gets_the_lock_but_no_time_to_finish(client_, monkeypatch):
+    import asyncio
+    import weakref
+
+    from app import cities
+
+    monkeypatch.setattr(service, "_locks", weakref.WeakValueDictionary())
+
+    async def check():
+        place = cities.default()
+        started = asyncio.Event()
+        retry = asyncio.Event()
+
+        async def pause(*args, **kwargs):
+            (retry if started.is_set() else started).set()
+            await asyncio.sleep(5)
+
+        monkeypatch.setattr(service.yandex_day, "load", pause)
+        owner = asyncio.create_task(service.get_day(place, RECORDED))
+        await asyncio.wait_for(started.wait(), 2)
+        monkeypatch.setattr(service, "FORECAST_BUDGET_S", 0.3)
+        waiter = asyncio.create_task(service.get_day(place, RECORDED))
+        await asyncio.sleep(0)
+        owner.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await owner
+        with pytest.raises(service.DayUnavailable) as failure:
+            await asyncio.wait_for(waiter, 1)
+        assert retry.is_set()
+        assert failure.value.retry_after == 1
+        assert service._days_missing.get_fresh(f"{place.slug}|{RECORDED}") is None
+
+    asyncio.run(check())

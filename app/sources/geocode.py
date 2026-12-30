@@ -18,7 +18,7 @@ import httpx2
 
 from .. import cities
 from ..cache import TTLCache
-from ..config import settings
+from ..config import FORECAST_BUDGET_S, settings
 from ..contract import Region, SearchCity
 from ..models import Place
 from ..ru_text import latin
@@ -110,7 +110,17 @@ async def search(client: httpx2.AsyncClient, q: str, limit: int = 8,
     if not allow_fetch():
         return _results(local, name, limit) if local else None
 
-    ru, en = await asyncio.gather(_ask(client, q, "ru"), _ask(client, q, "en"))
+    deadline = asyncio.get_running_loop().time() + FORECAST_BUDGET_S
+
+    async def lookup(lang):
+        try:
+            async with asyncio.timeout_at(deadline):
+                return await _ask(client, q, lang)
+        except TimeoutError:
+            log.warning("geocode (%s) timed out", lang)
+            return None
+
+    ru, en = await asyncio.gather(lookup("ru"), lookup("en"))
     if ru is None and en is None:
         if local:
             return _results(local, name, limit)

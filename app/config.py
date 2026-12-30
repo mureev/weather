@@ -11,6 +11,9 @@ from dataclasses import dataclass, field
 
 from .logs import log_fallback
 
+# Leave five seconds of the browser's 25-second window for rendering and transit.
+FORECAST_BUDGET_S = 20
+
 
 def _s(name: str, default: str) -> str:
     v = os.environ.get(name)
