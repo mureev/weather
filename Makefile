@@ -83,6 +83,7 @@ test-fast: build
 
 lint:
 	ruff check .
+	npm --prefix frontend run lint
 
 fmt:
 	ruff check --fix .

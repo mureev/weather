@@ -2070,6 +2070,13 @@ Until then every dependency waited for the owner's word (`AGENTS.md`), and the
 lock was a day old. This is what came in when that changed, how the locks are
 kept, and the one earlier choice worth revisiting: the HTTP client.
 
+**Browser lint.** Run ESLint alongside Ruff. TypeScript handles the app
+and tests. The Svelte parser handles component scripts and reactive modules.
+Keep compiler diagnostics in svelte-check. Lint the worker and optional
+diagnostics as standalone scripts with their own globals. Exclude only the
+generated bundle, generated API types and tool output. Revisit the split
+when the build incorporates either standalone script.
+
 **Contract lint.** Use Spectral core and its OpenAPI rules directly. Check
 for unused components in the saved contract and confirm the rule catches
 an intentionally unused schema in memory. Reject external references before

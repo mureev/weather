@@ -87,7 +87,7 @@ jobs:
       - name: browser types and API contract
         run: make typecheck contract-check build
       - name: lint
-        run: ruff check .
+        run: make lint
       - name: unit + parser + routing tests
         # No network required or wanted: the fixtures are the ground truth.
         # test_ui.py has a job of its own.
