@@ -19,6 +19,8 @@ _to_delete/
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.coverage
+.coverage.*
 .venv/
 venv/
 frontend/node_modules/

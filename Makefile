@@ -77,7 +77,8 @@ test: test-fast
 
 # Everything except the browser tests, which need chromium.
 test-fast: build
-	python3 -m pytest -q --ignore=tests/test_ui.py
+	python3 -m coverage run --source=app -m pytest -q --ignore=tests/test_ui.py
+	python3 -m coverage report --precision=6 --fail-under=70
 
 lint:
 	ruff check .

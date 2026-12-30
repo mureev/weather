@@ -101,11 +101,12 @@ jobs:
         # `xfail(strict=True)` instead: it runs, it is not a skip, and it
         # fails the job the day it unexpectedly passes.
         run: |
-          pytest -q --ignore=tests/test_ui.py -p no:randomly --strict-markers -rs | tee /tmp/unit.log
+          python3 -m coverage run --source=app -m pytest -q --ignore=tests/test_ui.py -p no:randomly --strict-markers -rs | tee /tmp/unit.log
           if grep -qE '[0-9]+ skipped' /tmp/unit.log; then
             echo "::error::tests were skipped -- a skipped test is not a passing test"
             exit 1
           fi
+          python3 -m coverage report --precision=6 --fail-under=70
 
   ui:
     name: browser

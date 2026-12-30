@@ -55,7 +55,8 @@ and run `make check`. The journey tests use local ports 18140–18142 and run ax
 on the production bundle before the browser tests with fixture probes.
 Run `npm --prefix frontend test` with the Python environment active to check
 browser coverage alone. Vitest requires 70% line coverage across the frontend,
-service worker and diagnostics.
+service worker and diagnostics. Run `make test-fast` for the separate 70%
+Python line minimum across `app/`.
 
 **Trace a forecast.** A [Yandex timestamp](app/extract.py) enters the [FastAPI contract](app/contract.py), becomes a generated TypeScript field and drives [precipitation timing](frontend/src/forecast.ts) in the Svelte card. Vite bundles the browser code into one asset. FastAPI serves it and the forecast from the same origin. [Architecture](docs/ARCHITECTURE.md) · [CI](https://github.com/mureev/weather/actions/workflows/ci.yml)
 

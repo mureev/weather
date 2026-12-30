@@ -15,6 +15,7 @@
 -c requirements.lock
 
 pytest==9.1.1        # the suite
+coverage==7.18.1     # measure application lines in the non-browser suite
 jsonschema==4.26.0   # validate uncoerced HTTP responses against the pinned OpenAPI schemas
 referencing==0.37.0  # restrict JSON Schema resolution to local references
 ruff==0.16.10        # lint, the first step of the gate
