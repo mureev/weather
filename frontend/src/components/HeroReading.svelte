@@ -1,11 +1,13 @@
 <script lang="ts">
-  import type { Current, Day } from '../api';
-  import type { Precipitation } from '../forecast';
+  import type { Current, Forecast, ForecastSource } from '../api';
+  import { cityToday, dayOn, precipitationMessage } from '../forecast';
   import { cond, fmtT, t, tf } from '../locale';
   import Icon from './Icon.svelte';
 
-  let { current, today, precipitation, estimated }:
-    { current: Current; today: Day | null; precipitation: Precipitation | null; estimated?: boolean } = $props();
+  let { current, source, forecast, estimated }:
+    { current: Current; source: ForecastSource; forecast: Forecast; estimated?: boolean } = $props();
+  const today = $derived(dayOn(source, cityToday()));
+  const precipitation = $derived(precipitationMessage(source, forecast));
 </script>
 
 <div class="t">{fmtT(current.temp_c).replace(/^\+/, '')}</div>

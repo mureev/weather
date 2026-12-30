@@ -518,10 +518,7 @@ a.source-directory{display:inline-flex;align-items:center;min-height:44px}
 .notes ul{margin:5px 0 0;padding-left:17px}
 .notes summary{font-weight:600;cursor:pointer}
 .hide{display:none}
-/* Keep the loading geometry aligned with the forecast it replaces. */
-/* Announced, not shown. The skeleton is `aria-hidden` -- a screen reader has
-   no use for the shape of a card -- so something has to say what is going on,
-   and "Загружаем погоду…" is that thing. */
+/* Announce loading separately from the aria-hidden skeleton. */
 .sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;
     clip:rect(0 0 0 0);white-space:nowrap;border:0}
 .boot{padding:2px 0 0}
@@ -536,8 +533,6 @@ a.source-directory{display:inline-flex;align-items:center;min-height:44px}
 .boot .card.tall{height:300px}
 @keyframes sheen{0%{background-position:200% 0}100%{background-position:-200% 0}}
 @media (prefers-reduced-motion: reduce){
-  /* The pulse is the only thing saying "working"; without motion, a steady
-     block says the same thing quietly rather than not at all. */
   .boot i{animation:none;background:rgba(255,255,255,.13)}
 }
 .err{text-align:center;padding:26px 16px;color:var(--dim)}

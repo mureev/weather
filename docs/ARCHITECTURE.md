@@ -395,7 +395,8 @@ make shots                              # screenshots, light + dark
 
 Svelte 5 components take typed props for the hero, source selection, hourly
 curve, daily rows and three sheets. `forecast.ts` computes readings in the
-city's clock and produces the chart geometry. `sheets.ts` owns browser history,
+city's clock and produces the chart geometry. `clock.svelte.ts` updates mounted
+views on the existing timer and on return. `sheets.ts` owns browser history,
 focus and vertical gestures. State and local storage live in `storage.ts`,
 and `api.ts` is the boundary for network data.
 
