@@ -186,6 +186,21 @@ until one answers, and it remembers which one did. `make routes` shows you that
 walk from whatever machine you run it on. The full story, including why the
 proxy instinct was backwards, is `DECISIONS.md` §7.
 
+### Regional page times
+
+At fetch time, exclude a Gismeteo observation at least 90 minutes old or
+more than five minutes ahead. If the strip is broken, a page
+clock outside this window still excludes the page. A missing observation
+time otherwise raises a warning.
+
+Yandex does not date the temperature itself. Compare the nowcast generation
+time and the first forecast hour with the fetch time. Reject the page if
+both are late (at least 60 and 120 minutes old respectively) or both are
+early (more than 5 and 65 minutes ahead). The extra hour allows for rounding
+and a forecast starting next hour. If either signal is missing or only one
+confirms a shift, show a warning and omit the nowcast. These thresholds
+are local policy. Recheck them when the providers change their schedules.
+
 ### Open-Meteo reading time
 
 At fetch time, accept a current reading less than one hour old and at most

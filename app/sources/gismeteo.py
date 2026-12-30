@@ -299,6 +299,10 @@ def parse(html_text: str, *, days_html: str | None = None,
 
     cur, prov = _current(doc, st)
     out.current = cur
+    if cur is not None and cur.observed_epoch is None:
+        # A page clock can disqualify an old page even if no column matches.
+        # It cannot establish when the observation was taken.
+        _, out.generated_at = _now_column(doc)
     out.provenance.update(prov)
 
     out.hourly, hprov = _hours(doc, st)

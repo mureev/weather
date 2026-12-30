@@ -268,9 +268,9 @@ async def _build(place: Place, key: str) -> Weather:
         place.tz = trusted_tz
 
     weather.sources["yandex"] = _safely(
-        "yandex", _view_from_scrape, "yandex", ya, previous, place.tz)
+        "yandex", _view_from_scrape, "yandex", ya, previous, now, place.tz)
     weather.sources["gismeteo"] = _safely(
-        "gismeteo", _view_from_scrape, "gismeteo", gm, previous, place.tz)
+        "gismeteo", _view_from_scrape, "gismeteo", gm, previous, now, place.tz)
     if place.ad_hoc:
         weather.sources["yandex"].supported = False
     if place.ad_hoc or gm == (None, "нет города"):
@@ -391,7 +391,29 @@ def _view_from_regional(view: SourceView, adapter, raw, place: Place,
         return view, None
 
 
-def _view_from_scrape(key: str, result, previous, tz: str = "UTC") -> SourceView:
+def _page_time(key, got, now: dt.datetime) -> str:
+    """Reject only confirmed shifts. Keep uncertain pages with a warning."""
+    def direction(epoch: int | None, early: int, late: int) -> int | None:
+        if epoch is None:
+            return None
+        age = now.timestamp() - epoch
+        return -1 if age < -early else 1 if age >= late else 0
+
+    if key == "gismeteo":
+        stamp = direction(got.current.observed_epoch if got.current else None, 300, 5400)
+        if stamp is None:
+            return "shifted" if direction(got.generated_at, 300, 5400) else "unknown"
+        return "shifted" if stamp else "ok"
+    generated = direction(got.generated_at, 300, 3600)
+    first = direction(got.first_hour, 3900, 7200)
+    if generated == first == 0:
+        return "ok"
+    if generated and generated == first:
+        return "shifted"
+    return "unknown"
+
+
+def _view_from_scrape(key: str, result, previous, now: dt.datetime, tz: str = "UTC") -> SourceView:
     got, error = result
     sv = SourceView(key=key, label=LABELS[key])
     if got is None:
@@ -402,6 +424,12 @@ def _view_from_scrape(key: str, result, previous, tz: str = "UTC") -> SourceView
         return sv
 
     rep = Report()
+    timing = _page_time(key, got, now)
+    if timing == "shifted":
+        sv.reason = "неверное время"
+        return sv
+    if timing == "unknown":
+        rep.warn("Не удалось проверить время данных")
     current = validate_current(got.current, rep)
     daily = validate_days(got.daily, rep)
     hourly = check_series(got.hourly, rep)
@@ -431,7 +459,7 @@ def _view_from_scrape(key: str, result, previous, tz: str = "UTC") -> SourceView
     sv.current = current
     sv.daily = daily
     sv.hourly = hourly
-    sv.nowcast = got.nowcast
+    sv.nowcast = got.nowcast if timing == "ok" else None
     sv.provenance = got.provenance
     sv.dropped_fields = rep.dropped
     sv.warnings = list(rep.warnings)
