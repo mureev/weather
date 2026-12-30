@@ -1,25 +1,26 @@
 # Delivery
 
-Merge a reviewed pull request into `master` after the required checks pass.
-CI publishes the image. The server independently decides whether to keep it.
+## From review to production
 
-## What a push does
+1. Open a draft pull request from a topic branch. Review the diff, title,
+   base and head commit. Run `make check`. Resolve independent review
+   findings and check the new revision again.
+2. An authorized maintainer marks it ready and checks the required approvals
+   and CI results for the current head. Use the GitHub API to squash into
+   `master` with that exact head SHA and the reviewed title. Confirm the
+   resulting commit and tree. If authority is missing, hand the owner the
+   branch, SHA, review results and remaining risks.
+3. On `master`, CI runs lint, unit, browser, security and image checks.
+   The release job publishes the tested Linux amd64 image to
+   `ghcr.io/mureev/weather:sha-<short>`. It updates
+   `ghcr.io/mureev/weather:master` only if the commit still heads `master`.
+   Other branches and pull requests do not publish images.
+4. The server polls the master image every two minutes. It starts the new
+   image and checks it through the reverse proxy. Failure restores the
+   previous image. Host configuration and rollback automation are managed
+   separately. See [environment variables](.env.example).
 
-1. **CI** (`.github/workflows/ci.yml`) runs the gate: lint and the unit
-   suite, the browser suite in a real Chromium, and an image build for
-   `linux/amd64`.
-2. **`release`** runs only when the whole gate passes on a push to `master`. It
-   publishes the image the `image` job built, stamped and started -- the same
-   bytes, not a rebuild -- to GHCR as `ghcr.io/mureev/weather:master` and
-   `ghcr.io/mureev/weather:sha-<short>`.
-3. **The server** polls `:master` every two minutes. A new digest is pulled,
-   started, and checked through the reverse proxy; if the check fails, the
-   previous image is put back. That tool, and the server's configuration —
-   environment variables, every one of them listed in `.env.example` — live in
-   the owner's infrastructure repository, not here.
-
-Verify the running build after rollout. Other branches and pull
-requests get the same gate and publish nothing.
+There is no staging deployment. Verify the running build after each merge.
 
 ## What the gate checks, and what it does not
 
@@ -51,21 +52,42 @@ Review Docker digest changes for every stage. Run the policy tests with
 `python3 -I -m unittest discover -s ci`. The Merge gate requires a complete
 attempt on the checked revision. Rerun all jobs after a failure.
 
-## What is running
+## Verify the running build
 
-Ask the site, like anyone else:
+Wait for the release job on the merged commit. Use its full 40-character
+SHA, which differs from the pull request head after a squash.
 
-```bash
-make status                                       # both of these, summarised
-curl -s https://mureev.com/weather/api/version    # build, built_at, shell hash
-curl -s https://mureev.com/weather/api/weather    # the forecast; per source: available, why not, tier
+```sh
+make status
+make smoke EXPECTED_SHA="FULL_COMMIT_SHA"
 ```
 
-`build` is the commit. If it is not the one you pushed, the deploy is still on
-its way or was rolled back. The forecast says whether the build that *is*
-running is well: its `health.status`, and each source's `available` and
-`reason`. `/api/health`, which used to say it, is retired and answers 410
-with a pointer to these two (`DECISIONS.md` §38).
+Replace the placeholder before running the command. The first command shows
+the deployed build, age, provider availability and differences in temperature.
+Compare `build` at [the version endpoint](https://mureev.com/weather/api/version)
+with the expected SHA. The retired `/api/health` returns 410.
+
+The second command is a manual check against the public site. Install
+[the development dependencies and Chromium](README.md#run-locally).
+It checks the version before and after a phone-sized browser opens a city.
+It compares the source, temperature, date and time with the forecast response.
+Keep the JSON report with the release evidence. A nonzero exit means the
+check failed. The command cannot roll back a release.
+
+## Diagnose a failed check
+
+| Signal | Action |
+| --- | --- |
+| Previous build still active | Check the release job for the exact merged SHA. If master advanced, check the newer release. Allow a polling cycle and startup. If unchanged, ask the operator to check container health and the proxy response. |
+| `degraded` with a usable forecast | Inspect unavailable sources in `make status`. Compare the provider and city with the [source checks](tools/README.md). Run `make canary` to investigate drift. |
+| `stale`, `down` or no usable forecast | Check the age and the response status. Respect `Retry-After` on 429 and 503. Check the upstream before treating this as a release regression. |
+| Forecast differs from the screen | Compare the page and API versions in a fresh browser session. Check the selected source and units. Reproduce against recorded data with `make mock`. |
+
+For a failed city choice, an authorized operator can correlate the attempt ID
+from the device diagnostic with `weather_choice` entries. Check the status
+and duration. Escalate unresolved failures to the owner with UTC time, build,
+stage and sanitized evidence. Follow [security reporting](SECURITY.md)
+for sensitive issues.
 
 ## Rolling back
 
@@ -79,12 +101,14 @@ known-good `ghcr.io/mureev/weather:sha-<short>` in the infrastructure
 repository. The operator verifies the pinned build, restores `:master`
 when the corrected image passes checks and verifies the running build again.
 
-## Installing on the iPhone
+### Compatibility during rollback
 
-Safari → **Поделиться** → **На экран «Домой»**. On iOS 26 the compact tab bar
-hides the Share button behind the **⋯** menu, so the instructions everyone has
-memorised are wrong for some users now; the app's footer explains both paths.
+The server keeps forecasts in memory. A restart loses that cache. Browsers
+can retain saved places, settings and old forecast responses. Keep readers
+compatible with both formats during a rollout and rollback. For
+[day details](README.md#browser-api-compatibility), accept a response with
+or without `source`. Check a returning browser as well as a fresh session.
+Do not clear a user's site data as a routine recovery step.
 
-Installing also earns persistent storage: home-screen web apps are exempt from
-the 7-day ITP storage cap, and the app calls `navigator.storage.persist()` on
-first launch, so the cached forecast survives.
+See [the user guide](docs/user-guide.md#f6-check-for-new-data-and-return-offline)
+for installation and offline behaviour.

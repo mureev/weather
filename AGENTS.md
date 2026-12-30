@@ -1,5 +1,6 @@
 # Working on CM Weather
 
+CM Weather uses FastAPI, Svelte, TypeScript and Vite.
 Start with the [app](README.md) and [invariants 1–13](docs/ARCHITECTURE.md#invariants).
 [Decisions](DECISIONS.md) explains the choices and when to revisit them.
 
@@ -19,8 +20,11 @@ You can add a justified dependency. Explain it beside its pin in
 `requirements.txt` or `requirements-dev.txt` and in `DECISIONS.md` (§39).
 Run `make lock` and review the result.
 
-Work on a branch and open a pull request. Wait for review, required approvals
-and green CI before merging. `master` is production with no staging.
+Work on a branch and open a draft pull request. An authorized maintainer
+can squash after independent review, required approvals and green CI for
+the current head. Without publication or merge authority, give the owner
+the branch, reviewed SHA, checks and open risks. `master` deploys directly
+to production.
 Follow [delivery](DEPLOY.md) to verify the running build after a merge.
 
 ## Start here
