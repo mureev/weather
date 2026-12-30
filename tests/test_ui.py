@@ -2495,6 +2495,69 @@ class TestServiceWorker:
         finally:
             ctx.close()
 
+    @pytest.mark.parametrize("events", [1, 2])
+    def test_worker_network_lags_behind_online(self, page, events):
+        page.wait_for_function("() => !!navigator.serviceWorker.controller")
+        forecast = page.evaluate("structuredClone(state.data)")
+        forecast["sources"]["yandex"]["current"]["temp_c"] = 17
+        calls = []
+
+        def answer(route):
+            calls.append((route.request.service_worker is not None,
+                          route.request.headers.get("x-weather-refresh")))
+            if len(calls) == 1:
+                route.abort("internetdisconnected")
+            else:
+                _json(route, forecast)
+
+        page.context.route("**/api/weather*", answer)
+        page.evaluate("n => { while (n--) window.dispatchEvent(new Event('online')); }", events)
+        page.wait_for_function("() => document.querySelector('.hero .t').textContent === '17°'", timeout=4000)
+        assert calls == [(True, "1"), (True, "1")]
+        assert page.locator("#stamp").inner_text().startswith("Данные на ")
+        assert page.locator("#refresh-status").inner_text() == ""
+
+    @pytest.mark.parametrize("outcome", ["ok", "http", "offline", "superseded", "manual"])
+    def test_worker_reconnect_stops_at_its_limit(self, page, outcome):
+        page.wait_for_function("() => !!navigator.serviceWorker.controller")
+        forecast = page.evaluate("structuredClone(state.data)")
+        calls = []
+
+        def answer(route):
+            if not route.request.headers.get("x-weather-refresh"):
+                route.continue_()
+                return
+            calls.append(route.request.url)
+            if outcome == "ok" or (outcome == "manual" and len(calls) == 2):
+                _json(route, forecast)
+            elif outcome == "http":
+                _json(route, {"health": {"status": "down"}}, status=503)
+            else:
+                route.abort("internetdisconnected")
+
+        page.context.route("**/api/weather*", answer)
+        # Open the picker before starting the retry clock. Its transition
+        # and Playwright's actionability checks can take longer than a retry.
+        if outcome == "superseded":
+            page.locator("#btn-place").click()
+            page.locator('li[data-slug="kazan"] .nm').click(trial=True)
+        with page.expect_response(lambda r: "/api/weather" in r.url and r.from_service_worker):
+            page.evaluate("""() => {
+                window.dispatchEvent(new Event('online'));
+                window.dispatchEvent(new Event('online'));
+            }""")
+        if outcome == "superseded":
+            page.locator('li[data-slug="kazan"] .nm').click()
+            page.wait_for_function("() => document.querySelector('#city').textContent === 'Казань'")
+        elif outcome == "manual":
+            page.locator("#btn-refresh").click()
+            page.wait_for_function("() => !document.querySelector('#btn-refresh').hasAttribute('aria-disabled')")
+        # Observe two retry intervals, including a possible extra attempt.
+        page.wait_for_timeout(2250)
+        assert len(calls) == (2 if outcome in ("offline", "manual") else 1)
+        assert all("city=yoshkar-ola" in url for url in calls)
+        assert page.locator("#city").inner_text() == ("Казань" if outcome == "superseded" else "Йошкар-Ола")
+
     def test_visible_forecast_recovers_when_connection_returns(self, page):
         page.wait_for_function("() => !!navigator.serviceWorker.controller")
         page.context.set_offline(True)
@@ -2624,6 +2687,53 @@ class TestEachAnswerBelongsToItsQuestion:
         assert "sources" in kept, "the cached forecast was overwritten"
         if stale:
             assert kept["health"]["status"] == "stale"
+
+    def test_reconnect_shares_one_deadline_across_the_network_retry(self, quiet):
+        _, pg = quiet
+        pg.clock.install(time=FIXTURE_NOW)
+        pg.clock.pause_at(FIXTURE_NOW + dt.timedelta(seconds=1))
+        pg.evaluate("""() => {
+            const real = window.fetch;
+            window.attempts = [];
+            window.fetch = (input, options) => {
+                if (!options?.headers?.['X-Weather-Refresh']) return real(input, options);
+                attempts.push(options.signal);
+                if (attempts.length === 1) return Promise.reject(new TypeError('offline'));
+                return new Promise(() => {});
+            };
+            window.dispatchEvent(new Event('online'));
+        }""")
+        pg.clock.fast_forward(999)
+        assert pg.evaluate("attempts.length") == 1
+        pg.clock.fast_forward(1)
+        assert pg.evaluate("attempts.length") == 2
+        pg.clock.fast_forward(23_999)
+        assert not pg.evaluate("attempts[1].aborted")
+        pg.clock.fast_forward(1)
+        assert pg.evaluate("attempts[1].aborted")
+
+    def test_online_after_deadline_starts_a_new_reconnect_during_old_backoff(self, quiet):
+        _, pg = quiet
+        pg.clock.install(time=FIXTURE_NOW)
+        pg.clock.pause_at(FIXTURE_NOW + dt.timedelta(seconds=1))
+        pg.evaluate("""() => {
+            const real = window.fetch;
+            window.attempts = [];
+            window.fetch = (input, options) => {
+                if (!options?.headers?.['X-Weather-Refresh']) return real(input, options);
+                attempts.push(options.signal);
+                return new Promise((_, reject) => { window.disconnect = reject; });
+            };
+            window.dispatchEvent(new Event('online'));
+        }""")
+        pg.clock.fast_forward(24_800)
+        pg.evaluate("disconnect(new TypeError('offline'))")
+        pg.clock.fast_forward(400)
+        assert pg.evaluate("attempts[0].aborted")
+        pg.evaluate("window.dispatchEvent(new Event('online'))")
+        assert pg.evaluate("attempts.length") == 2
+        pg.clock.fast_forward(600)
+        assert pg.evaluate("attempts.length === 2 && !attempts[1].aborted")
 
     def test_reconnect_during_a_failed_manual_refresh_retries_once(self, quiet):
         ctx, pg = quiet

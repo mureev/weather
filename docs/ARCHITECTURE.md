@@ -304,8 +304,10 @@ has its subscription revoked after three strikes.
 That is not a limitation you engineer around, it is one you design *for*: render
 the cached payload instantly, refetch on every return to the foreground and
 when connectivity returns while the forecast is visible, and put
-the timestamp somewhere you cannot miss it. The app never pretends the number on
-screen is newer than it is.
+the data timestamp in the footer. If the network is still unavailable when
+the page receives `online`, retry once after one second within the same
+deadline. A newer load supersedes the retry. Only a manual refresh records
+a separate check time. See [decision 73](../DECISIONS.md).
 
 ---
 

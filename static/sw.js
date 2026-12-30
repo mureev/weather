@@ -1,7 +1,4 @@
-/* Keep the installed shell together, and retain a small public forecast
- * cache for offline launches. Cross-origin requests are refused independently
- * of the page's CSP so the app never hands a third party a phone's IP or
- * coordinates. */
+/* Offline shell and public data only. See docs/ARCHITECTURE.md for privacy and updates. */
 'use strict';
 
 const VERSION = '__SHELL_VERSION__';
@@ -24,8 +21,7 @@ const cacheable = (response) => !!response?.ok
   && !/\bno-store\b/i.test(response.headers.get('cache-control') || '');
 
 worker.addEventListener('install', (event) => {
-  // An old window must keep its old HTML and JS together. Let the waiting
-  // worker activate after those windows close instead of claiming them here.
+  // Wait for old windows to close so each keeps matching HTML and JS.
   event.waitUntil(caches.open(SHELL).then((cache) =>
     cache.addAll(CORE.map((path) => new Request(path, { cache: 'reload' })))));
 });
@@ -66,8 +62,7 @@ async function adoptLegacy(name) {
 worker.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const names = await caches.keys();
-    // Legacy names all belonged to Weather. Preserve public data before
-    // removing that cache format so an update can start offline.
+    // Migrate public forecasts before deletion so updates can start offline.
     for (const name of names.filter((name) => LEGACY.test(name) && name.endsWith('-data'))) {
       await adoptLegacy(name);
     }

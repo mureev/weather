@@ -3298,8 +3298,18 @@ if the interface came up more than once. Use the same deadline and network requi
 manual check. A cached reply cannot establish that the server is reachable.
 Only a manual action sets the separate checked time.
 
-**What would reverse it.** If connectivity changes trigger repeated requests
-in practice, coalesce those events while retaining the final retry.
+The page can receive `online` before the worker can reach the network. A
+single immediate request then leaves the offline message visible indefinitely.
+Keep the immediate request for healthy connections. After a transport failure
+or the worker’s offline reply, retry once after one second within the original
+25-second deadline. In a browser simulation a 350 ms retry missed a connection
+that became usable after 650 ms. A server error gets no automatic retry.
+
+Coalesce notifications for the same load. A newer load, including a manual
+check or city change, takes priority over a pending retry.
+
+**What would reverse it.** Revisit the delay if connections often take longer
+to recover or a reliable readiness signal can replace the timer.
 
 ## 74. Match both published names for the Ottawa bulletin
 

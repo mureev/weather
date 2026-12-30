@@ -141,11 +141,16 @@ let loading = 0;
 let asked: PlaceChoice | null = null;
 let manualRefresh: AbortController | null = null;
 let reconnectPending = false;
+let reconnecting: AbortController | undefined;
 const WEATHER_TIMEOUT = 25_000;
 
 async function load(place?: PlaceChoice, options?: { signal: AbortSignal; headers: Record<string, string> }):
 Promise<PlaceResult | undefined> {
   if (!place && (asked || (manualRefresh && !options))) return;
+  if (reconnecting && options?.signal !== reconnecting.signal) {
+    reconnecting.abort();
+    reconnecting = undefined;
+  }
   if (place) manualRefresh?.abort();
   if (place) asked = place;
   const want = place || state.place;
@@ -205,16 +210,26 @@ async function reconnectForecast() {
     reconnectPending = true;
     return;
   }
-  // A network interface coming up does not mean the server is reachable.
-  // Bypass the worker fallback without recording a manual check.
-  const controller = new AbortController();
+  if (reconnecting && !reconnecting.signal.aborted) return;
+  const controller = reconnecting = new AbortController();
   const timer = setTimeout(() => controller.abort(), WEATHER_TIMEOUT);
   try {
-    const result = await load(undefined, { signal: controller.signal, headers: { 'X-Weather-Refresh': '1' } });
+    let result = await refresh(controller);
+    // The page can receive online before the worker has a usable network.
+    if (result === 'network') {
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      if (controller.signal.aborted || document.hidden) return;
+      result = await refresh(controller);
+    }
     if (result === 'applied') $('refresh-status').textContent = '';
   } finally {
+    if (reconnecting === controller) reconnecting = undefined;
     clearTimeout(timer);
   }
+}
+
+function refresh({ signal }: AbortController) {
+  return load(undefined, { signal, headers: { 'X-Weather-Refresh': '1' } });
 }
 
 async function refreshForecast() {
@@ -232,7 +247,7 @@ async function refreshForecast() {
   updateElapsed();
   const interval = setInterval(updateElapsed, 1000);
   const timer = setTimeout(() => controller.abort(), WEATHER_TIMEOUT);
-  const result = await load(undefined, { signal: controller.signal, headers: { 'X-Weather-Refresh': '1' } });
+  const result = await refresh(controller);
   clearInterval(interval);
   clearTimeout(timer);
   manualRefresh = null;
