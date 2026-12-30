@@ -16,7 +16,8 @@ def verify(report, needs, sha, attempt):
     jobs = {job["name"]: job for job in report["jobs"]}
     if len(jobs) != len(report["jobs"]) or len(jobs) != report["total_count"]:
         raise ValueError("Duplicate or incomplete job list")
-    if jobs.keys() - {"Merge gate", "publish image", "upstreams unchanged"} != set(REQUIRED.values()):
+    downstream = {"Merge gate", "publish image", "upstreams unchanged", "check live forecast"}
+    if jobs.keys() - downstream != set(REQUIRED.values()):
         raise ValueError("Unexpected job set for this attempt. Rerun all jobs.")
     if needs.keys() != REQUIRED.keys():
         raise ValueError("Check workflow dependencies against the required jobs")
