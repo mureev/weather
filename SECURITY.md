@@ -2,23 +2,23 @@
 
 ## Reporting
 
-Report privately, with GitHub's **Report a vulnerability** button on this
-repository's *Security* tab — not in a public issue.
+Use **Report a vulnerability** on the repository's **Security** tab.
+Include the affected build, expected behaviour and a minimal reproduction
+using a fictional location. Remove tokens, real queries, coordinates and
+client addresses from examples and screenshots.
 
 ## Scope
 
-Anything by which the phone's data reaches a third party: its address, its
-location, its headers or its timezone, leaving by a subresource, a redirect, a
-forwarded header, a log line or a route nobody thought of. Keeping those on the
-phone and the server is the property this project exists for
-([Privacy](docs/ARCHITECTURE.md#privacy-and-the-ways-it-leaks)).
+Report unexpected disclosure of device data, access to protected diagnostics,
+unsafe handling of upstream responses or a way to serve one person's private
+data to another. See [Location and privacy](docs/ARCHITECTURE.md#location-and-privacy)
+for the data used in search and forecast requests.
 
-Ordinary bugs, a wrong forecast included, are issues rather than reports.
+For an ordinary forecast error, open an issue with the provider, approximate
+area, date and timezone. Avoid sharing a precise location.
 
 ## What to expect
 
-This is a personal instance with one user. There is no bounty and no promised
-response time.
-A fix typically goes live within minutes of merging into `master` if the
-build, release and deployment checks succeed. A failed health check can
-leave the previous version running.
+There is no bounty or guaranteed response time. A merged fix reaches the
+public site after build and deployment checks. A failed rollout can leave
+the previous version running.
