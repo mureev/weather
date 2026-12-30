@@ -1097,7 +1097,7 @@ class TestTheDayEndpoint:
         r = client_.get(f"/weather/api/day?date={want}&city=yoshkar-ola")
         assert r.status_code == 200
         got = r.json()
-        assert got["source"] == "yandex"
+        assert set(got) == {"day"}
         assert got["day"]["date"] == want
 
     def test_it_carries_eight_columns_with_gusts(self, client_):
