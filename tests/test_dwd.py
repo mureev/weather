@@ -8,7 +8,7 @@ from zipfile import ZipFile
 import pytest
 
 from app import cities, service
-from app.models import ParseError
+from app.models import ParseError, Status
 from app.sources import dwd, metno, openmeteo
 
 
@@ -97,7 +97,8 @@ def test_dwd_routes_verified_directory_cities(lat, lon, code, zone):
     assert (station.code, station.timezone) == (code, zone)
 
 
-def test_dwd_discovers_sydney_and_keeps_its_zone_during_a_global_source_outage(monkeypatch):
+@pytest.mark.parametrize("outage", [None, [None], "invalid"])
+def test_dwd_discovers_sydney_and_keeps_its_zone_during_a_global_source_outage(monkeypatch, outage):
     place = cities.ad_hoc(-33.87, 151.21)
     station = dwd.station_for(place)
     assert station.code == "94768" and station.timezone is None
@@ -107,7 +108,7 @@ def test_dwd_discovers_sydney_and_keeps_its_zone_during_a_global_source_outage(m
             "timezone": "Australia/Sydney", "current": {"temperature_2m": 24}}
 
     async def global_forecast(*_):
-        return grid or None
+        return grid or outage
 
     async def station_forecast(*_):
         return archive, station
@@ -123,9 +124,10 @@ def test_dwd_discovers_sydney_and_keeps_its_zone_during_a_global_source_outage(m
         assert response.sources["dwd"].available
         assert response.sources["dwd"].site_label == station.label
         grid.clear()
-        response = asyncio.run(service.get_weather(place, force=True))
+        response = asyncio.run(service.get_weather(cities.ad_hoc(-33.87, 151.21), force=True))
         assert response.sources["dwd"].available
         assert response.selected == "dwd"
+        assert response.health.status is Status.DEGRADED
         assert response.place.tz == "Australia/Sydney"
     finally:
         dwd._zones.drop(place.slug)

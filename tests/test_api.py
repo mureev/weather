@@ -1714,3 +1714,28 @@ def test_search_reports_only_local_truncation(client_, monkeypatch, unique, part
         assert data["truncated"] is (unique > 8)
         assert [row["name"] for row in data["results"]] == [f"Candidate {i}" for i in range(1, 9)]
     assert len(asked) == (4 if partial else 2)
+
+
+@pytest.mark.parametrize("bad", [[None], "invalid", {"current": ["temperature_2m"], "timezone": "Asia/Thimphu"}])
+def test_bad_grid_can_fall_back_to_saved_data_or_return_down(client_, monkeypatch, bad):
+    monkeypatch.setattr(service, "cold", service.Budget(60, burst=3))
+    grid = {"timezone": "Asia/Thimphu",
+            "current": {"time": service.local_now("UTC").isoformat(), "temperature_2m": 10}}
+
+    async def fetch(*args):
+        return grid
+
+    monkeypatch.setattr(openmeteo, "fetch", fetch)
+    url = "/weather/api/weather?lat=27.47&lon=89.64&exact=true"
+    first = client_.get(url).json()
+    assert first["selected"] == "openmeteo"
+    grid = bad
+    monkeypatch.setattr(service._cache, "get_fresh", lambda key: None)
+    saved = client_.get(url)
+    assert saved.status_code == 200 and saved.json()["health"]["status"] == "stale"
+    assert saved.json()["sources"] == first["sources"]
+    service.invalidate()
+    cold = client_.get(url)
+    assert cold.status_code == 503 and cold.json()["health"]["status"] == "down"
+    if isinstance(bad, dict):
+        assert cold.json()["place"]["tz"] == "Asia/Thimphu"

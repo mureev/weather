@@ -144,7 +144,9 @@ async def local_window(client, place: Place, raw, now: dt.datetime):
     if not all(isinstance(block, dict) for block in (daily, hourly, current)):
         return raw
     times = hourly.get("time")
-    first_current = raw.get("current") or {}
+    first_current = raw.get("current")
+    if not isinstance(first_current, dict):
+        first_current = {}
     if (daily.get("time") != expected or not isinstance(times, list)
             or not all(isinstance(stamp, str) for stamp in times)
             or not all(isinstance(daily.get(field), list) and len(daily[field]) == 10
@@ -217,7 +219,7 @@ def _current_epoch(raw: dict[str, Any]) -> int | None:
 
 def to_current(raw: dict[str, Any]) -> Current | None:
     c = (raw or {}).get("current") or {}
-    if "temperature_2m" not in c:
+    if not isinstance(c, dict) or "temperature_2m" not in c:
         return None
     cond, icon = _cond(c.get("weather_code"))
     hpa = c.get("surface_pressure")

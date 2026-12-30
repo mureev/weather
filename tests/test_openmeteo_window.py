@@ -143,3 +143,24 @@ assert forecast['selected'] == 'openmeteo'
 assert forecast['fetched_at'] == '2026-11-14T22:00:00+00:00'
 assert forecast['sources']['openmeteo']['current']['observed_at'] == '2026-11-15T01:00'
 """], check=True)
+
+
+@pytest.mark.parametrize("retry", ["valid", "incomplete", "offline"])
+def test_malformed_current_keeps_the_zone_and_accepts_a_complete_retry(monkeypatch, retry):
+    now = dt.datetime(2026, 12, 5, 18, 43, tzinfo=dt.UTC)
+    raw = response(dt.date(2026, 12, 5))
+    raw["current"] = ["temperature_2m"]
+    corrected = response(dt.date(2026, 12, 6))
+    # A missing optional value exercises the comparison with the first reading.
+    corrected["current"]["weather_code"] = None
+    if retry == "incomplete":
+        del corrected["current"]["temperature_2m"]
+
+    async def request(*args):
+        return None if retry == "offline" else corrected
+
+    monkeypatch.setattr(openmeteo, "_request", request)
+    result = asyncio.run(openmeteo.local_window(None, cities.ad_hoc(27.72, 85.32), raw, now))
+    assert result is (corrected if retry == "valid" else raw)
+    assert result["timezone"] == "Asia/Kathmandu"
+    assert (openmeteo.to_current(result) is not None) == (retry == "valid")
