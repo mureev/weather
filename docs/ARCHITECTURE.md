@@ -554,6 +554,17 @@ deployed?" should not require squinting.
 
 ## Layout
 
+[Boundary tests](../tests/test_boundaries.py) classify every Python module
+in the application. Imports point from the HTTP entry point through
+orchestration and adapters to the shared modules they use. Each cache
+belongs to the module that creates it. The shared HTTP factory creates
+clients and provider adapters issue requests.
+
+When adding a module, place it above its dependencies. Check any request
+or cache access that crosses a boundary. These tests inspect static
+imports, named stores and the request patterns in this codebase. Review
+dynamic dispatch and new transport libraries separately.
+
 Only `main.py` imports FastAPI and only `http.py` builds an outbound client.
 Keep source adapters independent of `service`, `routing` and `main`.
 Keep `extract`, `ru_text`, `validation` and `sun` free of I/O.
