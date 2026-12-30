@@ -15,6 +15,7 @@
 #   make mock          offline on :8098, against the recorded fixtures
 #   make run           run locally on :8080 against live upstreams (Docker)
 #   make shots         screenshots of the mock, light + dark
+#   make smoke EXPECTED_SHA=<full-sha>  check the production forecast in Chromium
 #   make status        what is live: the build it reports, then its own health
 #   make fixtures      re-record test fixtures from the box that does the fetching
 #   make fixtures-ya   re-record Yandex from this machine (no DEBUG_TOKEN)
@@ -59,7 +60,7 @@ BUILT_AT   ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 BUILDARGS   = --build-arg APP_BUILD=$(BUILD) --build-arg APP_BUILT_AT=$(BUILT_AT)
 
 .PHONY: help test test-fast test-if-possible lint fmt check typecheck build build-test \
-        contract contract-check run status mock shots \
+        contract contract-check run status smoke mock shots \
         fixtures fixtures-ya fixtures-gm fixtures-day selftest probe routes \
         canary lock clean
 
@@ -337,3 +338,6 @@ lock:
 clean:
 	rm -rf .pytest_cache screenshots
 	find . -name __pycache__ -type d -exec rm -rf {} + 2>/dev/null || true
+
+smoke:
+	@python3 -m tools.smoke
