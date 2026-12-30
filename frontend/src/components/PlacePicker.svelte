@@ -20,7 +20,7 @@
   </label>
   {#if canLocate}
     <button type="button" class="geolink" data-act="geo" aria-current={gps ? 'location' : undefined}
-      aria-label={t('myLoc')} title={t('myLoc')}>
+      aria-label={t('nearby') + ' · ' + t('myLoc')} title={t('myLoc')}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l18-8-8 18-2-8-8-2z"/></svg>
       <span>{t('nearby')}</span>
     </button>

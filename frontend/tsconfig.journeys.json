@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "types": ["node"] },
+  "include": ["src/browser.d.ts", "playwright.config.ts", "journeys/**/*.ts"]
+}
