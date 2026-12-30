@@ -5,6 +5,8 @@ import json
 import math
 import os
 import re
+import sys
+import time
 
 SITE = "https://mureev.com/weather"
 CITY = "yoshkar-ola"
@@ -71,6 +73,29 @@ def check(page, expected, report):
     version("after")
 
 
+def wait_for_build(request, expected, report):
+    from playwright.sync_api import Error
+
+    report["stage"] = "rollout"
+    deadline = time.monotonic() + 300
+    while (remaining := deadline - time.monotonic()) > 0.001:
+        try:
+            response = request.get(SITE + "/api/version", max_redirects=0,
+                                   timeout=min(10000, int(remaining * 1000)))
+        except Error:
+            # A connection can close while the container is replaced.
+            report["last_probe"] = "connection"
+        else:
+            report["last_probe"] = response.status
+            if response.status == 200:
+                if response.json()["build"] == expected:
+                    return
+            else:
+                require(response.status in (502, 503, 504))
+        time.sleep(max(0, min(10, deadline - time.monotonic())))
+    raise TimeoutError("Build did not arrive")
+
+
 def run(expected, report):
     from playwright.sync_api import sync_playwright
 
@@ -79,18 +104,20 @@ def run(expected, report):
         try:
             page = browser.new_page(locale="en-GB", timezone_id="UTC", viewport={"width": 393, "height": 852})
             page.set_default_timeout(15000)
+            if report.get("wait"):
+                wait_for_build(page.request, expected, report)
             check(page, expected, report)
         finally:
             browser.close()
 
 
-def main():
+def main(*, wait=False):
     report = {"test": "smoke", "environment": SITE, "at": dt.datetime.now(dt.UTC).isoformat(),
               "result": "fail", "stage": "input", "health_check": "forecast", "stubs": False}
     try:
         expected = os.environ.get("EXPECTED_SHA", "")
         require(re.fullmatch("[a-f0-9]{40}", expected))
-        report.update(version=expected, stage="browser")
+        report.update(version=expected, stage="browser", wait=wait)
         run(expected, report)
     except Exception as error:
         report["error"] = type(error).__name__
@@ -103,4 +130,4 @@ def main():
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(wait=sys.argv[1:] == ["--wait"]))
