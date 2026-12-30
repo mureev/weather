@@ -8,6 +8,8 @@ screenshots/
 .ruff_cache/
 frontend/node_modules/
 frontend/test-results/
+frontend/coverage/
+frontend/specs/__screenshots__/
 /static/app.js
 
 # Scratch from assistant-driven updates: superseded files and staging dirs.

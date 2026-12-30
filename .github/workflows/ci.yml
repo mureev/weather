@@ -141,6 +141,7 @@ jobs:
         run: |
           make build
           npm --prefix frontend run journeys
+          npm --prefix frontend test
       - run: make build-test
       - name: browser tests
         # One run, read twice. These tests skip themselves when Chromium or
