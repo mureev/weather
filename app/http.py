@@ -76,3 +76,10 @@ def client(http2: bool | None = None,
     if want:
         kw["http2"] = True
     return httpx2.AsyncClient(**kw)
+
+
+def transport_failure(error: Exception) -> str:
+    """Keep request URLs and response text out of diagnostics."""
+    if isinstance(error, httpx2.HTTPStatusError):
+        return f"HTTP {error.response.status_code}"
+    return type(error).__name__

@@ -35,6 +35,7 @@ from __future__ import annotations
 import asyncio
 import datetime as dt
 import logging
+import re
 import time
 import weakref
 from zoneinfo import ZoneInfo
@@ -43,7 +44,7 @@ import httpx2
 
 from .cache import TTLCache
 from .config import settings
-from .http import client
+from .http import client, transport_failure
 from .models import Day, Health, ParseError, Place, SourceView, Status, Weather
 from .routing import fetch_gismeteo, label_route, sticky_route
 from .series import align_to_now
@@ -347,7 +348,7 @@ async def _yandex(c: httpx2.AsyncClient, place: Place):
         return None, str(e)
     except Exception as e:
         log.warning("yandex fetch error: %s", type(e).__name__)
-        return None, str(e)
+        return None, transport_failure(e)
 
 
 async def _fetch_regional(c, place: Place, key: str, adapter):
@@ -359,7 +360,7 @@ async def _fetch_regional(c, place: Place, key: str, adapter):
         return None, "timeout"
     except Exception as error:
         log.warning("%s request failed: %s", key, type(error).__name__)
-        return None, str(error)
+        return None, str(error) if isinstance(error, ParseError) else transport_failure(error)
 
 
 def _view_from_regional(view: SourceView, adapter, raw, place: Place,
@@ -476,12 +477,7 @@ def _view_from_scrape(key: str, result, previous, now: dt.datetime, tz: str = "U
     return sv
 
 
-# These land in a tab a third of a card wide, so they have to be short enough
-# to read at a glance. The full text -- httpx2's three-line message with its MDN
-# link -- still goes to `detail`, where whoever is debugging wants it.
-#
-# 403 from Gismeteo has exactly one cause and it is not the headers: they block
-# by IP. The same request gets 200 from a Russian address and 403 from this
+# Keep labels short enough for a source tab. Diagnostics retain HTTP status codes.
 # server, plain curl and stdlib urllib included.
 _HTTP_REASONS = {
     "403": "заблокирован",
@@ -494,16 +490,12 @@ _HTTP_REASONS = {
 
 
 def _reason(error: str | None) -> str:
-    """A short Russian line for the disabled tab.
-
-    httpx2's own message is three lines ending in a MDN link, which is useful in
-    a log and useless on a phone. The full text still goes to `detail`.
-    """
+    """Only explicit HTTP status markers identify a failed response."""
     if not error:
         return "недоступен"
-    for code, text in _HTTP_REASONS.items():
-        if code in error:
-            return text
+    for code in re.findall(r"\bHTTP ([0-9]{3})\b", error):
+        if code in _HTTP_REASONS:
+            return _HTTP_REASONS[code]
     if "timeout" in error.lower() or "timed out" in error.lower():
         return "нет ответа"
     if "wrong place" in error:

@@ -23,7 +23,7 @@ import time
 import httpx2
 
 from .config import settings
-from .http import DIRECT, client
+from .http import DIRECT, client, transport_failure
 from .models import Blocked, ParseError, Place
 from .sources import gismeteo
 
@@ -68,10 +68,7 @@ def label_route(route: Route) -> str:
 
 
 def _brief(e: Exception) -> str:
-    """httpx2's own message is three lines ending in an MDN link."""
-    if isinstance(e, httpx2.HTTPStatusError):
-        return f"HTTP {e.response.status_code}"
-    return f"{type(e).__name__}: {e}"[:120]
+    return transport_failure(e)
 
 
 def routes() -> list[Route]:
@@ -155,7 +152,7 @@ async def fetch_gismeteo(place: Place, today: dt.date | None = None):
             return None, str(e)
         except Exception as e:                      # pragma: no cover
             log.warning("gismeteo fetch error: %s", type(e).__name__)
-            return None, str(e)
+            return None, transport_failure(e)
         _sticky["route"] = route
         log.info("gismeteo ok")
         return got, None
