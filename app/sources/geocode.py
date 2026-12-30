@@ -112,10 +112,21 @@ async def search(client: httpx2.AsyncClient, q: str, limit: int = 8,
 
     deadline = asyncio.get_running_loop().time() + FORECAST_BUDGET_S
 
+    complete = True
+
     async def lookup(lang):
+        nonlocal complete
         try:
             async with asyncio.timeout_at(deadline):
-                return await _ask(client, q, lang)
+                raw = await _ask(client, q, lang)
+                if raw is None:
+                    return None
+                clean = [row for item in raw if (row := _candidate(item)) is not None]
+                if len(clean) != len(raw):
+                    complete = False
+                    log.warning("geocode (%s) skipped invalid results", lang)
+                    return clean or None
+                return clean
         except TimeoutError:
             log.warning("geocode (%s) timed out", lang)
             return None
@@ -131,7 +142,7 @@ async def search(client: httpx2.AsyncClient, q: str, limit: int = 8,
             for r in ru or [] for twin in [by_id.pop(r["id"], {})]]
     rows.extend({**r, **{k + "_en": r[k] for k in ("name", "admin1", "country") if r.get(k)}}
                 for r in by_id.values())
-    if ru is not None and en is not None:
+    if complete and ru is not None and en is not None:
         _cache.put(key, rows)
     return _results(local + rows, name, limit)
 
@@ -142,14 +153,38 @@ async def _ask(client: httpx2.AsyncClient, q: str, lang: str) -> list[Row] | Non
         r = await client.get(settings.geocode_url, params=params,
                              timeout=settings.upstream_timeout_s)
         r.raise_for_status()
-        return [row for row in (r.json().get("results") or [])
-                if isinstance(row.get("id"), int)
-                and isinstance(row.get("latitude"), (int, float))
-                and isinstance(row.get("longitude"), (int, float))
-                and -90 <= row["latitude"] <= 90 and -180 <= row["longitude"] <= 180]
+        rows = r.json().get("results", [])
+        if not isinstance(rows, list):
+            raise ValueError("invalid results")
+        return rows
     except Exception as e:
         log.warning("geocode (%s) failed: %s", lang, type(e).__name__)
         return None
+
+
+def _candidate(item: object) -> Row | None:
+    """Only local data can supply registry keys, aliases and capital status."""
+    if not isinstance(item, dict):
+        return None
+    key, name = item.get("id"), item.get("name")
+    if type(key) is not int or key <= 0 or not isinstance(name, str) or not name.strip():
+        return None
+    row = {"id": key, "name": name}
+    for field, bound in (("latitude", 90), ("longitude", 180)):
+        value = item.get(field)
+        if type(value) not in (int, float) or not -bound <= value <= bound:
+            return None
+        row[field] = value
+    for field in ("admin1", "country"):
+        value = item.get(field)
+        if value is not None:
+            if not isinstance(value, str):
+                return None
+            row[field] = value
+    population = item.get("population")
+    if type(population) is int and 0 <= population < 2**63:
+        row["population"] = population
+    return row
 
 
 def _rank(row: Row, name: str) -> tuple[int, int, float]:

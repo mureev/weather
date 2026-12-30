@@ -2104,3 +2104,33 @@ def test_day_waiter_gets_the_lock_but_no_time_to_finish(client_, monkeypatch):
         assert service._days_missing.get_fresh(f"{place.slug}|{RECORDED}") is None
 
     asyncio.run(check())
+
+
+def test_geocoder_validates_before_join_and_cache(client_, monkeypatch):
+    import httpx2
+
+    from app.sources import geocode
+
+    city = {"id": 45, "name": "Testville", "latitude": 20, "longitude": 30}
+    bad = [None, *[{**city, field: value} for field, value in (
+        ("latitude", True), ("longitude", False), ("id", True), ("latitude", 91),
+        ("longitude", -181), ("name", " "), ("country", []), ("admin1", 1),
+    )]]
+    answers = {"ru": bad, "en": bad}
+
+    async def fake_get(self, url, params, **kwargs):
+        return httpx2.Response(200, request=httpx2.Request("GET", url),
+                               json={"results": answers[params["language"]]})
+
+    monkeypatch.setattr(geocode, "_cache", geocode.TTLCache(ttl_s=60, grace_s=60))
+    monkeypatch.setattr(httpx2.AsyncClient, "get", fake_get)
+    url = "/weather/api/search?q=testville"
+    assert client_.get(url).status_code == 503
+    answers["ru"] = []
+    answers["en"] = [*bad, dict(city, registry="kazan", aliases=True, population="unknown")]
+    hit, = client_.get(url).json()["results"]
+    assert hit["name"] == "Testville" and not hit.get("registered")
+    answers["en"] = [dict(city, name="Recovered")]
+    assert client_.get(url).json()["results"][0]["name"] == "Recovered"
+    answers["en"] = []
+    assert client_.get(url + "empty").json()["results"] == []
