@@ -47,11 +47,15 @@ export function placeQuery(place: PlaceChoice | null | undefined): URLSearchPara
 type Endpoint = keyof paths;
 type ResponseBody<Path extends Endpoint> = paths[Path]['get']['responses'][200]['content']['application/json'];
 
-export function request(path: Endpoint, query?: URLSearchParams,
-                        options?: { signal: AbortSignal; headers: Record<string, string> }): Promise<Response> {
+export function request(
+  path: Endpoint,
+  query?: URLSearchParams,
+  options?: { signal: AbortSignal; headers: Record<string, string> }
+): Promise<Response> {
   const suffix = query ? '?' + query.toString() : '';
   return fetch(BASE + path.slice(1) + suffix, {
-    ...options, headers: { Accept: 'application/json', ...options?.headers },
+    ...options,
+    headers: { Accept: 'application/json', ...options?.headers },
   });
 }
 

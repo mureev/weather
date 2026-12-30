@@ -23,7 +23,9 @@ export function clearView(target: HTMLElement) {
 }
 
 export function show<Props extends Record<string, unknown>>(
-  target: HTMLElement, component: Component<Props>, props: Props,
+  target: HTMLElement,
+  component: Component<Props>,
+  props: Props
 ) {
   clearView(target);
   mounted.set(target, mount(component, { target, props }));

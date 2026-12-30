@@ -2070,6 +2070,11 @@ Until then every dependency waited for the owner's word (`AGENTS.md`), and the
 lock was a day old. This is what came in when that changed, how the locks are
 kept, and the one earlier choice worth revisiting: the HTTP client.
 
+**Browser formatting.** Pin Prettier and its Svelte plugin. Treat spaces
+in templates as significant. The default HTML mode inserted spaces into
+compiled day and installation screens. Recheck the production bundle on
+formatter upgrades. Keep generated files under their own generators.
+
 **Browser lint.** Run ESLint alongside Ruff. TypeScript handles the app
 and tests. The Svelte parser handles component scripts and reactive modules.
 Keep compiler diagnostics in svelte-check. Lint the worker and optional

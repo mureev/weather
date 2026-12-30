@@ -1,9 +1,13 @@
 import { execFileSync } from 'node:child_process';
 import { defineConfig } from '@playwright/test';
 
-const [now, today] = execFileSync('python3', ['-c',
-  'from tests.test_ui import FIXTURE_NOW, FIXTURE_DAY; print(FIXTURE_NOW.isoformat(), FIXTURE_DAY)',
-], { cwd: '..', encoding: 'utf8' }).trim().split(' ');
+const [now, today] = execFileSync(
+  'python3',
+  ['-c', 'from tests.test_ui import FIXTURE_NOW, FIXTURE_DAY; print(FIXTURE_NOW.isoformat(), FIXTURE_DAY)'],
+  { cwd: '..', encoding: 'utf8' }
+)
+  .trim()
+  .split(' ');
 
 export default defineConfig({
   testDir: './journeys',

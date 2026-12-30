@@ -20,7 +20,11 @@ export interface PlaceResultsData {
 export function createPlaceResults(initial: PlaceResultsData) {
   let data = $state.raw(initial);
   return {
-    get data() { return data; },
-    update(next: PlaceResultsData) { data = next; },
+    get data() {
+      return data;
+    },
+    update(next: PlaceResultsData) {
+      data = next;
+    },
   };
 }

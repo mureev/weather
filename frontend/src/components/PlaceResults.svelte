@@ -9,23 +9,41 @@
 
   const regions: Region[] = ['EU', 'AS', 'AF', 'AM', 'OC'];
   let { model }: { model: ReturnType<typeof createPlaceResults> } = $props();
-  let { cities, capitals, recent, saved, found, searching, message, chosen, gps, region,
-        regionMessage, readings, refreshingCities } = $derived(model.data);
+  let {
+    cities,
+    capitals,
+    recent,
+    saved,
+    found,
+    searching,
+    message,
+    chosen,
+    gps,
+    region,
+    regionMessage,
+    readings,
+    refreshingCities,
+  } = $derived(model.data);
 
   function updatedAt(at: string) {
     const date = new Date(at);
     const older = date.toDateString() !== new Date().toDateString();
-    return date.toLocaleString(LOCALE, { day: older ? 'numeric' : undefined,
-      month: older ? 'short' : undefined, hour: '2-digit', minute: '2-digit' });
+    return date.toLocaleString(LOCALE, {
+      day: older ? 'numeric' : undefined,
+      month: older ? 'short' : undefined,
+      hour: '2-digit',
+      minute: '2-digit',
+    });
   }
-
 </script>
 
 {#snippet rowContent(city: PlaceChoice)}
   {@const subtitle = EN ? city.subtitle_en : city.subtitle}
-  <span>{placeName(city)}{#if subtitle}<small class="sub">{subtitle}</small>{/if}</span>
+  <span
+    >{placeName(city)}{#if subtitle}<small class="sub">{subtitle}</small>{/if}</span
+  >
   {#if city.slug === chosen && !gps}
-    <svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"/></svg>
+    <svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5" /></svg>
   {/if}
 {/snippet}
 
@@ -33,26 +51,44 @@
   {@const selected = city.slug === chosen && !gps}
   {@const bookmarked = saved.some(place => place.slug === city.slug)}
   {@const reading = kind === 'saved' && readings[city.slug]}
-  <li class:sel={selected} class:has-source={reading && !!reading.source} data-find={kind === 'find' ? key : undefined}
-    data-saved={kind === 'saved' ? key : undefined} data-recent={kind === 'recent' ? key : undefined}
-    data-capital={kind === 'capital' ? key : undefined} data-slug={kind === 'slug' ? key : undefined}>
-    <button class="nm" aria-current={selected ? 'true' : undefined}>{@render rowContent(city)}
+  <li
+    class:sel={selected}
+    class:has-source={reading && !!reading.source}
+    data-find={kind === 'find' ? key : undefined}
+    data-saved={kind === 'saved' ? key : undefined}
+    data-recent={kind === 'recent' ? key : undefined}
+    data-capital={kind === 'capital' ? key : undefined}
+    data-slug={kind === 'slug' ? key : undefined}
+  >
+    <button class="nm" aria-current={selected ? 'true' : undefined}
+      >{@render rowContent(city)}
       {#if reading}
         {@const stale = outOfDate(reading.at, reading.stale) || readingExpired(reading.source, reading.observed)}
         <span class="city-reading">
-          <span>{#if reading.icon}<Icon name={reading.icon}/>{/if}{fmtT(reading.temp)}{units.temperature}</span>
+          <span
+            >{#if reading.icon}<Icon name={reading.icon} />{/if}{fmtT(reading.temp)}{units.temperature}</span
+          >
           <time datetime={reading.at}>{stale ? t('stale') + ' · ' : ''}{tf('updated', updatedAt(reading.at))}</time>
         </span>
       {/if}
     </button>
-    <button type="button" class="bookmark" data-bookmark={city.slug} aria-pressed={bookmarked}
-      aria-label={tf('saveCity', placeName(city))}>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z"/></svg>
+    <button
+      type="button"
+      class="bookmark"
+      data-bookmark={city.slug}
+      aria-pressed={bookmarked}
+      aria-label={tf('saveCity', placeName(city))}
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z" /></svg>
     </button>
     {#if reading && reading.source}
       {@const source = reading.source}
-      <a class="saved-source" href={source === 'openmeteo' ? OPEN_METEO : creditsUrl(source, city)}
-        target="_blank" rel="noopener noreferrer">{sourceName(source, source)}</a>
+      <a
+        class="saved-source"
+        href={source === 'openmeteo' ? OPEN_METEO : creditsUrl(source, city)}
+        target="_blank"
+        rel="noopener noreferrer">{sourceName(source, source)}</a
+      >
     {/if}
   </li>
 {/snippet}
@@ -101,7 +137,7 @@
           <option value={code}>{t(code)}</option>
         {/each}
       </select>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
     </label>
   </div>
   {#if regionMessage}
@@ -125,6 +161,6 @@
 {/if}
 
 {#snippet placeCredit()}
-  <p class="place-credit">{t('cityData')} · <a href={GEONAMES} target="_blank"
-    rel="noopener noreferrer">GeoNames</a></p>
+  <p class="place-credit">{t('cityData')} · <a href={GEONAMES} target="_blank" rel="noopener noreferrer">GeoNames</a></p
+  >
 {/snippet}

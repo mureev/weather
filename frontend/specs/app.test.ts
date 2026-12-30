@@ -34,8 +34,8 @@ test('choose a city and compare readings', async () => {
   query.value = '';
   query.dispatchEvent(new Event('input', { bubbles: true }));
   const celsius = forecast.sources.yandex.current!.temp_c!;
-  const degrees = (value: number) => (value < 0 && Math.round(Math.abs(value)) ? '−' : '') +
-    Math.round(Math.abs(value)) + '°';
+  const degrees = (value: number) =>
+    (value < 0 && Math.round(Math.abs(value)) ? '−' : '') + Math.round(Math.abs(value)) + '°';
   await waitFor(() => click('[data-slug=yoshkar-ola] .nm'));
   const reading = () => document.querySelector('#reading .t')?.textContent;
   await waitFor(() => expect(reading()).toBe(degrees(celsius)));
@@ -50,7 +50,7 @@ test('choose a city and compare readings', async () => {
   click('#btn-units');
   await waitFor(() => click('label:has(#unit-F)'));
   click('#close');
-  await waitFor(() => expect(reading()).toBe(degrees(celsius * 9 / 5 + 32)));
+  await waitFor(() => expect(reading()).toBe(degrees((celsius * 9) / 5 + 32)));
   await waitFor(() => expect(document.querySelector('#screen.open')).toBeNull());
   click('#btn-refresh');
   await waitFor(() => expect(document.querySelector('#refresh-status')?.textContent).toMatch(/Готово|Done/));

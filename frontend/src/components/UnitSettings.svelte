@@ -7,8 +7,16 @@
   <legend>{t('temperature')}</legend>
   <div class="unit-choices">
     {#each ['C', 'F'] as unit}
-      <label><input class="sr" id={'unit-' + unit} type="radio" name="temperature" value={unit}
-        checked={units.temperature === unit}/>°{unit}</label>
+      <label
+        ><input
+          class="sr"
+          id={'unit-' + unit}
+          type="radio"
+          name="temperature"
+          value={unit}
+          checked={units.temperature === unit}
+        />°{unit}</label
+      >
     {/each}
   </div>
 </fieldset>
@@ -16,8 +24,11 @@
   <legend>{t('wind')}</legend>
   <div class="unit-choices">
     {#each Object.keys(WIND_UNITS) as unit}
-      <label><input class="sr" id={'unit-' + unit} type="radio" name="wind" value={unit}
-        checked={units.wind === unit}/>{t(unit)}</label>
+      <label
+        ><input class="sr" id={'unit-' + unit} type="radio" name="wind" value={unit} checked={units.wind === unit} />{t(
+          unit
+        )}</label
+      >
     {/each}
   </div>
 </fieldset>

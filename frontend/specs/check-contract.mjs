@@ -2,10 +2,13 @@ import { readFileSync } from 'node:fs';
 import { Spectral } from '@stoplight/spectral-core';
 import { oas } from '@stoplight/spectral-rulesets';
 
-const schema = JSON.parse(readFileSync(new URL('../../contracts/weather.openapi.json', import.meta.url), 'utf8'), (key, value) => {
-  if (key === '$ref' && !value.startsWith('#/')) throw new Error('Expected a local reference');
-  return value;
-});
+const schema = JSON.parse(
+  readFileSync(new URL('../../contracts/weather.openapi.json', import.meta.url), 'utf8'),
+  (key, value) => {
+    if (key === '$ref' && !value.startsWith('#/')) throw new Error('Expected a local reference');
+    return value;
+  }
+);
 if (schema.openapi !== '3.1.0') throw new Error('Review the rules for the new OpenAPI version');
 const rule = 'oas3-unused-component';
 const spectral = new Spectral();

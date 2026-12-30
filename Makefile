@@ -84,9 +84,11 @@ test-fast: build
 lint:
 	ruff check .
 	npm --prefix frontend run lint
+	npm --prefix frontend run format:check
 
 fmt:
 	ruff check --fix .
+	npm --prefix frontend run format
 
 check: lint typecheck contract-check test
 

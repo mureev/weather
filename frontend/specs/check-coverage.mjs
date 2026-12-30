@@ -3,8 +3,9 @@ import { resolve } from 'node:path';
 
 const files = root => readdirSync(root, { recursive: true }).map(name => root + '/' + name);
 const expected = [
-  ...files('src').filter(path => /\.(ts|js|svelte)$/.test(path) && !path.endsWith('.d.ts') &&
-    path !== 'src/api.generated.ts'),
+  ...files('src').filter(
+    path => /\.(ts|js|svelte)$/.test(path) && !path.endsWith('.d.ts') && path !== 'src/api.generated.ts'
+  ),
   ...files('../static').filter(path => path.endsWith('.js') && path !== '../static/app.js'),
 ];
 const report = JSON.parse(readFileSync('coverage/coverage-final.json', 'utf8'));

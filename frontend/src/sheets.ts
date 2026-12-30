@@ -73,16 +73,18 @@ function pushMs() {
  */
 type Detent = 'large' | 'mid' | 'closed';
 const DETENTS: readonly Detent[] = ['large', 'mid', 'closed'];
-const FLICK = 0.5;                  // px/ms; above this, direction beats position
+const FLICK = 0.5; // px/ms; above this, direction beats position
 let detent: Detent = 'mid';
 let sheetY = 0;
-let drag: { x0: number; y0: number; base: number; last: number; lastT: number;
-  v: number; moved: boolean } | null = null;
+let drag: { x0: number; y0: number; base: number; last: number; lastT: number; v: number; moved: boolean } | null =
+  null;
 
 /** The sheet's own height. `offsetHeight`, not the rect: the rect is measured
  *  after the transform, and every detent is expressed against the untransformed
  *  box. Reading the wrong one makes the detents drift as the sheet moves. */
-function sheetH() { return $('screen').offsetHeight || 1; }
+function sheetH() {
+  return $('screen').offsetHeight || 1;
+}
 
 function detentY(name: Detent) {
   if (name === 'large') return 0;
@@ -90,7 +92,7 @@ function detentY(name: Detent) {
   // Read back from CSS rather than restated -- `--sheet-mid` is the one place
   // the medium detent is written down. Same rule as `--hour-w` and
   // `--push-ms`, and the same test covers it.
-  return sheetH() * (parseFloat(cssVar('--sheet-mid')) || 38) / 100;
+  return (sheetH() * (parseFloat(cssVar('--sheet-mid')) || 38)) / 100;
 }
 
 function setSheet(y: number) {
@@ -120,7 +122,10 @@ function goDetent(name: Detent) {
   // edge swipe, a tap on the scrim and a flick down all end up here, and here
   // it is always `history.back()`. Two dismissal paths is how a screen gets
   // left in the history stack.
-  if (name === 'closed') { pop(); return; }
+  if (name === 'closed') {
+    pop();
+    return;
+  }
   detent = name;
   $('screen').dataset.detent = name;
   $('sheet-grab').setAttribute('aria-expanded', String(name === 'large'));
@@ -144,8 +149,7 @@ function onDragStart(e: TouchEvent) {
   const onBar = e.target instanceof Element && !!e.target.closest('.navbar');
   if (!onBar && detent !== 'mid' && body.scrollTop > 0) return;
   const t = e.touches[0];
-  drag = { x0: t.clientX, y0: t.clientY, base: sheetY,
-           last: t.clientY, lastT: e.timeStamp, v: 0, moved: false };
+  drag = { x0: t.clientX, y0: t.clientY, base: sheetY, last: t.clientY, lastT: e.timeStamp, v: 0, moved: false };
 }
 
 /** Does this gesture belong to the sheet, or to something inside it?
@@ -178,13 +182,16 @@ function onDragMove(e: TouchEvent) {
   if (!drag.moved) {
     const dx = Math.abs(t.clientX - drag.x0);
     if (Math.abs(dy) < 6 && dx < 6) return;
-    if (!dragBelongsToSheet(dy, dx, drag.base <= 0)) { drag = null; return; }
+    if (!dragBelongsToSheet(dy, dx, drag.base <= 0)) {
+      drag = null;
+      return;
+    }
     drag.moved = true;
     dragging(true);
   }
   if (e.cancelable) e.preventDefault();
   const dt = e.timeStamp - drag.lastT;
-  if (dt > 0) drag.v = (t.clientY - drag.last) / dt;   // px/ms, + is downward
+  if (dt > 0) drag.v = (t.clientY - drag.last) / dt; // px/ms, + is downward
   drag.last = t.clientY;
   drag.lastT = e.timeStamp;
   // No overscroll upwards: the sheet's bottom is the bottom of the viewport,
@@ -203,8 +210,7 @@ function onDragEnd() {
     const i = DETENTS.indexOf(detent) + (d.v > 0 ? 1 : -1);
     next = DETENTS[Math.max(0, Math.min(DETENTS.length - 1, i))];
   } else {
-    next = DETENTS.reduce((best, n) =>
-      Math.abs(detentY(n) - sheetY) < Math.abs(detentY(best) - sheetY) ? n : best);
+    next = DETENTS.reduce((best, n) => (Math.abs(detentY(n) - sheetY) < Math.abs(detentY(best) - sheetY) ? n : best));
   }
   goDetent(next);
 }
@@ -236,8 +242,7 @@ function openScreen(name: ScreenName, arg?: string) {
   spec.draw(body);
   observeHours();
   body.scrollTop = at;
-  restoreForecastPosition(body, position,
-    spec.positionKey || name);
+  restoreForecastPosition(body, position, spec.positionKey || name);
   if (already) return true;
 
   sheetOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -253,8 +258,7 @@ function openScreen(name: ScreenName, arg?: string) {
   dragging(false);
   const guide = body.querySelector('.install-guide');
   const visibleAtMid = body.clientHeight - detentY('mid') - $('sheetfade').offsetHeight;
-  const needsRoom = guide && guide.getBoundingClientRect().bottom
-    - body.getBoundingClientRect().top > visibleAtMid;
+  const needsRoom = guide && guide.getBoundingClientRect().bottom - body.getBoundingClientRect().top > visibleAtMid;
   goDetent(name === 'place' || name === 'units' || needsRoom ? 'large' : 'mid');
   document.querySelector<HTMLElement>('.wrap')!.inert = true;
   // Pin the page underneath -- `overflow: hidden` on the root, which changes
@@ -276,10 +280,12 @@ function closeScreen() {
   document.querySelector<HTMLElement>('.wrap')!.inert = false;
   // Nothing to restore: the document never moved.
   document.documentElement.classList.remove('locked');
-  const focus = sheetOpener?.isConnected ? sheetOpener : current?.name === 'day'
-    ? document.querySelector(`#content [data-day="${CSS.escape(current.arg || '')}"]`)
-      || document.querySelector('#content .src.sel')
-    : null;
+  const focus = sheetOpener?.isConnected
+    ? sheetOpener
+    : current?.name === 'day'
+      ? document.querySelector(`#content [data-day="${CSS.escape(current.arg || '')}"]`) ||
+        document.querySelector('#content .src.sel')
+      : null;
   if (focus instanceof HTMLElement) focus.focus({ preventScroll: true });
   current = null;
   // Emptied only after it has finished sliding out, or the screen goes blank
@@ -312,20 +318,25 @@ function pop() {
 }
 
 function handleDialogKeys(event: KeyboardEvent, dismiss: () => void) {
-  if (event.key === 'Escape') { event.preventDefault(); dismiss(); return; }
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    dismiss();
+    return;
+  }
   if (event.key !== 'Tab' || !(event.currentTarget instanceof HTMLElement)) return;
-  const controls = [...event.currentTarget.querySelectorAll<HTMLElement>(
-    'button:enabled,input:enabled,select:enabled,a[href],summary,[tabindex="0"]')]
-    .filter((element) => element.getClientRects().length && !element.closest('[inert],[hidden]'));
+  const controls = [
+    ...event.currentTarget.querySelectorAll<HTMLElement>(
+      'button:enabled,input:enabled,select:enabled,a[href],summary,[tabindex="0"]'
+    ),
+  ].filter(element => element.getClientRects().length && !element.closest('[inert],[hidden]'));
   if (!controls.length) return;
-  const index = controls.findIndex((control) => control === document.activeElement);
-  const next = event.shiftKey ? (index <= 0 ? controls.length - 1 : index - 1)
-    : (index + 1) % controls.length;
+  const index = controls.findIndex(control => control === document.activeElement);
+  const next = event.shiftKey ? (index <= 0 ? controls.length - 1 : index - 1) : (index + 1) % controls.length;
   event.preventDefault();
   controls[next].focus();
 }
 
-window.addEventListener('popstate', (e) => {
+window.addEventListener('popstate', e => {
   dismissing = false;
   const name = e.state?.yw;
   if (name !== 'place' && name !== 'day' && name !== 'install') {
@@ -335,7 +346,6 @@ window.addEventListener('popstate', (e) => {
   const arg = typeof e.state.arg === 'string' ? e.state.arg : undefined;
   if (!current || current.name !== name || current.arg !== arg) openScreen(name, arg);
 });
-
 
 export function bindSheets(render: ScreenRenderer, onClose: (name: ScreenName) => void) {
   describeScreen = render;
@@ -351,9 +361,13 @@ export function bindSheets(render: ScreenRenderer, onClose: (name: ScreenName) =
   $('btn-place').addEventListener('click', () => push('place'));
   $('close').addEventListener('click', pop);
   $('sheet-grab').addEventListener('click', () => goDetent(detent === 'mid' ? 'large' : 'mid'));
-  $('screen').addEventListener('wheel', (e) => {
-    if (detent === 'mid' && e.deltaY > Math.abs(e.deltaX)) goDetent('large');
-  }, { passive: true });
+  $('screen').addEventListener(
+    'wheel',
+    e => {
+      if (detent === 'mid' && e.deltaY > Math.abs(e.deltaX)) goDetent('large');
+    },
+    { passive: true }
+  );
   // Tapping the dimmed page dismisses, the way iOS's dimming view does.
   $('scrim').addEventListener('click', pop);
   // Vertical only, and only while a sheet is up -- see the block above
@@ -367,17 +381,22 @@ export function bindSheets(render: ScreenRenderer, onClose: (name: ScreenName) =
   // Rotating the phone changes the sheet's height, and every detent is a
   // fraction of it. Without this the sheet keeps yesterday's offset and sits
   // at no detent at all.
-  $('screen').addEventListener('focusin', (e) => {
+  $('screen').addEventListener('focusin', e => {
     if (!(e.target instanceof HTMLElement)) return;
     const body = $('screen-body');
-    if (detent === 'mid' && body.contains(e.target) && (e.target.id === 'q'
-        || body.scrollTop > 0 || e.target.getBoundingClientRect().bottom > innerHeight - 20)) {
+    if (
+      detent === 'mid' &&
+      body.contains(e.target) &&
+      (e.target.id === 'q' || body.scrollTop > 0 || e.target.getBoundingClientRect().bottom > innerHeight - 20)
+    ) {
       goDetent('large');
     }
   });
 
-  window.addEventListener('resize', () => { if (current) goDetent(detent); });
-  $('screen').addEventListener('keydown', (event) => handleDialogKeys(event, pop));
+  window.addEventListener('resize', () => {
+    if (current) goDetent(detent);
+  });
+  $('screen').addEventListener('keydown', event => handleDialogKeys(event, pop));
 }
 
 export { dragging, dragBelongsToSheet, goDetent, openScreen, pop, push, pushMs, setSheet, sheetH };
