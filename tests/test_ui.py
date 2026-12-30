@@ -3773,3 +3773,102 @@ class TestTheEnglishScreen:
         assert len(used) > 40, "found too few t('...') calls: the pattern is stale"
         defined = set(english.evaluate("Object.keys(STR)"))
         assert used <= defined, f"t() keys with no entry: {sorted(used - defined)}"
+
+
+def test_openmeteo_reading_expires_before_the_download(browser, server):
+    ctx = browser.new_context(locale="ru-RU", service_workers="block")
+    try:
+        pg = _resume_forecast(ctx.new_page())
+        pg.clock.install(time=FIXTURE_NOW)
+        pg.goto(server, wait_until="networkidle")
+        pg.clock.pause_at(FIXTURE_NOW + dt.timedelta(seconds=5))
+        pg.evaluate("""() => {
+            const d = state.data;
+            chooseSource('openmeteo');
+            const view = d.sources.openmeteo;
+            view.current.observed_epoch = Date.now() / 1000 - 3599;
+            view.current.icon = 'rain';
+            view.hourly = [{at: Date.now() / 1000 + 3600, time:'18:32', icon:'snow'}];
+            render(d);
+        }""")
+        assert pg.locator(".hero-precip").inner_text() == "Сейчас дождь"
+        requests = []
+        pg.on("request", lambda r: requests.append(r.url) if "/api/weather" in r.url else None)
+        pg.locator("#btn-refresh").focus()
+        pg.clock.fast_forward(31_000)
+        assert pg.locator("#badge.stale").inner_text() == "устарело"
+        assert pg.locator(".hero-precip").inner_text() == "Снег с 18:32"
+        assert pg.locator("#btn-refresh:focus").count() == 1
+        pg.locator("#content [data-src=yandex]").click()
+        assert pg.locator("#badge.stale").count() == 0
+        pg.locator("#content [data-src=openmeteo]").click()
+        assert pg.locator("#badge.stale").count() == 1
+        assert requests == []
+        forecast = pg.evaluate("structuredClone(state.data)")
+        ctx.route("**/api/weather*", lambda r: _json(r, forecast))
+        pg.locator("#btn-refresh").click()
+        pg.get_by_text(re.compile(r"^Не удалось обновить · \d+ с$")).wait_for(timeout=4000)
+        assert pg.locator("#stamp").inner_text().startswith("Данные на ")
+    finally:
+        ctx.close()
+
+
+def test_saved_reading_time_survives_reload_and_old_storage(browser, server):
+    ctx = browser.new_context(locale="en-US", service_workers="block")
+    try:
+        pg = ctx.new_page()
+        pg.clock.install(time=FIXTURE_NOW)
+        pg.goto(server, wait_until="networkidle")
+        pg.get_by_role("button", name="Save Tokyo", exact=True).click()
+        pg.locator("#refresh-cities").click()
+        pg.get_by_text("Cities updated 1 of 1").wait_for()
+        saved = pg.locator("[data-saved] time")
+        stamp = saved.get_attribute("datetime")
+        old = pg.evaluate("""() => {
+            const readings = JSON.parse(localStorage.getItem('yw.savedReadings'));
+            const entry = Object.values(readings)[0];
+            const observed = entry.observed;
+            delete entry.observed;
+            localStorage.setItem('yw.savedReadings', JSON.stringify(readings));
+            return observed;
+        }""")
+        assert isinstance(old, int)
+        pg.reload(wait_until="networkidle")
+        assert "out of date" in saved.inner_text()
+        assert saved.get_attribute("datetime") == stamp
+        pg.locator("#refresh-cities").click()
+        pg.get_by_text("Cities updated 1 of 1").wait_for()
+        assert "out of date" not in saved.inner_text()
+        def old_reading(route):
+            forecast = route.fetch().json()
+            assert forecast["selected"] == "openmeteo"
+            forecast["sources"]["openmeteo"]["current"]["observed_epoch"] = int(FIXTURE_NOW.timestamp()) - 3600
+            _json(route, forecast)
+
+        ctx.route("**/api/weather*", old_reading)
+        pg.locator("#refresh-cities").click()
+        pg.get_by_text("Cities updated 0 of 1").wait_for(timeout=4000)
+        assert "out of date" in saved.inner_text()
+        assert saved.get_attribute("datetime") == stamp
+    finally:
+        ctx.close()
+
+def test_online_during_manual_refresh_does_not_retry_an_old_reading(quiet):
+    _, pg = quiet
+    pg.evaluate("""() => {
+        chooseSource('openmeteo');
+        window.calls = 0;
+        const forecast = structuredClone(state.data);
+        forecast.sources.openmeteo.current.observed_epoch = Date.now() / 1000 - 3600;
+        const real = window.fetch;
+        window.fetch = (input, options) => {
+            if (!options?.headers?.['X-Weather-Refresh']) return real(input, options);
+            if (++calls === 1) window.dispatchEvent(new Event('online'));
+            return Promise.resolve(Response.json(forecast));
+        };
+    }""")
+    pg.locator("#btn-refresh").click()
+    pg.locator('#btn-refresh:not([aria-disabled])').wait_for()
+    assert pg.evaluate("calls") == 1
+    assert "Не удалось обновить" in pg.locator("#refresh-status").inner_text()
+    assert pg.locator("#badge.stale").count() == 1

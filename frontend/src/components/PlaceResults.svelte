@@ -2,7 +2,7 @@
   import type { PlaceChoice, Region } from '../api';
   import type { createPlaceResults } from '../place-results.svelte';
   import { creditsUrl, GEONAMES, OPEN_METEO, sourceName } from '../source-credits';
-  import { outOfDate } from '../forecast';
+  import { outOfDate, readingExpired } from '../forecast';
   import { units } from '../storage';
   import Icon from './Icon.svelte';
   import { EN, LOCALE, fmtT, placeName, t, tf } from '../locale';
@@ -38,7 +38,7 @@
     data-capital={kind === 'capital' ? key : undefined} data-slug={kind === 'slug' ? key : undefined}>
     <button class="nm" aria-current={selected ? 'true' : undefined}>{@render rowContent(city)}
       {#if reading}
-        {@const stale = outOfDate(reading.at, reading.stale)}
+        {@const stale = outOfDate(reading.at, reading.stale) || readingExpired(reading.source, reading.observed)}
         <span class="city-reading">
           <span>{#if reading.icon}<Icon name={reading.icon}/>{/if}{fmtT(reading.temp)}{units.temperature}</span>
           <time datetime={reading.at}>{stale ? t('stale') + ' · ' : ''}{tf('updated', updatedAt(reading.at))}</time>

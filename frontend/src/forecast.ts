@@ -86,10 +86,23 @@ export function outOfDate(at: string | undefined, stale = false, now = forecastN
   return stale || now - Date.parse(at || '') >= 3600000;
 }
 
+// Only Open-Meteo uses this window. Other providers may report an
+// earlier forecast hour or an observation with a different validity period.
+export function readingExpired(source?: SourceKey, epoch?: number | null, now = forecastNow()) {
+  if (source !== 'openmeteo') return false;
+  const age = now - (epoch ?? NaN) * 1000;
+  return !Number.isInteger(epoch) || age < -300000 || age >= 3600000;
+}
+
+export function forecastExpired(data: Partial<Forecast>, view?: ForecastSource | null, now = forecastNow()) {
+  return outOfDate(data.fetched_at, data.health?.status === 'stale', now)
+    || readingExpired(view?.key, view?.current?.observed_epoch, now);
+}
+
 function precipitationMessage(view: ForecastSource, data: Forecast): Precipitation | null {
   const now = forecastNow();
   const fetched = Date.parse(data.fetched_at);
-  const fresh = now >= fetched && !outOfDate(data.fetched_at, data.health?.status === 'stale', now);
+  const fresh = now >= fetched && !forecastExpired(data, view, now);
   // The report only contains local clock times. Anchor the interval to the
   // report's minute so both ends retain the right date across midnight.
   const tz = data.place?.tz || undefined;
