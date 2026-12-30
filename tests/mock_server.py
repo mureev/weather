@@ -110,8 +110,17 @@ async def _gm_fetch(_client, url, **_kw):
 # follow a diurnal curve rather than `h % 5`, because the validator rejects a
 # series that steps more than 8° between adjacent hours and a sawtooth is
 # indistinguishable from the row misalignment that check exists to catch.
+from app import sun as _sun  # noqa: E402
+
+_at = dt.datetime.fromisoformat(os.environ["YW_NOW"]) if os.environ.get("YW_NOW") else None
+if not os.environ.get("YW_TODAY") and _at is None:
+    recording = FIX.with_name("mf-current.html").read_text(encoding="utf-8")
+    match = re.search(r'current-time"[^>]*timestamp="([0-9]+)"', recording)
+    if not match:
+        raise ValueError("Missing recording time")
+    _at = dt.datetime.fromtimestamp(int(match[1]), dt.UTC)
 TODAY = (dt.date.fromisoformat(os.environ["YW_TODAY"])
-         if os.environ.get("YW_TODAY") else service.local_now("Europe/Moscow").date())
+         if os.environ.get("YW_TODAY") else _at.astimezone(_sun.zone("Europe/Moscow")).date())
 
 # The synthetic series starts on **the pinned day**, not on a date typed here.
 # It used to be a literal `dt.date(2026, 8, 13)` beside a `TODAY` that moves,
@@ -122,43 +131,20 @@ TODAY = (dt.date.fromisoformat(os.environ["YW_TODAY"])
 # show rather than an error.
 _DAY0 = TODAY
 
-if os.environ.get("YW_TODAY"):
-    # The app's own clock, moved to the fixtures' day along with everything
-    # else. Without this the service computes "how many days from today is the
-    # 4th of August" against a real calendar, gets a negative offset for a date
-    # the payload is full of, and declines to fetch the per-day page at all --
-    # which looks exactly like a source that has stopped publishing one.
-    #
-    # `local_now` is the single place the app asks what time it is, which is
-    # what makes this one line instead of a sweep. Invariant 11 keeps it that
-    # way: parsers take `today=`, and only the argument's default may read a
-    # clock.
-    # Patched in both places, and that is not belt and braces: `service.py`
-    # does `from .sun import local_now`, so the name it calls was bound at
-    # import and rebinding only `sun.local_now` leaves the caller on the real
-    # clock. Half-patching this is worse than not patching it -- the two halves
-    # of the app then disagree about what day it is.
-    from app import service as _service
-    from app import sun as _sun
-    _real_now = _sun.local_now
+# Both modules bind local_now at import. Pin the instant across all city zones.
+_real_now = _sun.local_now
 
-    # `YW_NOW` pins the instant, not only the day. Pinning the day alone kept
-    # the machine's time of day, so the night flag -- and with it the sky in
-    # the README's screenshots -- depended on when somebody ran the harness,
-    # while the browser beside it was frozen at the fixtures' 21:15 (§28).
-    _at = (dt.datetime.fromisoformat(os.environ["YW_NOW"])
-           if os.environ.get("YW_NOW") else None)
 
-    def _pinned_now(tz: str) -> dt.datetime:
-        if _at is not None:
-            return _at.astimezone(_sun.zone(tz))
-        # Pin the date once in the recording's zone, even across UTC midnight.
-        local = _real_now("Europe/Moscow")
-        pinned = local.replace(year=TODAY.year, month=TODAY.month, day=TODAY.day)
-        return pinned.astimezone(_sun.zone(tz))
+def _pinned_now(tz: str) -> dt.datetime:
+    if _at is not None:
+        return _at.astimezone(_sun.zone(tz))
+    local = _real_now("Europe/Moscow")
+    pinned = local.replace(year=TODAY.year, month=TODAY.month, day=TODAY.day)
+    return pinned.astimezone(_sun.zone(tz))
 
-    _sun.local_now = _pinned_now
-    _service.local_now = _pinned_now
+
+_sun.local_now = _pinned_now
+service.local_now = _pinned_now
 _HOURS = 24 * 10
 
 # The stand-in's temperature follows the recording, as its dates do (`_DAY0`)

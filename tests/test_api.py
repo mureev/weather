@@ -24,13 +24,14 @@ from app import routing, service, sun
 from app.contract import Forecast, QueryError, SearchQuota, SearchResults, Source
 from app.main import app
 from app.sources import gismeteo, openmeteo, yandex_html
-from tests.test_extract import NOW_C, RECORDED
+from tests.test_extract import HTML, NOW_C, _page_clock
 
 # The stub agrees with the fixture rather than with a number typed in July.
 # `NOW_C` is read straight out of the recorded page; the 0.6 is the *gap*,
 # which is what the divergence assertions are actually about.
 OM_NOW = round(NOW_C - 0.6, 1)
-STAMP = f"{RECORDED.isoformat()}T22:00"
+RECORDED = _page_clock(HTML).date()
+STAMP = _page_clock(HTML).strftime("%Y-%m-%dT%H:%M")
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -505,8 +506,14 @@ class TestForceTakesTheToken:
 
     def test_fetch_time_stays_with_the_cached_forecast_across_local_midnight(self, client_, asked, monkeypatch):
         now = dt.datetime.combine(RECORDED, dt.time(20, 59), dt.UTC)
+
+        async def live_grid(*args):
+            return {"current": {"time": now.isoformat(), "temperature_2m": OM_NOW}}
+
+        monkeypatch.setattr(openmeteo, "fetch", live_grid)
         monkeypatch.setattr(service, "local_now", lambda tz: now.astimezone(sun.zone(tz)))
         first = client_.get("/weather/api/weather").json()
+        assert first["health"]["status"] != "down"
         assert first["fetched_at"] == now.isoformat(timespec="seconds")
         count = len(asked)
         assert count > 0
@@ -650,7 +657,7 @@ class TestDegradation:
         assert r.json()["health"]["status"] == "down"
 
     def test_wide_divergence_no_longer_overrides_the_selection(
-            self, request, monkeypatch):
+            self, request, monkeypatch, client_):
         """Deliberate behaviour change from the two-source design.
 
         Back when you could only see one number, a 28° disagreement caused the
@@ -715,7 +722,7 @@ class TestDegradation:
         assert ya["available"] is False and ya["reason"] == "другой город"
 
     def test_one_unreadable_hour_label_does_not_500_the_app(
-            self, request, monkeypatch):
+            self, request, monkeypatch, client_):
         """«24:00» parses as an hour; the night-icon pass ran `dt.time(24, 0)`
         on every serve, over the cached payload, and took every source down
         with it (and /api/health, while there was one)."""
@@ -760,7 +767,7 @@ class TestDegradation:
         assert d["sources"]["yandex"]["reason"] == "не прочиталось"
         assert any("55841" in x for x in d["sources"]["yandex"]["detail"])
 
-    def test_stale_cache_beats_nothing(self, request, monkeypatch):
+    def test_stale_cache_beats_nothing(self, request, monkeypatch, client_):
         raw = (request.path.parent / "fixtures" / "current.html").read_text(
             encoding="utf-8", errors="replace")
 
@@ -1610,3 +1617,45 @@ def test_old_global_reading_yields_to_another_source_or_a_marked_cache(client_, 
     assert other["health"]["status"] == "degraded"
     assert not other["sources"]["openmeteo"]["available"]
     assert "current" not in other["sources"]["openmeteo"]
+
+
+def test_shifted_page_yields_to_fresh_reading(client_, monkeypatch):
+    original = service._yandex
+
+    async def delayed(*args):
+        page, error = await original(*args)
+        page.first_hour -= 10800
+        page.generated_at -= 10800
+        return page, error
+
+    monkeypatch.setattr(service, "_yandex", delayed)
+    response = client_.get("/weather/api/weather")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["selected"] == "openmeteo"
+    assert data["sources"]["yandex"]["reason"] == "неверное время"
+    assert "generated_at" not in data["sources"]["yandex"]
+
+
+def test_shifted_page_cannot_replace_saved_forecast(client_, monkeypatch):
+    url = "/weather/api/weather"
+    first = client_.get(url).json()
+    assert first["selected"] == "yandex"
+    original = service._yandex
+
+    async def delayed(*args):
+        page, error = await original(*args)
+        page.first_hour -= 10800
+        page.generated_at -= 10800
+        return page, error
+
+    async def unavailable(*args):
+        return {}
+
+    monkeypatch.setattr(service, "_yandex", delayed)
+    monkeypatch.setattr(openmeteo, "fetch", unavailable)
+    monkeypatch.setattr(service._cache, "get_fresh", lambda key: None)
+    saved = client_.get(url).json()
+    assert saved["health"]["status"] == "stale"
+    assert saved["sources"] == first["sources"]
+    assert saved["fetched_at"] == first["fetched_at"]

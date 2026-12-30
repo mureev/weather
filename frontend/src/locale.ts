@@ -198,6 +198,7 @@ const cond = (x?: { icon?: string | null; condition?: string | null } | null) =>
 // The server's own words, Russian in, English out; the rest stays as said.
 const RU_EN: Record<string, string> = { 'Яндекс': 'Yandex', 'утро': 'morning', 'день': 'afternoon',
   'вечер': 'evening', 'ночь': 'night', 'нет данных': 'no data',
+  'неверное время': 'invalid time', 'Не удалось проверить время данных': 'Could not verify the reading time',
   'не прочиталось': 'unreadable', 'заблокирован': 'blocked', 'не найдено': 'not found',
   'слишком часто': 'too many requests', 'сбой источника': 'source error',
   'недоступен': 'unavailable', 'нет ответа': 'no answer', 'другой город': 'wrong place',

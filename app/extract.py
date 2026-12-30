@@ -285,12 +285,40 @@ def check_identity(ident: Identity, *, expect_slug: str | None = None,
 
 @dataclass
 class Extracted:
+    generated_at: int | None = None
+    first_hour: int | None = None
     current: Current | None = None
     hourly: list[Hour] = field(default_factory=list)
     daily: list[Day] = field(default_factory=list)
     nowcast: str | None = None
     ident: Identity = field(default_factory=Identity)
     provenance: dict[str, int] = field(default_factory=dict)
+
+
+def _page_times(doc: Any, stream: str) -> tuple[int | None, int | None]:
+    """Two page clocks. Neither is the timestamp of the temperature."""
+    # Do not silently use the second hour if the first is unreadable.
+    first = doc.xpath('(//*[contains(@class,"AppHourlyItem_container")])[1]')
+    start = _hour_time(first[0]) if first else None
+    steps = re.findall(r'"nowcastStep"\s*:\s*(\{[^{}]*\})', stream)
+    if len(steps) != 1:
+        return None, start
+    try:
+        generated = json.loads(steps[0]).get("genTime")
+    except ValueError:
+        return None, start
+    return (generated if type(generated) is int else None), start
+
+
+def _hour_time(item: Any) -> int | None:
+    stamp = item.find(".//time[@datetime]")
+    if stamp is None:
+        return None
+    try:
+        when = dt.datetime.fromisoformat(stamp.get("datetime"))
+        return int(when.timestamp()) if when.tzinfo is not None else None
+    except (ValueError, OverflowError, OSError):
+        return None
 
 
 def parse(html_text: str, *, today: dt.date | None = None) -> Extracted:
@@ -310,6 +338,7 @@ def parse(html_text: str, *, today: dt.date | None = None) -> Extracted:
     out.current = cur
     out.provenance.update(prov)
 
+    out.generated_at, out.first_hour = _page_times(doc, stream)
     out.nowcast = _nowcast(doc)
     out.daily, dprov = _days(doc, today=today or dt.date.today())
     out.provenance.update(dprov)
@@ -733,15 +762,7 @@ def _hours(doc: Any) -> tuple[list[Hour], dict[str, int]]:
             h = _hour_from_dom(it)
         if h is None or h.time in seen:
             continue
-        stamp = it.find(".//time[@datetime]")
-        if stamp is not None:
-            try:
-                when = dt.datetime.fromisoformat(stamp.get("datetime"))
-            except ValueError:
-                pass
-            else:
-                if when.tzinfo is not None:
-                    h.at = int(when.timestamp())
+        h.at = _hour_time(it)
         seen.add(h.time)
         out.append(h)
     if not out:

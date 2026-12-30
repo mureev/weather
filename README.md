@@ -56,7 +56,7 @@ npm --prefix frontend ci --ignore-scripts
 make mock
 ```
 
-The fixture server runs offline. Choose a city in the picker. Try `YW_MOCK=degraded make mock` and choose a city under More cities to see how the app handles a failed forecast source.
+The fixture server runs offline at the time of the recording. Your browser may flag the saved readings as old. Choose a city in the picker. Try `YW_MOCK=degraded make mock` and choose a city under More cities to see how the app handles a failed forecast source.
 
 For the full checks, install Chromium with `python -m playwright install chromium`
 and run `make check`. The journey tests use local ports 18140–18142 and run axe
