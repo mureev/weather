@@ -5,6 +5,7 @@ import re
 import shutil
 import sys
 from collections import Counter
+from html.parser import HTMLParser
 from pathlib import Path
 
 
@@ -58,13 +59,37 @@ def prepare(tree, destination):
             out.write(body)
 
 
+class ScriptParser(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.blocks = []
+        self.active = False
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "script":
+            self.active = True
+            self.blocks.append("")
+
+    def handle_data(self, data):
+        if self.active:
+            self.blocks[-1] += data
+
+    def handle_endtag(self, tag):
+        if tag == "script":
+            if not self.active:
+                raise ValueError("unmatched Svelte script end")
+            self.active = False
+
+
 def scripts_in(tree):
-    # Semgrep CE needs standalone script files. Keep each block separate in
-    # the disposable source tree and reject unpaired or unhandled tags.
+    # Semgrep CE needs standalone script files. Reject skipped or unpaired tags.
     for component in tree.rglob("*.svelte"):
         source = component.read_text()
-        scripts = re.findall(r"<script\b[^>]*>(.*?)</script\s*>", source, re.I | re.S)
-        if len(re.findall(r"</?script\b", source, re.I)) != 2 * len(scripts):
+        parser = ScriptParser()
+        parser.feed(source)
+        parser.close()
+        scripts = parser.blocks
+        if parser.active or len(re.findall(r"</?script\b", source, re.I)) != 2 * len(scripts):
             raise ValueError("incomplete Svelte script")
         for index, body in enumerate(scripts):
             if body.strip():

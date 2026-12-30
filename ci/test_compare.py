@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from compare import compare, prepare
+from compare import compare, prepare, scripts_in
 
 
 class Comparison(unittest.TestCase):
@@ -130,3 +130,10 @@ class Comparison(unittest.TestCase):
             self.write(side + "-Trivy", {"Results": self.targets})
         (self.reports.parent / "merge/requirements.lock").write_text("app==2\ndemo==1\n")
         self.assertEqual(compare(self.reports), 1)
+
+    def test_quoted_attribute_and_script_body(self):
+        tree = self.reports.parent / "merge"
+        (tree / "Widget.svelte").write_text(
+            '<script data-label="a > b">if (a < b) f()</script>'
+        )
+        self.assertEqual([body for _, body in scripts_in(tree)], ["if (a < b) f()"])
