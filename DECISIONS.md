@@ -2073,6 +2073,10 @@ kept, and the one earlier choice worth revisiting: the HTTP client.
 **What came in for the tests.** The image's one change, of HTTP client, is
 further down.
 
+- `jsonschema`, for checking actual HTTP bodies against the exported OpenAPI
+  schemas without converting strings into numbers. An empty `referencing`
+  registry prevents external schema requests. Remove both if the existing
+  test client gains equivalent validation without type coercion.
 - `httpx2`, for Starlette's TestClient. From Starlette 1.7 it prefers httpx2
   and warns on every run that falls back to httpx -- a warning
   `ignore::DeprecationWarning` never hid, because Starlette issues it as a

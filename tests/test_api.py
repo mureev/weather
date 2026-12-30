@@ -9,8 +9,10 @@ fails on a train.
 import dataclasses
 import datetime as dt
 import gzip
+import json
 import re
 import urllib.error
+import urllib.request
 from pathlib import Path
 from typing import get_args
 
@@ -62,7 +64,7 @@ def client_(request, monkeypatch):
         # -- correctly -- so the stub restamps it, otherwise every test here
         # would exercise that rejection instead of the feature.
         page_day = re.search(r'dateTime="(\d{4}-\d\d-\d\d)T', day_page).group(1)
-        want = RECORDED + dt.timedelta(days=int(m.group(1)))
+        want = service.local_now("Europe/Moscow").date() + dt.timedelta(days=int(m.group(1)))
         return day_page.replace(f"{page_day}T", f"{want.isoformat()}T")
 
     async def fake_om(_client, _place):
@@ -104,6 +106,115 @@ def with_debug_token(monkeypatch, token: str = "s3cret-for-tests") -> dict[str, 
     monkeypatch.setattr(main, "settings",
                         dataclasses.replace(main.settings, debug_token=token))
     return {"X-Debug-Token": token}
+
+
+def _validate_response(response, spec, schema):
+    from jsonschema import Draft202012Validator
+    from referencing import Registry
+
+    for name, header in spec.get("headers", {}).items():
+        if header.get("required"):
+            raw = response.headers.get(name, "")
+            assert re.fullmatch(r"[0-9]+", raw), name
+            assert int(raw) == header["example"]
+            Draft202012Validator(header["schema"], registry=Registry()).validate(int(raw))
+    if "content" not in spec:
+        assert response.content == b""
+        assert "content-type" not in response.headers
+        return
+    assert response.headers["content-type"].split(";")[0] == "application/json"
+    media = spec["content"]["application/json"]
+    # Resolve component references in the pinned document. Never request a
+    # remote schema or coerce the wire value through the service's own model.
+    validator = Draft202012Validator({**media["schema"], "components": schema["components"]},
+                                       registry=Registry())
+    validator.validate(media["example"])
+    validator.validate(response.json())
+
+
+SCHEMA = json.loads((ROOT / "contracts/weather.openapi.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("path,status", [
+    (path, int(code)) for path, item in SCHEMA["paths"].items() for code in item["get"]["responses"]
+])
+def test_browser_response_matches_openapi_example(client_, monkeypatch, path, status):
+    from app.sources import geocode
+
+    spec = SCHEMA["paths"][path]["get"]["responses"][str(status)]
+    params = spec["x-example-query"]
+
+    async def unavailable(*args, **kwargs):
+        raise RuntimeError("unavailable")
+
+    async def no_observations(*args, **kwargs):
+        return None
+
+    async def no_search(*args, **kwargs):
+        if status == 503:
+            raise geocode.Unavailable()
+        return None
+
+    if path == "/api/weather" and status == 429:
+        monkeypatch.setattr(service, "cold", service.Budget(0, burst=0))
+    if path == "/api/weather" and status == 503:
+        monkeypatch.setattr(yandex_html, "fetch_html", unavailable)
+        monkeypatch.setattr(openmeteo, "fetch", no_observations)
+    if path == "/api/day":
+        instant = dt.datetime(2026, 11, 15, 12, tzinfo=dt.UTC)
+        monkeypatch.setattr(service, "local_now", lambda tz: instant.astimezone(sun.zone(tz)))
+    if path == "/api/day" and status == 503:
+        monkeypatch.setattr(service.yandex_day, "load", unavailable)
+    if path == "/api/search" and status in (429, 503):
+        monkeypatch.setattr(geocode, "search", no_search)
+    response = client_.get("/weather" + path, params=params)
+    assert response.status_code == status
+    _validate_response(response, spec, SCHEMA)
+    if status == 204:
+        return
+    body = response.json()
+    example = spec["content"]["application/json"]["example"]
+    if path == "/api/weather" and status in (200, 429, 503):
+        assert body["health"]["status"] == example["health"]["status"]
+        assert "current" not in body["sources"]["gismeteo"]
+        for key in ("lat", "lon"):
+            assert body["place"][key] == example["place"][key]
+    elif path == "/api/day" and status == 200:
+        assert body["day"]["date"] == example["day"]["date"]
+    elif path == "/api/cities" and status == 200:
+        assert body["default"] == example["default"]
+    elif path == "/api/search" and status == 200:
+        assert body["results"][0]["name_en"] == example["results"][0]["name_en"]
+    else:
+        assert body == example
+
+
+def test_contract_cannot_fetch_external_references(monkeypatch):
+    from httpx2 import Response
+    from referencing.exceptions import Unresolvable
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("contract validation attempted a network request")
+
+    monkeypatch.setattr(urllib.request, "urlopen", unexpected)
+    media = {"schema": {"$ref": "https://example.invalid/schema"}, "example": {}}
+    with pytest.raises(Unresolvable):
+        _validate_response(Response(200, json={}), {"content": {"application/json": media}}, SCHEMA)
+
+
+def test_contract_rejects_bad_wire_types_missing_keys_and_missing_headers():
+    from httpx2 import Response
+    from jsonschema import ValidationError
+
+    spec = SCHEMA["paths"]["/api/weather"]["get"]["responses"]["429"]
+    body = spec["content"]["application/json"]["example"]
+    with pytest.raises(AssertionError, match="Retry-After"):
+        _validate_response(Response(429, json=body), spec, SCHEMA)
+    for invalid in ({**body, "place": {**body["place"], "lat": "42"}},
+                    {k: v for k, v in body.items() if k != "health"},
+                    {**body, "sources": {"gismeteo": {**body["sources"]["gismeteo"], "current": None}}}):
+        with pytest.raises(ValidationError):
+            _validate_response(Response(429, headers={"Retry-After": "60"}, json=invalid), spec, SCHEMA)
 
 
 class TestRequestErrors:
