@@ -60,6 +60,26 @@ even small controls in the composition of the whole screen.
 - **Install offer.** Align the compact row with the plot and daily list. Use the app icon, a clear action and an independent dismissal target. In Safari, keep the guide to three ordered steps with action headings, brief location hints and recognizable Safari symbols. Size the sheet to its content within the available viewport and leave room below the last line for the bottom fade.
 - **Icons.** Keep the two-lobed cloud and flat base, warm sun disc, simple moon and short precipitation marks. Use consistent optical weight at hourly and daily sizes. The install icon uses the sun-and-cloud silhouette against a dusk field. Keep it in sync with the manifest, Apple touch icon and install guide.
 
+## Platform notes for the shell
+
+The first background matches the manifest while the main styles load. Safari
+samples a solid fixed edge for its status area. In an installed app, keep the
+top clear so iOS can draw the clock over the artwork. Use both horizontal
+safe areas in landscape. Keep overscroll on the root canvas.
+
+At medium height the sheet fits four parts of the day. At full height a strip
+of forecast remains visible. Dragging from medium resizes the sheet and dims
+the backdrop continuously. Anchor the fade to the viewport so the last item
+can scroll into view even when the sheet extends below the screen. Match the
+surface below the bottom edge. Align the title with the forecast column and
+keep the three gaps around Close equal.
+
+Use local icons. Keep the illustration decorative and protect text contrast
+over bright areas at the top left and across the footer. For an unavailable
+day, show a readable message. Announce loading separately from the hidden
+skeleton. Label the language switch in the destination language. Place
+diagnostics after the forecast and providers.
+
 ## Artwork and changes
 
 The source artwork lives in [static/scenes](../static/scenes/). Introduce revisions through new asset URLs. Preserve the square WebP sources and check the narrow crop and day-sheet crop. Add art only when the condition reads at card size. Keep locality, language and time in the live text. Use physical details to make the weather recognizable.
