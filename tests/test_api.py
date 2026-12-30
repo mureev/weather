@@ -1739,3 +1739,49 @@ def test_bad_grid_can_fall_back_to_saved_data_or_return_down(client_, monkeypatc
     assert cold.status_code == 503 and cold.json()["health"]["status"] == "down"
     if isinstance(bad, dict):
         assert cold.json()["place"]["tz"] == "Asia/Thimphu"
+
+
+def test_debug_download_preserves_body_without_rendering_or_caching(client_, monkeypatch):
+    body = "<!doctype html><title>Погода</title>\r\n"
+
+    async def recorded(*args):
+        return body
+
+    monkeypatch.setattr(yandex_html, "fetch_html", recorded)
+    headers = with_debug_token(monkeypatch)
+    response = client_.get("/weather/api/debug/raw", headers=headers)
+    assert response.status_code == 200 and response.content == body.encode()
+    assert response.headers["content-type"] == "text/plain; charset=utf-8"
+    assert response.headers["content-disposition"] == 'attachment; filename="current.html"'
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["cache-control"] == "no-store"
+
+
+def test_debug_success_and_failures_are_never_stored(client_, monkeypatch, caplog):
+    base = "/weather/api/debug/"
+    with_debug_token(monkeypatch, "")
+    disabled = client_.get(base + "raw")
+    headers = with_debug_token(monkeypatch)
+    for result, status in (
+        (disabled, 404),
+        (client_.get(base + "raw"), 403),
+        (client_.get(base + "raw?lat=invalid", headers=headers), 400),
+        (client_.get(base + "selftest", headers=headers), 200),
+        (client_.post(base + "flush", headers=headers), 200),
+    ):
+        assert result.status_code == status
+        assert result.headers["cache-control"] == "no-store"
+
+    async def failed(*args):
+        raise RuntimeError("private-message")
+
+    monkeypatch.setattr(yandex_html, "fetch_html", failed)
+    result = client_.get(base + "raw", headers=headers)
+    assert result.status_code == 500 and result.headers["cache-control"] == "no-store"
+    assert "private-message" not in result.text + caplog.text
+
+
+def test_short_failure_messages_are_not_public_reasons():
+    assert service._reason("private-message") == "недоступен"
+    for reason in ("нет города", "нет подключения"):
+        assert service._reason(reason) == reason

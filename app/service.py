@@ -510,7 +510,7 @@ def _reason(error: str | None) -> str:
         return "другой город"
     if "нет данных" in error:
         return "нет города"
-    return error if len(error) < 22 else "недоступен"
+    return error if error in ("нет города", "нет подключения") else "недоступен"
 
 
 def _view_from_openmeteo(raw, now: dt.datetime, tz: str = "UTC") -> SourceView:

@@ -149,7 +149,9 @@ address and request target before formatting. It reports provider failures
 by stage and exception class and stops HTTP transport logs from propagating.
 Recheck the formatter and logger names on server and HTTP client upgrades.
 Reverse proxies and upstream providers have their own logging policies.
-Treat token-protected diagnostics as sensitive.
+Treat token-protected diagnostics as sensitive. Debug responses use
+`no-store`. The raw recording downloads as a plain-text attachment.
+Use the fixture command to save it without rendering provider HTML.
 
 The bundled [directory](../app/capitals.json) is adapted from the
 [GeoNames cities15000 and alternate names exports](https://download.geonames.org/export/dump/)

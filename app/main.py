@@ -107,7 +107,16 @@ CSP = (
 
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
-    resp: Response = await call_next(request)
+    diagnostic = request.url.path.startswith(f"{BASE}/api/debug/")
+    try:
+        resp: Response = await call_next(request)
+    except Exception as error:
+        if not diagnostic:
+            raise
+        log.error("diagnostic failed: %s", type(error).__name__)
+        resp = JSONResponse({"detail": "Diagnostic unavailable"}, status_code=500)
+    if diagnostic:
+        resp.headers["Cache-Control"] = "no-store"
     resp.headers["Content-Security-Policy"] = CSP
     resp.headers["Referrer-Policy"] = "no-referrer"
     resp.headers["X-Content-Type-Options"] = "nosniff"
@@ -375,7 +384,9 @@ async def debug_raw(request: Request, city: str | None = None,
         raise HTTPException(404, "unknown city")
     async with client() as c:
         html_text = await fetch_html(c, urls_for(place)[0])
-    return Response(html_text, media_type="text/html; charset=utf-8")
+    # Preserve the fixture bytes without serving a provider page as our own.
+    return Response(html_text, media_type="text/plain; charset=utf-8",
+                    headers={"Content-Disposition": 'attachment; filename="current.html"'})
 
 
 @api.get("/api/debug/selftest")
