@@ -1785,3 +1785,25 @@ def test_short_failure_messages_are_not_public_reasons():
     assert service._reason("private-message") == "недоступен"
     for reason in ("нет города", "нет подключения"):
         assert service._reason(reason) == reason
+
+
+def test_transport_diagnostics_use_response_status_only(client_, monkeypatch):
+    import httpx2
+
+    async def fail(*args, **kwargs):
+        request = httpx2.Request("GET", "https://example.invalid/private-marker/403")
+        raise httpx2.HTTPStatusError("private-marker 403", request=request, response=httpx2.Response(429))
+
+    monkeypatch.setattr(yandex_html, "fetch_html", fail)
+    headers = with_debug_token(monkeypatch)
+    response = client_.get("/weather/api/debug/selftest", headers=headers)
+    assert "private-marker" not in response.text
+    stages = response.json()["stages"]
+    assert stages and all(stage["fetch"]["error"] == "HTTP 429" for stage in stages.values())
+    forecast = client_.get("/weather/api/weather")
+    assert "private-marker" not in forecast.text
+    assert forecast.json()["sources"]["yandex"]["reason"] == "слишком часто"
+    assert service._reason("path/403/") == "недоступен"
+    diagnostic = client_.get("/weather/api/weather", headers=headers)
+    assert "private-marker" not in diagnostic.text
+    assert "HTTP 429" in str(diagnostic.json()["sources"]["yandex"]["detail"])

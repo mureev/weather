@@ -31,6 +31,7 @@ import httpx2
 
 from ..config import settings
 from ..extract import Extracted, check_identity, parse
+from ..http import transport_failure
 from ..models import ParseError, Place
 
 log = logging.getLogger(__name__)
@@ -82,12 +83,12 @@ async def load(client: httpx2.AsyncClient, place: Place, *,
             try:
                 html_text = await fetch_html(client, url)
             except Exception as e:
-                attempts.append(f"{url}: fetch failed: {e}")
+                attempts.append(f"attempt {len(attempts) + 1}: fetch failed: {transport_failure(e)}")
                 continue
             try:
                 got = parse(html_text, today=today)
             except ParseError as e:
-                attempts.append(f"{url}: {e}")
+                attempts.append(f"attempt {len(attempts) + 1}: {e}")
                 continue
 
             expect_slug = place.path if (place.path and not place.ad_hoc
@@ -103,7 +104,7 @@ async def load(client: httpx2.AsyncClient, place: Place, *,
                 # asking another way until some page agrees is the plausible
                 # wrong fix, and it defeats §2 by construction.
                 log.warning("yandex identity check rejected the page")
-                raise ParseError(f"{url}: wrong place ({bad})")
+                raise ParseError(f"wrong place ({bad})")
             return got, url
 
     raise ParseError("no usable Yandex page; tried -- " + " | ".join(attempts))

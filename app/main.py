@@ -44,6 +44,7 @@ from .contract import (
     SearchResults,
     Source,
 )
+from .http import transport_failure
 from .models import Status, prune
 from .service import (
     ORDER,
@@ -411,7 +412,7 @@ async def debug_selftest(request: Request, city: str | None = None):
                 stage["fetch"] = {"ok": True, "bytes": len(html_text),
                                   "ms": int((time.time() - t0) * 1000)}
             except Exception as e:
-                stage["fetch"] = {"ok": False, "error": str(e)}
+                stage["fetch"] = {"ok": False, "error": transport_failure(e)}
                 out["stages"][url] = stage
                 continue
             try:

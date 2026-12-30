@@ -153,6 +153,10 @@ Treat token-protected diagnostics as sensitive. Debug responses use
 `no-store`. The raw recording downloads as a plain-text attachment.
 Use the fixture command to save it without rendering provider HTML.
 
+For transport failures, report the response status or exception class.
+A number in the request URL cannot identify an HTTP failure. Parser
+diagnostics and captured pages can still contain provider data.
+
 The bundled [directory](../app/capitals.json) is adapted from the
 [GeoNames cities15000 and alternate names exports](https://download.geonames.org/export/dump/)
 under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). It includes the
