@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Literal, NotRequired, TypedDict
+from typing import Annotated, Literal, NotRequired, TypedDict
+
+from pydantic import Field
 
 from .models import Current, Day, Hour, Place, Status
 
@@ -65,12 +67,23 @@ class SearchCity(City):
 
 class Cities(TypedDict):
     default: str
-    cities: list[City]
-    capitals: list[SearchCity]
+    cities: Annotated[list[City], Field(description="Complete configured registry, never truncated.")]
+    capitals: Annotated[list[SearchCity], Field(
+        max_length=61,
+        description="All eight featured cities by default, or the complete selected region.",
+    )]
+
+
+SEARCH_LIMIT = 8
 
 
 class SearchResults(TypedDict):
-    results: list[SearchCity]
+    results: Annotated[list[SearchCity], Field(max_length=SEARCH_LIMIT)]
+    truncated: NotRequired[Annotated[bool, Field(description=(
+        "On success, more unique candidates were available than returned. "
+        "Suggestions can be local only or include up to 20 candidates per available language. "
+        "False does not guarantee all worldwide matches. Absent on errors."
+    ))]]
 
 
 class SearchQuota(SearchResults):

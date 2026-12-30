@@ -9,6 +9,7 @@ from fastapi.openapi.utils import get_openapi
 
 from app.contract import BROWSER_PATHS
 from app.main import api
+from app.sources import geocode
 
 
 def _nullable(schema: dict, components: dict) -> None:
@@ -83,9 +84,11 @@ def _examples(schema: dict) -> None:
         if "Retry-After" in response.get("headers", {}):
             response["headers"]["Retry-After"]["example"] = 601 if route == "day" else 60
 
-    example("cities", 200, {}, {"default": city["slug"], "cities": [city], "capitals": [tokyo]})
+    # Do not let a local EXTRA_CITIES entry change the public examples.
+    featured = [geocode._to_hit(geocode._BY_COUNTRY[code]) for code in geocode._FEATURED]
+    example("cities", 200, {}, {"default": city["slug"], "cities": [city], "capitals": featured})
     example("cities", 400, {"region": "invalid"}, bad)
-    example("search", 200, {"q": "東京"}, {"results": [tokyo]})
+    example("search", 200, {"q": "東京"}, {"results": [tokyo], "truncated": False})
     example("search", 400, {"q": "a"}, bad)
     example("search", 429, {"q": "Example"}, {"results": [], "detail": "слишком часто"})
     example("search", 503, {"q": "Example"}, {"results": []})
