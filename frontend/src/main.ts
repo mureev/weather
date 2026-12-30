@@ -144,6 +144,13 @@ let reconnectPending = false;
 let reconnecting: AbortController | undefined;
 const WEATHER_TIMEOUT = 25_000;
 
+// A worker or a stalled response body can outlive the browser's abort.
+function untilAbort<T>(response: Promise<T>, signal: AbortSignal) {
+  return Promise.race([response, new Promise<never>((_, reject) => {
+    signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+  })]);
+}
+
 async function load(place?: PlaceChoice, options?: { signal: AbortSignal; headers: Record<string, string> }):
 Promise<PlaceResult | undefined> {
   if (!place && (asked || (manualRefresh && !options))) return;
@@ -164,10 +171,7 @@ Promise<PlaceResult | undefined> {
         : r.headers.has('X-Weather-Offline') ? 'network' : `http-${r.status}`;
       return { r, d: await readJson('/api/weather', r) };
     });
-    // A worker or a stalled response body can outlive the browser's abort.
-    const { r, d } = signal ? await Promise.race([response, new Promise<never>((_, reject) => {
-      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
-    })]) : await response;
+    const { r, d } = signal ? await untilAbort(response, signal) : await response;
     if (mine !== loading) return;
     if (signal?.aborted) return 'timed-out';
     if (!r.ok || !d.sources || (options && !activeWeather(d))) {
@@ -359,6 +363,7 @@ function screenSpec(name: ScreenName, date?: string): ScreenSpec | null {
     case 'units': return { title: t('units'),
       draw: (target) => show(target, UnitSettings, {}) };
     case 'place': return { title: t('place'), draw: (target) => {
+      void loadCities();
       show(target, PlacePicker, {
         query: lastQuery, gps: !!state.place?.gps, canLocate: window.YW_GEO !== false,
       });
@@ -486,14 +491,48 @@ async function doSearch(q: string, revision: number) {
   refreshPlaceList();
 }
 
-async function loadCities() {
+let loadingCities = false;
+let directoryReconnected = false;
+
+async function fetchDirectory(signal: AbortSignal) {
   try {
-    const r = await request('/api/cities');
-    const directory = await readJson('/api/cities', r);
-    savedCities = directory.cities || [];
-    capitals = directory.capitals || [];
+    const response = await request('/api/cities', undefined, { signal, headers: {} });
+    if (response.headers.has('X-Weather-Offline')) return 'offline' as const;
+    if (!response.ok) return;
+    return await readJson('/api/cities', response);
+  } catch (error) {
+    console.warn('City directory request failed', error instanceof Error ? error.name : 'unknown');
+    if (error instanceof TypeError) return 'offline' as const;
+  }
+}
+
+async function loadCities(online = false) {
+  if (savedCities.length || capitals.length) return;
+  // The worker can report an offline launch after the page is already online.
+  if (online) directoryReconnected = true;
+  if (loadingCities) return;
+  loadingCities = true;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), WEATHER_TIMEOUT);
+  const { signal } = controller;
+  try {
+    let directory = await untilAbort(fetchDirectory(signal), signal);
+    if (directoryReconnected && directory === 'offline' && !signal.aborted) {
+      await untilAbort(new Promise(resolve => setTimeout(resolve, 1000)), signal);
+      if (signal.aborted) return;
+      directory = await untilAbort(fetchDirectory(signal), signal);
+    }
+    if (!directory || directory === 'offline' || signal.aborted) return;
+    if (!Array.isArray(directory.cities) || !Array.isArray(directory.capitals)) return;
+    savedCities = directory.cities;
+    capitals = directory.capitals;
     if (current?.name === 'place' && lastQuery.trim().length < 2) refreshPlaceList();
-  } catch (e) { /* ignore */ }
+  } catch (error) {
+    console.warn('City directory unavailable', error instanceof Error ? error.name : 'unknown');
+  } finally {
+    clearTimeout(timer);
+    loadingCities = directoryReconnected = false;
+  }
 }
 
 async function browseRegion(value: Region | '') {
@@ -814,6 +853,7 @@ function boot() {
 
   window.addEventListener('online', () => {
     retryHeroArt();
+    void loadCities(true);
     void reconnectForecast();
     const d = state.data;
     if (d) refreshHeroArt(d, activeWeather(d));

@@ -2495,6 +2495,166 @@ class TestServiceWorker:
         finally:
             ctx.close()
 
+    @pytest.mark.parametrize("width, picker_open", [(393, True), (1440, False)])
+    def test_offline_launch_recovers_the_city_directory(self, page, width, picker_open):
+        page.set_viewport_size({"width": width, "height": 852})
+        page.wait_for_function("() => !!navigator.serviceWorker.controller")
+        page.evaluate("""async () => {
+            for (const name of await caches.keys()) await (await caches.open(name)).delete('api/cities');
+        }""")
+        page.context.set_offline(True)
+        try:
+            page.reload(wait_until="networkidle")
+            if picker_open:
+                page.locator("#btn-place").click()
+                page.locator("#q").fill("К")
+                assert not page.locator('li[data-slug="kazan"]').count()
+        finally:
+            with page.expect_response(lambda r: r.url.endswith("/api/cities") and r.ok
+                                      and r.from_service_worker, timeout=5000):
+                page.context.set_offline(False)
+        if not picker_open:
+            page.locator("#btn-place").click()
+        city = page.locator('li[data-slug="kazan"] .nm')
+        city.wait_for(timeout=4000)
+        if picker_open:
+            assert page.locator("#q").input_value() == "К"
+            assert page.locator("#q").evaluate("el => el === document.activeElement")
+        assert page.locator('li[data-slug="yoshkar-ola"] .nm').get_attribute("aria-current") == "true"
+        city.press("Enter")
+        page.wait_for_function("() => document.querySelector('#city').textContent === 'Казань'")
+        page.locator("#screen.open").wait_for(state="hidden")
+        assert page.evaluate("state.data.place.slug") == "kazan"
+
+    def test_online_during_initial_directory_request_keeps_the_search(self, page):
+        page.wait_for_function("() => !!navigator.serviceWorker.controller")
+        calls = []
+
+        def cities(route):
+            calls.append(route.request.service_worker is not None)
+            if len(calls) == 1:
+                route.abort("internetdisconnected")
+            else:
+                route.continue_()
+
+        page.context.route("**/api/cities", cities)
+        page.context.route("**/api/search?**", lambda r: _json(r, {"results": [
+            {"slug": "test", "name": "Тест", "lat": 1.0, "lon": 2.0}]}))
+        page.add_init_script("""
+            const realFetch = window.fetch;
+            window.fetch = async (url, opts) => {
+                const r = await realFetch(url, opts);
+                if (url.endsWith('/api/cities') && !r.ok)
+                    await new Promise(resolve => { window.releaseDirectory = resolve; });
+                return r;
+            };
+        """)
+        page.reload(wait_until="networkidle")
+        page.wait_for_function("() => !!window.releaseDirectory")
+        page.locator("#btn-place").click()
+        page.locator("#q").fill("Тест")
+        page.locator("[data-find]").first.wait_for()
+        with page.expect_response(lambda r: r.url.endswith("/api/cities") and r.ok and r.from_service_worker):
+            page.evaluate("""() => {
+                window.dispatchEvent(new Event('online'));
+                window.dispatchEvent(new Event('online'));
+                window.releaseDirectory();
+            }""")
+        assert page.locator("#q").input_value() == "Тест"
+        assert page.locator("[data-find] .nm").inner_text() == "Тест"
+        page.locator("#q").fill("")
+        page.locator('li[data-slug="kazan"] .nm').wait_for(timeout=4000)
+        assert calls == [True, True]
+
+    def test_directory_retries_once_when_the_worker_is_still_offline(self, page):
+        page.wait_for_function("() => !!navigator.serviceWorker.controller")
+        calls = []
+
+        def cities(route):
+            calls.append(route.request.service_worker is not None)
+            if len(calls) <= 2:
+                route.abort("internetdisconnected")
+            else:
+                route.continue_()
+
+        page.context.route("**/api/cities", cities)
+        page.reload(wait_until="networkidle")
+        with page.expect_response(lambda r: r.url.endswith("/api/cities") and r.ok
+                                  and r.from_service_worker, timeout=4000):
+            with page.expect_response(lambda r: r.url.endswith("/api/cities") and r.from_service_worker
+                                      and r.headers.get("x-weather-offline") == "1"):
+                page.evaluate("window.dispatchEvent(new Event('online'))")
+        page.locator("#btn-place").click()
+        page.locator('li[data-slug="kazan"] .nm').wait_for(timeout=4000)
+        assert calls == [True, True, True]
+
+    @pytest.mark.parametrize("failure", ["transport", "http", "syntax", "late"])
+    def test_directory_retry_includes_the_body_and_shares_the_deadline(self, page, failure):
+        page.wait_for_function("() => !!navigator.serviceWorker.controller")
+        page.context.route("**/api/cities", lambda route: _json(route, {}, status=503))
+        page.reload(wait_until="networkidle")
+        page.clock.install(time=FIXTURE_NOW)
+        page.clock.pause_at(FIXTURE_NOW + dt.timedelta(seconds=1))
+        page.evaluate("""failure => {
+            const real = window.fetch;
+            window.attempts = [];
+            window.fetch = async (url, opts) => {
+                if (!url.endsWith('/api/cities')) return real(url, opts);
+                attempts.push(opts.signal);
+                if (attempts.length > 1) return new Promise(() => {});
+                if (failure === 'late') return new Promise((_, reject) => { window.disconnect = reject; });
+                if (failure === 'http') return new Response('{}', {status:503});
+                if (failure === 'syntax') return new Response('{');
+                return {ok:true, headers:new Headers(), json:async () => { throw new TypeError('offline'); }};
+            };
+            window.dispatchEvent(new Event('online'));
+        }""", failure)
+        if failure == "late":
+            page.clock.fast_forward(24_800)
+            page.evaluate("disconnect(new TypeError('offline'))")
+            page.clock.fast_forward(400)
+            page.evaluate("window.dispatchEvent(new Event('online'))")
+            assert page.evaluate("attempts.length") == 2
+            return
+        page.clock.fast_forward(999)
+        assert page.evaluate("attempts.length") == 1
+        page.clock.fast_forward(1)
+        if failure != "transport":
+            assert page.evaluate("attempts.length") == 1
+            return
+        assert page.evaluate("attempts.length") == 2
+        page.clock.fast_forward(23_999)
+        assert not page.evaluate("attempts[1].aborted")
+        page.clock.fast_forward(1)
+        assert page.evaluate("attempts[1].aborted")
+        page.evaluate("window.dispatchEvent(new Event('online'))")
+        assert page.evaluate("attempts.length") == 3
+
+    def test_directory_failure_can_be_retried_by_reopening_the_picker(self, page):
+        page.wait_for_function("() => !!navigator.serviceWorker.controller")
+        calls = []
+
+        def cities(route):
+            calls.append(route.request.url)
+            if len(calls) < 3:
+                _json(route, {}, status=503)
+            else:
+                route.continue_()
+
+        page.context.route("**/api/cities", cities)
+        page.reload(wait_until="networkidle")
+        with page.expect_response(lambda r: r.url.endswith("/api/cities") and r.from_service_worker):
+            page.locator("#btn-place").click()
+        page.wait_for_timeout(1200)
+        assert len(calls) == 2, "server errors should wait for another action"
+        page.go_back()
+        page.locator("#screen.open").wait_for(state="hidden")
+        page.locator("#btn-place").click()
+        page.locator('li[data-slug="kazan"] .nm').wait_for(timeout=4000)
+        page.evaluate("window.dispatchEvent(new Event('online'))")
+        page.wait_for_timeout(1200)
+        assert len(calls) == 3, "a loaded directory should need no refresh"
+
     @pytest.mark.parametrize("events", [1, 2])
     def test_worker_network_lags_behind_online(self, page, events):
         page.wait_for_function("() => !!navigator.serviceWorker.controller")
