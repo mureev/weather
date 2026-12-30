@@ -38,7 +38,15 @@ if MODE == "winter":
     RAW = re.sub(r'\+(\d+)(?=\s*°)', r'−\1', RAW)
 
 from app import service  # noqa: E402
-from app.sources import gismeteo, openmeteo, yandex_html  # noqa: E402
+from app.sources import geocode, gismeteo, openmeteo, yandex_html  # noqa: E402
+
+
+# Keep real local matches and make an uncatalogued search fail offline.
+async def _offline_search(*args, **kwargs):
+    return None
+
+
+geocode._ask = _offline_search
 
 
 async def _fetch(_client, _url):

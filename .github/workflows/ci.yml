@@ -136,8 +136,12 @@ jobs:
       # five tests that had never once run here.
       - run: pip install --require-hashes --no-deps -r requirements.lock -r requirements-dev.lock
       - run: npm --prefix frontend ci --ignore-scripts --no-audit --no-fund
-      - run: make build-test
       - run: python -m playwright install --with-deps chromium
+      - name: forecast journeys and accessibility
+        run: |
+          make build
+          npm --prefix frontend run journeys
+      - run: make build-test
       - name: browser tests
         # One run, read twice. These tests skip themselves when Chromium or
         # pillow is missing, which is right on a laptop and a silent green tick

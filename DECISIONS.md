@@ -2070,6 +2070,13 @@ Until then every dependency waited for the owner's word (`AGENTS.md`), and the
 lock was a day old. This is what came in when that changed, how the locks are
 kept, and the one earlier choice worth revisiting: the HTTP client.
 
+**Browser journeys.** The Node Playwright runner and axe check complete
+journeys on the production bundle. The Python suite still checks visual
+details, timing and transport on the fixture build. Pin both Playwright
+runners and the axe peer `playwright-core` to the same version to share
+Chromium. Keep the Node types aligned with CI. Revisit the two runners if
+one can exercise both sets of checks without losing coverage.
+
 **What came in for the tests.** The image's one change, of HTTP client, is
 further down.
 

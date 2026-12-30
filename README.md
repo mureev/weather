@@ -23,6 +23,19 @@ icons. [Locationforecast](https://docs.api.met.no/doc/locationforecast/HowTO) ·
 
 Bookmark cities in the picker to keep them in **My cities**. The list stays on the device.
 
+## Main flows
+
+| Journey | What you do | What to expect |
+| --- | --- | --- |
+| F1 | Find a city | Choose a result or use the directory when location or search fails. Check the place and the time of the reading. |
+| F2 | Open a day | Read the local date and forecast, then return to the same row. The main forecast stays usable if extra detail fails. |
+| F3 | Compare sources | Switch providers and follow the credit to see where the reading came from. |
+| F4 | Save a city | Open it again after restarting, or remove it from the saved list. |
+| F5 | Change units and language | See the converted temperature and keep your units when the language changes. |
+| F6 | Return offline | Read the last forecast with its timestamp and reconnect to refresh it. |
+
+[Forecast rules](docs/ARCHITECTURE.md) · [Browser journeys](frontend/journeys/weather.spec.ts)
+
 ## Run it locally
 
 Use Python 3.14 and Node.js 26 LTS.
@@ -35,7 +48,11 @@ npm --prefix frontend ci --ignore-scripts
 make mock
 ```
 
-The fixture server runs offline. Choose a city in the picker. Try `YW_MOCK=degraded make mock` and choose a city under More cities to see how the app handles a failed forecast source. Install Chromium with `python -m playwright install chromium` and run `make check` for the full suite.
+The fixture server runs offline. Choose a city in the picker. Try `YW_MOCK=degraded make mock` and choose a city under More cities to see how the app handles a failed forecast source.
+
+For the full checks, install Chromium with `python -m playwright install chromium`
+and run `make check`. The journey tests use local ports 18140–18142 and run axe
+on the production bundle before the browser tests with fixture probes.
 
 **Trace a forecast.** A [Yandex timestamp](app/extract.py) enters the [FastAPI contract](app/contract.py), becomes a generated TypeScript field and drives [precipitation timing](frontend/src/forecast.ts) in the Svelte card. Vite bundles the browser code into one asset. FastAPI serves it and the forecast from the same origin. [Architecture](docs/ARCHITECTURE.md) · [CI](https://github.com/mureev/weather/actions/workflows/ci.yml)
 

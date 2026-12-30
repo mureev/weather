@@ -7,6 +7,7 @@ venv/
 screenshots/
 .ruff_cache/
 frontend/node_modules/
+frontend/test-results/
 /static/app.js
 
 # Scratch from assistant-driven updates: superseded files and staging dirs.
