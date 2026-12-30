@@ -50,7 +50,9 @@ preferences can reset when the page closes.
 
 ## F6 Check for new data and return offline
 
-**Data as of** gives the time the server fetched the forecast, shown on your
+Look below the illustration for the age of the forecast and **Refresh**.
+If some connected sources fail, the count shows how many returned data.
+Scroll to the bottom for exact times. **Data as of** gives the time the server fetched the forecast, shown on your
 device's clock. **Checked** records a successful manual check. They can differ
 because **Refresh** can return a cached forecast. Neither time tells you
 exactly when a station measured the temperature.

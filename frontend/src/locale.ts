@@ -54,10 +54,6 @@ const STR: Record<string, readonly [string, string]> = {
   tomorrow: ['Завтра', 'Tomorrow'],
   // Capitalised: it stands where a time does, as a column's name, and in
   // lower case beside «08:00» it read as a word that had lost its sentence.
-  now: ['Сейчас', 'Now'],
-  updatedAt: ['обновлено в %1', 'updated at %1'],
-  minAgo: ['%1 мин назад · %2', '%1 min ago · %2'],
-  hAgo: ['%1 ч назад · %2', '%1 h ago · %2'],
   noData: ['нет данных', 'no data'],
   rainNow: ['Сейчас дождь', 'Raining now'],
   rainFrom: ['Дождь с %1', 'Rain from %1'],
@@ -79,6 +75,12 @@ const STR: Record<string, readonly [string, string]> = {
   hailTomorrow: ['Завтра град с %1', 'Hail tomorrow from %1'],
   previousHours: ['Предыдущие часы', 'Previous hours'],
   nextHours: ['Следующие часы', 'Next hours'],
+  noDays: ['Нет прогноза по дням у этого источника', 'No daily forecast from this source'],
+  hoursTitle: ['Прогноз по часам', 'Hourly forecast'],
+  fetchedMinutes: ['Получено %1 мин назад', 'Fetched %1 min ago'],
+  fetchedHours: ['Получено %1 ч назад', 'Fetched %1 h ago'],
+  justFetched: ['Только что получено', 'Just fetched'],
+  availableCount: ['%1 из %2 источников', '%1 of %2 sources available'],
   hourly: ['По часам', 'Hourly'],
   threeHourly: ['Прогноз каждые 3 часа', 'Forecast every 3 hours'],
   details: ['Подробности', 'Details'],
@@ -321,14 +323,12 @@ function clockTime(date: Date, options?: { seconds?: boolean; date?: boolean }) 
   });
 }
 
-function ago(iso?: string) {
-  const t = Date.parse(iso || '');
-  if (!isFinite(t)) return '';
-  const m = Math.max(0, Math.round((Date.now() - t) / 60000));
-  const hhmm = clockTime(new Date(t));
-  if (m < 1) return tf('updatedAt', hhmm);
-  if (m < 60) return tf('minAgo', m, hhmm);
-  return tf('hAgo', Math.round(m / 60), hhmm);
+function ago(at: number) {
+  if (!Number.isFinite(at)) return '';
+  const minutes = Math.floor((Date.now() - at) / 60000);
+  if (minutes < 1) return t('justFetched');
+  if (minutes < 60) return tf('fetchedMinutes', minutes);
+  return tf('fetchedHours', Math.floor(minutes / 60));
 }
 
 const num = (v: number) => (Math.round(v * 10) / 10).toString().replace('.', EN ? '.' : ',');

@@ -15,7 +15,7 @@
 </script>
 
 <div class="t">{fmtT(current.temp_c).replace(/^\+/, '')}</div>
-<div class="cond sr">{cond(current)}</div>
+<div class="cond">{cond(current)}</div>
 {#if estimated}<div class="feels">{t('hourEstimate')}</div>{/if}
 {#if today?.temp_max_c != null}
   <div class="sub sr"

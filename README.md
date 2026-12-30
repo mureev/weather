@@ -8,7 +8,9 @@ self-hosted app for iPhone and the web.
 
 [Open Weather](https://mureev.com/weather/) · [User guide](docs/user-guide.md) · [Design system](docs/DESIGN.md) · [Deployment](DEPLOY.md)
 
-![The main forecast in dark mode and the expanded day screen in light mode over a coastal painting](docs/weather-overview.webp)
+![Hourly conditions in Yoshkar-Ola beside a ten-day outlook on desktop](docs/desktop.png)
+
+[Phone forecast](docs/forecast.png) · [Day details](docs/day.png)
 
 ## Purpose
 

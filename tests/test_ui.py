@@ -253,6 +253,12 @@ def page(browser, server):
     ctx.close()
 
 
+def _double_facts(page):
+    page.locator("#hero-facts :is(dd, dt)").evaluate_all("""els => els.forEach(el => {
+        el.style.fontSize = 2 * parseFloat(getComputedStyle(el).fontSize) + 'px';
+    })""")
+
+
 class TestRendersAtAll:
     def test_browser_and_mock_share_the_same_instant(self, page):
         now, fetched, observed = page.evaluate("""() => [
@@ -272,32 +278,43 @@ class TestRendersAtAll:
             " && e.nextElementSibling.matches('.source-credit')")
         assert page.locator("#content").get_by_role("heading", name="Подробности").count() == 0
 
-    def test_only_the_real_current_hour_is_labelled_now(self, page):
-        """The app used to call the first column "сейчас" whatever hour it
-        actually was, which is how a description of midnight ended up
-        presented as the current conditions. At most one column is now, and it
-        is the one whose hour matches the city's clock."""
-        now = page.evaluate("t('now')")       # read back, not restated
-        labels = page.locator(".hour .hh").all_inner_texts()
-        assert labels.count(now) <= 1, "two columns claim to be now"
-        marked = page.locator(".hour.now")
-        if marked.count():
-            city_hour = page.evaluate("cityHour()")
-            shown = marked.first.locator(".hh").inner_text()
-            assert shown == now
-            times = page.locator(".hour .hh").all_inner_texts()
-            idx = times.index(now)
-            raw = page.evaluate(
-                f"(() => {{const d = JSON.parse(localStorage.getItem('yw.payload'));"
-                f"  const s = d.sources[document.querySelector('.src.sel').dataset.src];"
-                f"  return s.hourly[{idx}].time;}})()")
-            assert page.evaluate(f"hourOf({raw!r})") == city_hour
+    def test_only_the_real_current_hour_is_marked(self, page):
+        hours = page.locator(".hour").evaluate_all("""els => els.map(el =>
+            [el.dataset.time, el.querySelector('.hh').textContent, el.classList.contains('now'),
+             el.dataset.at])""")
+        assert hours and sum(row[2] for row in hours) <= 1
+        assert page.locator('.hour.now:not([aria-current="time"]), .hour[aria-current]:not(.now)').count() == 0
+        city_hour = page.evaluate("cityHour()")
+        now = page.evaluate("Date.now()/1000")
+        for raw, shown, marked, at in hours:
+            assert shown == raw.split("T")[-1][:5]
+            assert marked == (0 <= now - int(at) < 3600 if at else int(shown[:2]) == city_hour)
 
-    def test_the_now_column_is_named_like_a_column(self, page):
-        """«Сейчас», capitalised, in both languages: it stands where «08:00»
-        does, and in lower case it read as a word that had lost its sentence."""
-        assert page.evaluate("STR.now.map(w => w[0] === w[0].toUpperCase())") \
-            == [True, True]
+    @pytest.mark.parametrize("width", [320, 393, 949, 950, 1440])
+    def test_forecast_columns_and_readable_facts(self, page, width):
+        page.set_viewport_size({"width": width, "height": 900})
+        for language in ("ru", "en"):
+            if language == "en":
+                page.locator("#btn-lang").click()
+            page.locator(f"html[lang={language}] .day").first.wait_for()
+            assert page.locator("#content h2:visible").count() == 2
+            assert page.locator(".hero .cond").inner_text()
+            assert page.locator(".day[data-day]").count() == 10
+            assert page.evaluate("document.documentElement.scrollWidth") == width
+            hours = page.locator(".hours").first.bounding_box()
+            hour = page.locator(".hour").first.bounding_box()
+            assert abs(hours["width"] / hour["width"] - (6 if width >= 950 else 4)) < .02
+            outlook = page.locator(".outlook").bounding_box()
+            assert (outlook["x"] >= hours["x"] + hours["width"]) == (width >= 950)
+            _double_facts(page)
+            assert page.locator("#hero-facts").evaluate("""el => {
+                const cells = Array.from(el.children, c => c.getBoundingClientRect());
+                return cells.length >= 3 && Array.from(el.children).every(c => c.scrollWidth <= c.clientWidth) &&
+                  cells.every(c => c.left >= el.getBoundingClientRect().left &&
+                    c.right <= el.getBoundingClientRect().right) &&
+                  cells.every((c,i) => cells.slice(i+1).every(d => c.right <= d.left || c.bottom <= d.top));
+            }""")
+
 
     def test_a_long_place_name_shrinks_to_fit_rather_than_losing_its_end(
             self, page):
@@ -2053,8 +2070,14 @@ class TestItIsLegibleInDaylight:
           render(d);
         }""", [icon, lat, lon])
         pg.locator(f'#hero[data-scene="{scene}"]').wait_for()
-        got, need = self._worst(pg, (".hero-precip span",), Image)[".hero-precip span"]
-        assert got >= need, f"Precipitation timing on {scene}: {got:.2f}:1"
+        facts = [f"#hero-facts div:nth-child({i}) {tag}" for i in range(1, 4) for tag in ("dt", "dd")]
+        for zoom in (1, 2):
+            if zoom == 2:
+                _double_facts(pg)
+                assert pg.locator("#hero-facts").evaluate(
+                    "el => el.firstElementChild.offsetTop < el.lastElementChild.offsetTop")
+            for selector, (ratio, minimum) in self._worst(pg, [".hero-precip span", *facts], Image).items():
+                assert ratio >= minimum, (scene, zoom, selector, ratio)
 
     def test_wrapped_condition_reads_over_frost_in_the_day_sheet(self, page):
         from PIL import Image
@@ -2263,11 +2286,10 @@ def wide_page(browser, server):
 
 class TestTheDayScreenSitsWhereTheForecastDoes:
     def test_it_uses_the_same_content_column(self, wide_page):
-        """The forecast is a 560px column on a desktop and the pushed screen
-        was not — it ran the full width of the window while the page behind it
-        stayed neat. One variable, `--col`, used by both."""
+        """The day sheet keeps the single reading column beside a wider dashboard."""
         column = wide_page.evaluate(
-            "document.querySelector('.wrap').getBoundingClientRect().width")
+            "parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--col'))")
+        assert wide_page.locator(".wrap").bounding_box()["width"] > 2 * column
         wide_page.locator(".day[data-day]").nth(3).click()
         wide_page.wait_for_selector(".screen.open")
         wide_page.wait_for_timeout(300)
@@ -2365,9 +2387,9 @@ class TestTheDayScreenSitsWhereTheForecastDoes:
 
 
 class TestLayoutDoesNotWrap:
-    def test_footer_times_and_refresh_share_a_row_on_a_narrow_screen(self, page):
+    def test_age_and_refresh_share_a_row_on_a_narrow_screen(self, page):
         page.set_viewport_size({"width": 320, "height": 852})
-        times = page.locator(".foot-meta").bounding_box()
+        times = page.locator("#age").bounding_box()
         refresh = page.locator("#btn-refresh").bounding_box()
         assert times["x"] + times["width"] <= refresh["x"]
         assert refresh["height"] >= 44 and refresh["x"] + refresh["width"] <= 320
@@ -2385,7 +2407,7 @@ class TestLayoutDoesNotWrap:
         ctx.route("**/api/weather?*", lambda route: _json(route, forecast))
 
         def check_spacing():
-            above, below, offset = pg.evaluate("""() => {
+            above, below = pg.evaluate("""() => {
                 const text = selector => {
                     const range = document.createRange();
                     range.selectNodeContents(document.querySelector(selector));
@@ -2393,11 +2415,10 @@ class TestLayoutDoesNotWrap:
                 };
                 const line = document.querySelector('.foot').getBoundingClientRect().top;
                 const stamp = text('#stamp');
-                return [line - text('.source-meta .source-directory').bottom, stamp.top - line,
-                    text('#btn-refresh').top - stamp.top];
+                return [line - text('.source-meta .source-directory').bottom, stamp.top - line];
             }""")
             assert 11 <= above <= 21 and 11 <= below <= 21, (above, below)
-            assert abs(above - below) <= 4 and abs(offset) <= 2, (above, below, offset)
+            assert abs(above - below) <= 4, (above, below)
 
         check_spacing()
         pg.locator("#btn-refresh").click()
@@ -4196,6 +4217,31 @@ def test_foreground_refresh_ignores_a_body_after_timeout(quiet):
 
 
 @pytest.mark.parametrize("language", ["ru", "en"])
+def test_age_counts_available_sources_and_ignores_unsupported_ones(page, language):
+    if language == "en":
+        page.locator("#btn-lang").click()
+        page.locator("html[lang=en] .day").first.wait_for()
+    page.evaluate("""() => {
+        const d = state.data;
+        d.fetched_at = new Date(Date.now() - 7 * 60000).toISOString();
+        d.sources.gismeteo.available = false;
+        d.sources.openmeteo.supported = false;
+        render(d);
+    }""")
+    age = page.locator("#age")
+    assert ("7 min ago" if language == "en" else "7 мин назад") in age.inner_text()
+    assert ("1 of 2" if language == "en" else "1 из 2") in age.inner_text()
+    page.evaluate("""() => {
+        const d = state.data;
+        d.fetched_at = new Date(Date.now() - 7200000).toISOString();
+        d.health.status = 'stale';
+        render(d);
+    }""")
+    assert ("2 h ago" if language == "en" else "2 ч назад") in age.inner_text()
+    assert page.locator("#badge.stale").inner_text() in age.inner_text()
+
+
+@pytest.mark.parametrize("language", ["ru", "en"])
 def test_diagnostic_styles_load_once_at_double_zoom(page, language):
     page.set_viewport_size({"width": 640, "height": 900})
     page.evaluate("document.body.style.zoom = '2'")
@@ -4220,3 +4266,35 @@ def test_diagnostic_styles_load_once_at_double_zoom(page, language):
         assert 0 <= box["x"] <= 640 - box["width"]
         page.keyboard.press(key)
         dialog.wait_for(state="detached", timeout=3000)
+
+
+@pytest.mark.parametrize(("language", "empty"), [
+    ("ru", "Нет прогноза по дням у этого источника"),
+    ("en", "No daily forecast from this source"),
+])
+def test_partial_source_keeps_its_hours_and_recovers_days(page, language, empty):
+    if language == "en":
+        page.locator("#btn-lang").click()
+        page.locator("html[lang=en] .day").first.wait_for()
+    full = page.locator('#content .src[data-src="yandex"]')
+    partial = page.locator('#content .src[data-src="gismeteo"]')
+    full.click()
+    days = page.locator("#content .day")
+    assert days.count() == 10
+    page.evaluate("state.data.sources.gismeteo.hourly.forEach(hour => {hour.temp_c = 27})")
+    saved = page.evaluate("state.data.sources.gismeteo.daily")
+    for rows in ([], [{**row, "temp_max_c": None} for row in saved]):
+        page.evaluate("rows => { state.data.sources.gismeteo.daily = rows; }", rows)
+        partial.click()
+        assert partial.get_attribute("aria-pressed") == "true"
+        assert page.locator(".hour .hv").first.inner_text() == "+27°"
+        assert days.count() == 0
+        assert page.locator(".outlook h2").inner_text() == empty
+        full.click()
+        assert days.count() == 10
+        assert not page.get_by_text(empty).count()
+    partial.click()
+    page.evaluate("rows => {state.data.sources.gismeteo.daily = rows; render(state.data)}", saved)
+    assert partial.get_attribute("aria-pressed") == "true"
+    assert days.count() == len(saved) > 0
+    assert not page.get_by_text(empty).count()

@@ -1,6 +1,6 @@
 # Weather design system
 
-Use this guide before changing the forecast, sheets, illustrations or icons. The running app and [the CSS in static/index.html](../static/index.html) are the visual reference. [The README composition](weather-overview.webp) shows the intended hierarchy. Use the [forecast](forecast.png) and [day sheet](day.png) fixture captures for layout comparisons.
+Use this guide before changing the forecast, sheets, illustrations or icons. The running app and [the CSS in static/index.html](../static/index.html) are the visual reference. [The desktop forecast](desktop.png) shows the intended hierarchy. Use the [forecast](forecast.png) and [day sheet](day.png) fixture captures for layout comparisons.
 
 ## Visual direction
 
@@ -32,7 +32,7 @@ even small controls in the composition of the whole screen.
   Link the full provider directory from the main forecast's source credit.
   If the forecast is unavailable, put the link beside that message.
   Keep the directory accessible before a city is selected.
-- **Hourly strip.** Show four complete icon, temperature and time columns. Centre each curve marker under its hour. The plot begins at the leading edge shared with the daily rows. Extend the line to the plot boundaries without adding sample markers. Use one track and a recognizable mark for each continuous rain, snow, mix or hail interval. Give a screen reader the name of the metric beside each visible precipitation value. Preserve the first visible forecast hour on a source switch when the new chart has the same instant. Keep the strip free of a visible scrollbar and preserve page controls for keyboard use.
+- **Hourly strip.** Show four complete icon, temperature and local time columns. At 950 px and above, show six on the main forecast and place the daily list beside the painting. Keep the day sheet in a single reading column. Centre each curve marker under its hour. The plot begins at the leading edge shared with the daily rows. Extend the line to the plot boundaries without adding sample markers. Use one track and a recognizable mark for each continuous rain, snow, mix or hail interval. Give a screen reader the name of the metric beside each visible precipitation value. Preserve the first visible forecast hour on a source switch when the new chart has the same instant. Keep the strip free of a visible scrollbar and preserve page controls for keyboard use.
 - **Daily outlook.** Use compact rows with thin dividers. Fit `Tomorrow` beside the weather icon at 320 px. Leave room for the condition to wrap and keep both temperatures visible. Give the main strip and list accessible section titles. Show a visible cadence label in the day sheet when it helps distinguish hourly from three-hourly data.
 - **Sheets.** Day detail, city selection and installation share the inset lip and curved header. The lip moves with the sheet and stays out of hit testing. Keep the grabber, close action and heading on the front surface. Maintain the two detents, history-backed dismissal, keyboard access and focus return. The day uses a small horizontal crop of its own artwork.
 - **Units.** The `C` or `F` suffix beside the degree sign opens a compact sheet.
@@ -49,11 +49,11 @@ even small controls in the composition of the whole screen.
   previous forecast and offers a retry beside the status.
 - **Footer.** Align its divider and forecast times to the weather rows.
   Leave comparable space between the divider and the text above and below it.
-  Put Refresh on the right, aligned to the first timestamp, with a 44 px tap
-  target. After a successful manual
+  Put Refresh below the artwork beside the forecast age, with a 44 px tap
+  target. Let the weather facts wrap as groups when text grows. After a successful manual
   check, show its time above the data timestamp, even when the response used
   the same forecast. Include the date for times from another day. Place
-  request feedback directly below. Keep language and the compact build
+  request feedback below Refresh. Keep language and the compact build
   control in the secondary row.
   Keep the forecast visible on failure and announce status changes without
   reading out every tick of the elapsed timer.
