@@ -1,3 +1,4 @@
+import { warn } from './warn';
 import { BASE } from './api';
 import type { Forecast } from './api';
 import { cityToday } from './forecast';
@@ -126,7 +127,7 @@ async function paintHero(scene: string, night = false, fallback = '') {
         art = await heroPicture(candidate);
         scene = candidate;
         break;
-      } catch { /* Try the ordinary scene, then the shell illustration. */ }
+      } catch (error) { warn('scene', error); /* Try the ordinary scene, then the shell illustration. */ }
     }
     if (!art || artRequest !== request) return;
     $('sky-art').replaceWith(art);
@@ -147,7 +148,7 @@ export function retryHeroArt() {
 }
 
 export function warmHeroArt() {
-  if (artRequest?.scene) void fetch(sceneUrl(artRequest.scene), { cache: 'force-cache' }).catch(() => {});
+  if (artRequest?.scene) void fetch(sceneUrl(artRequest.scene), { cache: 'force-cache' }).catch(error => warn('prefetch scene', error));
 }
 
 export { weatherScene, sceneUrl, refreshHeroArt };

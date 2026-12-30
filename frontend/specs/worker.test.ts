@@ -36,8 +36,18 @@ test('cache public readings and art without masking a failed refresh', async () 
   expect(await (await request(url))?.text()).toBe('fresh');
   network.mockResolvedValueOnce(new Response('private', { headers: { 'cache-control': 'no-store' } }));
   expect(await (await request(url))?.text()).toBe('private');
+  const log = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  const write = vi.spyOn(Cache.prototype, 'put')
+    .mockRejectedValueOnce(new DOMException('private', 'QuotaExceededError'));
+  network.mockResolvedValueOnce(new Response('uncached'));
+  expect(await (await request(url))?.text()).toBe('uncached');
+  write.mockRestore();
+  expect(log.mock.calls).toEqual([['cache data', 'QuotaExceededError']]);
+  log.mockClear();
   network.mockRejectedValue(new TypeError('offline'));
   expect(await (await request(url))?.text()).toBe('fresh');
+  expect(log.mock.calls).toEqual([['fetch data', 'TypeError']]);
+  log.mockRestore();
   const refresh = await request(url, { 'X-Weather-Refresh': '1' });
   expect(refresh?.status).toBe(503);
   expect(refresh?.headers.get('X-Weather-Offline')).toBe('1');

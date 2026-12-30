@@ -148,7 +148,13 @@
    * consecutive callbacks are the interesting part: a browser that is
    * reflowing cannot call this, so a gap here is a gap on screen.
    */
+  function cause(error) {
+    const name = error instanceof Error ? error.name : '';
+    return ['SyntaxError', 'TypeError', 'InvalidStateError'].includes(name) ? name : 'unknown';
+  }
+
   function watch(ms) {
+    const failures = new Map();
     return new Promise((done) => {
       const el = $('screen');
       const s = [];
@@ -164,12 +170,17 @@
       const tick = () => {
         const now = performance.now() - t0;
         let y = NaN;
-        try { y = new DOMMatrixReadOnly(cs.transform).m42; } catch (e) { /* */ }
+        try { y = new DOMMatrixReadOnly(cs.transform).m42; } catch (error) {
+          const key = cause(error);
+          failures.set(key, (failures.get(key) || 0) + 1);
+        }
         s.push([now, y, cs.visibility === 'visible' ? 1 : 0]);
         if (now < ms) requestAnimationFrame(tick);
         else done(s);
       };
       requestAnimationFrame(tick);
+    }).finally(() => {
+      for (const [key, count] of failures) console.warn('frame transform', key, count);
     });
   }
 
@@ -243,7 +254,7 @@
     // viewBox draws an icon smaller than its own width, which is how a 15px
     // glyph turned out to be a 7.5pt mark inside a 30pt circle.
     let ink = null;
-    try { ink = g.getBBox(); } catch (e) { /* not rendered */ }
+    try { ink = g.getBBox(); } catch (error) { console.warn('measure ink', cause(error)); }
     const scale = ink && g.viewBox && g.viewBox.baseVal.width
       ? g.getBoundingClientRect().width / g.viewBox.baseVal.width : 1;
     say(c.width === 30 && c.height === 30 ? OK : BAD, 'круг',
