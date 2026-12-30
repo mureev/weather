@@ -7,8 +7,11 @@
   let { forecast, active, date }: { forecast: Forecast; active: SourceKey; date?: string } = $props();
   const selected = $derived(forecast.sources[active]);
   const openMeteo = $derived(forecast.sources.openmeteo);
-  const openMeteoReading = $derived(openMeteo?.available && openMeteo.supported !== false
-    && (date ? dayOn(openMeteo, date) != null : openMeteo.current?.temp_c != null));
+  const openMeteoReading = $derived(
+    openMeteo?.available &&
+      openMeteo.supported !== false &&
+      (date ? dayOn(openMeteo, date) != null : openMeteo.current?.temp_c != null)
+  );
 </script>
 
 <div class="source-credit" class:screenfoot={date}>
@@ -18,7 +21,8 @@
   </a>
   <div class="source-meta">
     {#if active === 'openmeteo' || openMeteoReading}
-      <span>{t(active === 'openmeteo' ? 'dataFrom' : 'comparisonData')}
+      <span
+        >{t(active === 'openmeteo' ? 'dataFrom' : 'comparisonData')}
         <a href={OPEN_METEO} target="_blank" rel="noopener noreferrer">
           <span>Open-Meteo</span><span aria-hidden="true">↗</span>
         </a>

@@ -27,21 +27,28 @@ function weatherScene(forecast: SceneWeather, light: SceneLight, temperature = f
   const sky = (forecast.icon || '').replace(/-night$/, '');
   const windy = (forecast.wind_ms ?? 0) >= 10.8;
   switch (sky) {
-    case 'thunder': return 'thunderstorm';
-    case 'hail': return 'hail';
+    case 'thunder':
+      return 'thunderstorm';
+    case 'hail':
+      return 'hail';
     case 'sleet':
-    case 'freezing': return 'sleet';
-    case 'fog': return 'fog';
+    case 'freezing':
+      return 'sleet';
+    case 'fog':
+      return 'fog';
     case 'snow-light':
     case 'snow':
     case 'snow-heavy':
     case 'heavy-snow':
       return windy || /метел|поз[её]м/i.test(forecast.condition || '') ? 'blizzard' : 'snow';
     case 'drizzle':
-    case 'rain-light': return 'drizzle';
+    case 'rain-light':
+      return 'drizzle';
     case 'rain-heavy':
-    case 'heavy-rain': return light === 'night' ? 'night-rain' : 'showers';
-    case 'rain': return light === 'night' ? 'night-rain' : 'rain';
+    case 'heavy-rain':
+      return light === 'night' ? 'night-rain' : 'showers';
+    case 'rain':
+      return light === 'night' ? 'night-rain' : 'rain';
     case 'overcast':
       // Yandex sometimes pairs its generic cloud icon with a current snowfall report.
       if (/^(небольшой снег|сильный снег|снег|снегопад)$/i.test(forecast.condition || '')) {
@@ -57,7 +64,8 @@ function weatherScene(forecast: SceneWeather, light: SceneLight, temperature = f
       if ((temperature ?? 0) >= 32) return 'heat';
       if (temperature != null && temperature <= -2) return 'frost';
       return sky === 'clear' ? 'clear-day' : 'partly-cloudy';
-    default: return windy ? 'wind' : '';
+    default:
+      return windy ? 'wind' : '';
   }
 }
 
@@ -66,24 +74,44 @@ export function regionalScene(scene: string, { lat, lon }: Forecast['place']) {
   const within = (south: number, north: number, west: number, east: number) =>
     lat >= south && lat <= north && lon >= west && lon <= east;
   switch (scene) {
-    case 'rain': if (within(4, 11, -17, 11)) return 'west-africa-rain'; break;
-    case 'heat': if (within(16, 32, 36, 59)) return 'arabian-heat'; break;
-    case 'fog': if (within(29, 46, 116, 146)) return 'east-asia-fog'; break;
+    case 'rain':
+      if (within(4, 11, -17, 11)) return 'west-africa-rain';
+      break;
+    case 'heat':
+      if (within(16, 32, 36, 59)) return 'arabian-heat';
+      break;
+    case 'fog':
+      if (within(29, 46, 116, 146)) return 'east-asia-fog';
+      break;
     case 'partly-cloudy':
-      if (within(-3, 2, -80, -76) || within(2, 8, -77, -72)
-        || within(-14, -8, -75, -70) || within(-23, -14, -72, -66)) return 'andes-clouds';
+      if (within(-3, 2, -80, -76) || within(2, 8, -77, -72) || within(-14, -8, -75, -70) || within(-23, -14, -72, -66))
+        return 'andes-clouds';
       break;
     case 'showers':
       if (within(-26, -5, 155, 180) || within(-26, -5, -180, -130)) return 'south-pacific-showers';
       break;
-    case 'clear-night': if (within(42, 53, -128, -121)) return 'pacific-northwest-night'; break;
-    case 'clear-day': if (within(35, 45, -6, 36)) return 'mediterranean-clear'; break;
+    case 'clear-night':
+      if (within(42, 53, -128, -121)) return 'pacific-northwest-night';
+      break;
+    case 'clear-day':
+      if (within(35, 45, -6, 36)) return 'mediterranean-clear';
+      break;
   }
   return scene;
 }
 
-const winterScenes = new Set(['clear-day', 'partly-cloudy', 'overcast', 'fog', 'wind', 'frost',
-  'clear-night', 'cloudy-night', 'dawn', 'dusk']);
+const winterScenes = new Set([
+  'clear-day',
+  'partly-cloudy',
+  'overcast',
+  'fog',
+  'wind',
+  'frost',
+  'clear-night',
+  'cloudy-night',
+  'dawn',
+  'dusk',
+]);
 
 export function landscape(base: string, d: Forecast, date: string) {
   const ordinary = regionalScene(base, d.place);
@@ -98,7 +126,15 @@ export function landscape(base: string, d: Forecast, date: string) {
 }
 
 const sceneUrl = (scene: string) => BASE + (scene ? `scenes/v3/${scene}.webp` : 'clouds.avif');
-const paintedNight = new Set(['clear-night', 'cloudy-night', 'night-rain', 'thunderstorm', 'pacific-northwest-night', 'winter-clear-night', 'winter-cloudy-night']);
+const paintedNight = new Set([
+  'clear-night',
+  'cloudy-night',
+  'night-rain',
+  'thunderstorm',
+  'pacific-northwest-night',
+  'winter-clear-night',
+  'winter-cloudy-night',
+]);
 let artRequest: { scene: string; dim: boolean } | undefined;
 
 async function heroPicture(scene: string) {
@@ -115,7 +151,7 @@ async function heroPicture(scene: string) {
 async function paintHero(scene: string, night = false, fallback = '') {
   const dim = night && !paintedNight.has(scene);
   if (artRequest?.scene === scene && artRequest.dim === dim) return;
-  const request = artRequest = { scene, dim };
+  const request = (artRequest = { scene, dim });
   const hero = $('hero');
   if (hero.dataset.scene !== scene) {
     // Decode the incoming illustration before changing the ink underneath it.
@@ -127,7 +163,9 @@ async function paintHero(scene: string, night = false, fallback = '') {
         art = await heroPicture(candidate);
         scene = candidate;
         break;
-      } catch (error) { warn('scene', error); /* Try the ordinary scene, then the shell illustration. */ }
+      } catch (error) {
+        warn('scene', error); /* Try the ordinary scene, then the shell illustration. */
+      }
     }
     if (!art || artRequest !== request) return;
     $('sky-art').replaceWith(art);
@@ -137,7 +175,10 @@ async function paintHero(scene: string, night = false, fallback = '') {
 }
 
 function refreshHeroArt(d: Forecast | null, forecast?: SceneWeather | null) {
-  if (!d || !forecast) { paintHero(''); return; }
+  if (!d || !forecast) {
+    paintHero('');
+    return;
+  }
   const light = cityLight(d);
   const scene = weatherScene(forecast, light);
   paintHero(landscape(scene, d, cityToday()), light === 'night', scene);
@@ -148,7 +189,8 @@ export function retryHeroArt() {
 }
 
 export function warmHeroArt() {
-  if (artRequest?.scene) void fetch(sceneUrl(artRequest.scene), { cache: 'force-cache' }).catch(error => warn('prefetch scene', error));
+  if (artRequest?.scene)
+    void fetch(sceneUrl(artRequest.scene), { cache: 'force-cache' }).catch(error => warn('prefetch scene', error));
 }
 
 export { weatherScene, sceneUrl, refreshHeroArt };

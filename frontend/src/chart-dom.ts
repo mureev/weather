@@ -10,7 +10,11 @@ export function forecastPosition(container: HTMLElement) {
   return { focus, left, key: container.dataset.forecastKey, anchor, source };
 }
 
-export function restoreForecastPosition(container: HTMLElement, position: ReturnType<typeof forecastPosition> | false, key: string) {
+export function restoreForecastPosition(
+  container: HTMLElement,
+  position: ReturnType<typeof forecastPosition> | false,
+  key: string
+) {
   container.dataset.forecastKey = key;
   if (!position) return;
   const strip = container.querySelector<HTMLElement>('.hours');
@@ -19,10 +23,12 @@ export function restoreForecastPosition(container: HTMLElement, position: Return
     const anchor = position.anchor;
     // A bare clock label cannot distinguish today from tomorrow or the two
     // instances of a repeated hour. Keep an exact instant where possible.
-    const index = anchor ? columns.findIndex(({ dataset }) => {
-      if (anchor.at && dataset.at) return anchor.at === dataset.at;
-      return !!anchor.time?.includes('T') && anchor.time.slice(0, 16) === dataset.time?.slice(0, 16);
-    }) : -1;
+    const index = anchor
+      ? columns.findIndex(({ dataset }) => {
+          if (anchor.at && dataset.at) return anchor.at === dataset.at;
+          return !!anchor.time?.includes('T') && anchor.time.slice(0, 16) === dataset.time?.slice(0, 16);
+        })
+      : -1;
     if (index >= 0) strip.scrollLeft = index * columns[0].getBoundingClientRect().width;
     else if (position.source === container.querySelector<HTMLElement>('.src.sel')?.dataset.src) {
       strip.scrollLeft = position.left;
@@ -33,11 +39,16 @@ export function restoreForecastPosition(container: HTMLElement, position: Return
   if (!focus || focus.isConnected) return;
   const { src, day, hourStep } = focus.dataset;
   let target: HTMLElement | null = null;
-  if (src) target = container.querySelector<HTMLElement>(`.src[data-src="${CSS.escape(src)}"]:enabled`)
-    || container.querySelector<HTMLElement>('.src.sel:enabled');
-  if (day) target = container.querySelector<HTMLElement>(`[data-day="${CSS.escape(day)}"]`)
-    || container.querySelector<HTMLElement>('.src.sel:enabled');
-  if (hourStep) target = container.querySelector<HTMLElement>(`[data-hour-step="${CSS.escape(hourStep)}"]:enabled`) || strip;
+  if (src)
+    target =
+      container.querySelector<HTMLElement>(`.src[data-src="${CSS.escape(src)}"]:enabled`) ||
+      container.querySelector<HTMLElement>('.src.sel:enabled');
+  if (day)
+    target =
+      container.querySelector<HTMLElement>(`[data-day="${CSS.escape(day)}"]`) ||
+      container.querySelector<HTMLElement>('.src.sel:enabled');
+  if (hourStep)
+    target = container.querySelector<HTMLElement>(`[data-hour-step="${CSS.escape(hourStep)}"]:enabled`) || strip;
   if (focus.classList.contains('hours')) target = strip;
   target?.focus({ preventScroll: true });
 }
@@ -67,7 +78,7 @@ function updateHourEdges(strip: HTMLElement) {
   if (focused === next && next.disabled && !back.disabled) back.focus({ preventScroll: true });
 }
 
-const hourObserver = new ResizeObserver((entries) => {
+const hourObserver = new ResizeObserver(entries => {
   for (const { target: strip } of entries) {
     if (strip instanceof HTMLElement && strip.isConnected && strip.clientWidth) updateHourEdges(strip);
   }
@@ -80,14 +91,17 @@ export function observeHours() {
   }
 }
 
-
 export function bindHourControls() {
-  document.addEventListener('scroll', (event) => {
-    if (event.target instanceof HTMLElement && event.target.classList.contains('hours')) {
-      updateHourEdges(event.target);
-    }
-  }, { capture: true, passive: true });
-  document.addEventListener('click', (event) => {
+  document.addEventListener(
+    'scroll',
+    event => {
+      if (event.target instanceof HTMLElement && event.target.classList.contains('hours')) {
+        updateHourEdges(event.target);
+      }
+    },
+    { capture: true, passive: true }
+  );
+  document.addEventListener('click', event => {
     if (!(event.target instanceof Element)) return;
     const button = event.target.closest('[data-hour-step]');
     if (!(button instanceof HTMLButtonElement) || button.disabled) return;

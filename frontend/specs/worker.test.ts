@@ -4,11 +4,15 @@ async function request(path: string, headers?: HeadersInit) {
   const request = new Request(path, { headers });
   const pending: Promise<unknown>[] = [];
   let result: Response | Promise<Response> | undefined;
-  dispatchEvent(Object.assign(new Event('fetch'), {
-    request,
-    waitUntil: (task: Promise<unknown>) => pending.push(task),
-    respondWith: (response: Response | Promise<Response>) => { result = response; },
-  }));
+  dispatchEvent(
+    Object.assign(new Event('fetch'), {
+      request,
+      waitUntil: (task: Promise<unknown>) => pending.push(task),
+      respondWith: (response: Response | Promise<Response>) => {
+        result = response;
+      },
+    })
+  );
   await Promise.all(pending);
   return result;
 }
@@ -37,7 +41,8 @@ test('cache public readings and art without masking a failed refresh', async () 
   network.mockResolvedValueOnce(new Response('private', { headers: { 'cache-control': 'no-store' } }));
   expect(await (await request(url))?.text()).toBe('private');
   const log = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-  const write = vi.spyOn(Cache.prototype, 'put')
+  const write = vi
+    .spyOn(Cache.prototype, 'put')
     .mockRejectedValueOnce(new DOMException('private', 'QuotaExceededError'));
   network.mockResolvedValueOnce(new Response('uncached'));
   expect(await (await request(url))?.text()).toBe('uncached');

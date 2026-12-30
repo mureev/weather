@@ -38,7 +38,11 @@ export function setUnit(value: string) {
   if (value === 'C' || value === 'F') units.temperature = value;
   else if (Object.hasOwn(WIND_UNITS, value)) units.wind = value as WindUnit;
   else return;
-  try { localStorage.setItem(LS.units, JSON.stringify(units)); } catch (error) { warn('units', error); /* session only */ }
+  try {
+    localStorage.setItem(LS.units, JSON.stringify(units));
+  } catch (error) {
+    warn('units', error); /* session only */
+  }
 }
 
 export function restoreForecast() {
@@ -50,22 +54,24 @@ export function restoreForecast() {
   restoreSavedPlaces();
   const history = cached<PlaceChoice[]>(LS.recent);
   if (Array.isArray(history)) {
-    recent = history.filter(p => p && typeof p.slug === 'string' && typeof p.name === 'string')
-      .slice(0, RECENT_LIMIT);
+    recent = history.filter(p => p && typeof p.slug === 'string' && typeof p.name === 'string').slice(0, RECENT_LIMIT);
   }
   try {
     const source = localStorage.getItem(LS.source);
     if (isSourceKey(source)) state.source = source;
-  } catch (error) { warn('read source', error); /* restricted storage */ }
+  } catch (error) {
+    warn('read source', error); /* restricted storage */
+  }
 }
 
 export function rememberForecast(place: PlaceChoice | null, forecast: Forecast) {
   try {
     localStorage.setItem(LS.payload, JSON.stringify(forecast));
     localStorage.setItem(LS.place, JSON.stringify(place));
-  } catch (error) { warn('save forecast', error); /* the worker can still cache a public response */ }
+  } catch (error) {
+    warn('save forecast', error); /* the worker can still cache a public response */
+  }
 }
-
 
 const RECENT_LIMIT = 5;
 let recent: PlaceChoice[] = [];
@@ -77,7 +83,11 @@ export function recentPlaces(): PlaceChoice[] {
 export function rememberPlace(place: PlaceChoice) {
   if (!place.name || place.gps) return;
   recent = [place, ...recent.filter(p => p.slug !== place.slug)].slice(0, RECENT_LIMIT);
-  try { localStorage.setItem(LS.recent, JSON.stringify(recent)); } catch (error) { warn('recent', error); /* restricted storage */ }
+  try {
+    localStorage.setItem(LS.recent, JSON.stringify(recent));
+  } catch (error) {
+    warn('recent', error); /* restricted storage */
+  }
 }
 
 const SAVED_LIMIT = 30;
@@ -104,28 +114,39 @@ export function rememberReading(slug: string, reading: SavedReading) {
 export function saveReadings() {
   if (!readingsDirty) return;
   readingsDirty = false;
-  try { localStorage.setItem(LS.readings, JSON.stringify(readings)); } catch (error) { warn('readings', error); /* session only */ }
+  try {
+    localStorage.setItem(LS.readings, JSON.stringify(readings));
+  } catch (error) {
+    warn('readings', error); /* session only */
+  }
 }
 
 function isNamedCity(place: PlaceChoice): boolean {
-  return !!place && !place.gps && typeof place.slug === 'string' && !!place.slug
-    && typeof place.name === 'string' && !!place.name
-    && (!(place.adhoc || place.ad_hoc)
-      || (Number.isFinite(place.lat) && Number.isFinite(place.lon)));
+  return (
+    !!place &&
+    !place.gps &&
+    typeof place.slug === 'string' &&
+    !!place.slug &&
+    typeof place.name === 'string' &&
+    !!place.name &&
+    (!(place.adhoc || place.ad_hoc) || (Number.isFinite(place.lat) && Number.isFinite(place.lon)))
+  );
 }
 
 export function restoreSavedPlaces() {
   const stored = cached<PlaceChoice[]>(LS.saved);
   saved = Array.isArray(stored)
-    ? [...new Map(stored.filter(isNamedCity).map(place => [place.slug, place])).values()]
-      .slice(0, SAVED_LIMIT)
+    ? [...new Map(stored.filter(isNamedCity).map(place => [place.slug, place])).values()].slice(0, SAVED_LIMIT)
     : [];
   const storedReadings = cached<typeof readings>(LS.readings);
-  readings = Object.fromEntries(saved.flatMap(({ slug }) => {
-    const read = storedReadings?.[slug];
-    return read && Number.isFinite(read.temp) && Number.isFinite(Date.parse(read.at))
-      ? [[slug, { ...read, source: isSourceKey(read.source) ? read.source : undefined }]] : [];
-  }));
+  readings = Object.fromEntries(
+    saved.flatMap(({ slug }) => {
+      const read = storedReadings?.[slug];
+      return read && Number.isFinite(read.temp) && Number.isFinite(Date.parse(read.at))
+        ? [[slug, { ...read, source: isSourceKey(read.source) ? read.source : undefined }]]
+        : [];
+    })
+  );
 }
 
 export function savedPlaces(): PlaceChoice[] {
@@ -142,6 +163,10 @@ export function toggleSavedPlace(place: PlaceChoice): 'saved' | 'removed' | 'ful
     readingsDirty = true;
     saveReadings();
   }
-  try { localStorage.setItem(LS.saved, JSON.stringify(saved)); } catch (error) { warn('places', error); /* keep the session list */ }
+  try {
+    localStorage.setItem(LS.saved, JSON.stringify(saved));
+  } catch (error) {
+    warn('places', error); /* keep the session list */
+  }
   return removing ? 'removed' : 'saved';
 }

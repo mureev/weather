@@ -6,15 +6,52 @@ import type { City, Day, Forecast, ForecastSource, Hour, PlaceChoice, Region, Se
 import { refreshHeroArt, retryHeroArt, warmHeroArt, weatherScene } from './art';
 import { bindHourControls, forecastPosition, observeHours, restoreForecastPosition } from './chart-dom';
 import { clearView, cssVar, element as $, show } from './dom';
-import { bindSheets, current, dragging, dragBelongsToSheet, goDetent, openScreen, pop, push, pushMs, setSheet, sheetH } from './sheets';
+import {
+  bindSheets,
+  current,
+  dragging,
+  dragBelongsToSheet,
+  goDetent,
+  openScreen,
+  pop,
+  push,
+  pushMs,
+  setSheet,
+  sheetH,
+} from './sheets';
 import type { ScreenName, ScreenSpec } from './sheets';
-import { cityHour, dayLabel, dayOn, forecastTitle, hourOf, hoursOn, forecastExpired, pickSource, precipitationMessage } from './forecast';
+import {
+  cityHour,
+  dayLabel,
+  dayOn,
+  forecastTitle,
+  hourOf,
+  hoursOn,
+  forecastExpired,
+  pickSource,
+  precipitationMessage,
+} from './forecast';
 import { clockTime, COND, EN, fmtT, LANG, placeName, STR, t, tf } from './locale';
 import { beginPlaceAttempt, placeAttempts } from './place-attempts';
 import type { PlaceResult } from './place-attempts';
 import { createPlaceResults } from './place-results.svelte';
 import type { PlaceResultsData } from './place-results.svelte';
-import { LS, readings, recentPlaces, rememberForecast, rememberPlace, rememberReading, restoreForecast, restoreSavedPlaces, savedPlaces, saveReadings, state, setUnit, toggleSavedPlace, units } from './storage';
+import {
+  LS,
+  readings,
+  recentPlaces,
+  rememberForecast,
+  rememberPlace,
+  rememberReading,
+  restoreForecast,
+  restoreSavedPlaces,
+  savedPlaces,
+  saveReadings,
+  state,
+  setUnit,
+  toggleSavedPlace,
+  units,
+} from './storage';
 import DayScreen from './components/DayScreen.svelte';
 import ForecastContent from './components/ForecastContent.svelte';
 import ForecastWarnings from './components/ForecastWarnings.svelte';
@@ -30,7 +67,11 @@ import UnavailableForecast from './components/UnavailableForecast.svelte';
 function chooseSource(key: unknown) {
   if (!isSourceKey(key)) return;
   state.source = key;
-  try { localStorage.setItem(LS.source, key); } catch (error) { warn('source', error); /* private mode */ }
+  try {
+    localStorage.setItem(LS.source, key);
+  } catch (error) {
+    warn('source', error); /* private mode */
+  }
 }
 
 function updateForecastTime() {
@@ -58,22 +99,24 @@ function render(forecast: Forecast | null) {
   $('hero').removeAttribute('data-awaiting-place');
   refreshHeroArt(forecast, currentWeather);
 
-  show($('reading'), HeroReading, { current: currentWeather, estimated: source.current_forecast,
-    source, forecast });
+  show($('reading'), HeroReading, { current: currentWeather, estimated: source.current_forecast, source, forecast });
   show($('hero-facts'), HeroFacts, { current: currentWeather });
   $('hero-facts').hidden = false;
   const content = $('content');
   const directoryFocused = document.activeElement?.matches('#content .source-directory');
   const position = forecastPosition(content);
-  show(content, ForecastContent, { forecast, active, source,
-    offer: a2hsWanted() ? (bip ? 'direct' : 'guide') : null });
+  show(content, ForecastContent, { forecast, active, source, offer: a2hsWanted() ? (bip ? 'direct' : 'guide') : null });
   restoreForecastPosition(content, position, placeQuery(forecast.place).toString());
   if (directoryFocused) content.querySelector<HTMLElement>('.source-directory')?.focus({ preventScroll: true });
   observeHours();
 
   const place = state.place;
-  const searched = place?.adhoc && !place.gps && forecast.place?.ad_hoc
-    && place.lat === forecast.place.lat && place.lon === forecast.place.lon;
+  const searched =
+    place?.adhoc &&
+    !place.gps &&
+    forecast.place?.ad_hoc &&
+    place.lat === forecast.place.lat &&
+    place.lon === forecast.place.lon;
   const gpsLabel = place?.gps && forecast.place?.ad_hoc ? t('myLoc') : '';
   $('city').textContent = gpsLabel || (searched ? placeName(place) : '') || placeName(forecast.place);
   fitCity();
@@ -98,7 +141,7 @@ function fitCity() {
   const over = h.scrollWidth / h.clientWidth;
   if (over > 1) {
     const full = parseFloat(getComputedStyle(h).fontSize);
-    h.style.fontSize = Math.max(full * 2 / 3, Math.floor(full * (h.clientWidth - 4) / h.scrollWidth)) + 'px';
+    h.style.fontSize = Math.max((full * 2) / 3, Math.floor((full * (h.clientWidth - 4)) / h.scrollWidth)) + 'px';
   }
 }
 
@@ -167,13 +210,18 @@ const WEATHER_TIMEOUT = 25_000;
 
 // A worker or a stalled response body can outlive the browser's abort.
 function untilAbort<T>(response: Promise<T>, signal: AbortSignal) {
-  return Promise.race([response, new Promise<never>((_, reject) => {
-    signal.addEventListener('abort', () => reject(signal.reason), { once: true });
-  })]);
+  return Promise.race([
+    response,
+    new Promise<never>((_, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+    }),
+  ]);
 }
 
-async function load(place?: PlaceChoice, options?: { signal: AbortSignal; headers: Record<string, string> }):
-Promise<PlaceResult | undefined> {
+async function load(
+  place?: PlaceChoice,
+  options?: { signal: AbortSignal; headers: Record<string, string> }
+): Promise<PlaceResult | undefined> {
   if (!place && (asked || (manualRefresh && !options))) return;
   if (reconnecting && options?.signal !== reconnecting.signal) {
     reconnecting.abort();
@@ -188,8 +236,7 @@ Promise<PlaceResult | undefined> {
   let failure: PlaceResult = 'network';
   try {
     const response = request('/api/weather', placeQuery(want), options).then(async r => {
-      failure = r.ok ? 'invalid-response'
-        : r.headers.has('X-Weather-Offline') ? 'network' : `http-${r.status}`;
+      failure = r.ok ? 'invalid-response' : r.headers.has('X-Weather-Offline') ? 'network' : `http-${r.status}`;
       const forecast = r.ok || r.status === 429 || r.status === 503;
       return { r, d: forecast ? await readJson('/api/weather', r) : null };
     });
@@ -206,9 +253,14 @@ Promise<PlaceResult | undefined> {
     // adopt whatever it resolved -- otherwise the sheet has no idea which city
     // is current and shows no tick against any of them.
     if (!state.place && d.place) {
-      state.place = { slug: d.place.slug, name: d.place.name, name_en: d.place.name_en,
-                      lat: d.place.lat, lon: d.place.lon,
-                      adhoc: !!d.place.ad_hoc };
+      state.place = {
+        slug: d.place.slug,
+        name: d.place.name,
+        name_en: d.place.name_en,
+        lat: d.place.lat,
+        lon: d.place.lon,
+        adhoc: !!d.place.ad_hoc,
+      };
     }
     failure = 'render-error';
     render(d);
@@ -223,7 +275,12 @@ Promise<PlaceResult | undefined> {
     if (signal?.aborted) return 'timed-out';
     if (failure === 'render-error') {
       Object.assign(state, previous);
-      try { render(previous.data); } catch (error) { warn('restore view', error); renderError(null); }
+      try {
+        render(previous.data);
+      } catch (error) {
+        warn('restore view', error);
+        renderError(null);
+      }
     } else if (!state.data) renderError(null);
     return failure;
   } finally {
@@ -238,7 +295,7 @@ async function reconnectForecast() {
     return;
   }
   if (reconnecting && !reconnecting.signal.aborted) return;
-  const controller = reconnecting = new AbortController();
+  const controller = (reconnecting = new AbortController());
   const timer = setTimeout(() => controller.abort(), WEATHER_TIMEOUT);
   try {
     let result = await refresh(controller);
@@ -261,14 +318,19 @@ function refresh({ signal }: AbortController) {
 
 async function refreshForecast() {
   if (manualRefresh || asked) return;
-  if (!state.place && !state.data) { push('place'); return; }
-  const controller = manualRefresh = new AbortController();
+  if (!state.place && !state.data) {
+    push('place');
+    return;
+  }
+  const controller = (manualRefresh = new AbortController());
   const button = $('btn-refresh');
   const status = $('refresh-status');
   const elapsed = $('refresh-elapsed');
   const start = performance.now();
   const seconds = () => String(Math.floor((performance.now() - start) / 1000));
-  const updateElapsed = () => { elapsed.textContent = tf('refreshSeconds', seconds()); };
+  const updateElapsed = () => {
+    elapsed.textContent = tf('refreshSeconds', seconds());
+  };
   button.setAttribute('aria-disabled', 'true');
   status.textContent = t('refreshing');
   updateElapsed();
@@ -289,9 +351,18 @@ async function refreshForecast() {
     footerCheck = { slug: data.place.slug, at: new Date() };
     renderStamp(data);
   }
-  status.textContent = result ? tf(refreshed ? 'refreshDone'
-    : result === 'timed-out' ? 'refreshTimedOut'
-    : result === 'network' ? 'refreshOffline' : 'refreshFailed', seconds()) : '';
+  status.textContent = result
+    ? tf(
+        refreshed
+          ? 'refreshDone'
+          : result === 'timed-out'
+            ? 'refreshTimedOut'
+            : result === 'network'
+              ? 'refreshOffline'
+              : 'refreshFailed',
+        seconds()
+      )
+    : '';
   if (reconnectPending) {
     reconnectPending = false;
     if (result && !received) void reconnectForecast();
@@ -342,11 +413,14 @@ async function selectPlace(place: PlaceChoice) {
     clearTimeout(slow);
     clearTimeout(timer);
   };
-  const pending = { slug: place.slug, cancel: () => {
-    clearTimers();
-    controller.abort();
-    attempt.finish('cancelled');
-  } };
+  const pending = {
+    slug: place.slug,
+    cancel: () => {
+      clearTimers();
+      controller.abort();
+      attempt.finish('cancelled');
+    },
+  };
   pendingPlace = pending;
   if (document.activeElement === $('q')) $('q').blur();
   showPlaceFeedback(tf('placeLoading', name), 'cancel');
@@ -355,27 +429,33 @@ async function selectPlace(place: PlaceChoice) {
   if (current !== picker || pendingPlace !== pending) return;
   pendingPlace = null;
   attempt.finish(result ?? 'cancelled');
-  if (result === 'applied') { showPlaceFeedback(''); pop(); return; }
+  if (result === 'applied') {
+    showPlaceFeedback('');
+    pop();
+    return;
+  }
   failedPlace = place;
-  const message = result === 'timed-out' ? 'placeTimedOut'
-    : result === 'network' ? 'placeNetwork' : 'placeFailed';
+  const message = result === 'timed-out' ? 'placeTimedOut' : result === 'network' ? 'placeNetwork' : 'placeFailed';
   showPlaceFeedback(tf(message, name), 'retry');
 }
 
 function useGeolocation() {
-  if (!navigator.geolocation) { alert(t('geoNone')); return; }
+  if (!navigator.geolocation) {
+    alert(t('geoNone'));
+    return;
+  }
   const picker = current;
   const request = ++placeRequest;
   cancelPlaceChoice();
   showPlaceFeedback(t('locating'));
   navigator.geolocation.getCurrentPosition(
-    (pos) => {
+    pos => {
       if (current !== picker || request !== placeRequest) return;
       const lat = +pos.coords.latitude.toFixed(PRECISION);
       const lon = +pos.coords.longitude.toFixed(PRECISION);
       selectPlace({ slug: `@${lat},${lon}`, lat, lon, adhoc: true, gps: true });
     },
-    (err) => {
+    err => {
       if (current === picker && request === placeRequest) {
         showPlaceFeedback(t(err.code === 1 ? 'geoDenied' : 'geoFail'));
       }
@@ -386,18 +466,25 @@ function useGeolocation() {
 
 function screenSpec(name: ScreenName, date?: string): ScreenSpec | null {
   switch (name) {
-    case 'units': return { title: t('units'),
-      draw: (target) => show(target, UnitSettings, {}) };
-    case 'place': return { title: t('place'), draw: (target) => {
-      void loadCities();
-      show(target, PlacePicker, {
-        query: lastQuery, gps: !!state.place?.gps, canLocate: window.YW_GEO !== false,
-      });
-      refreshPlaceList();
-    } };
-    case 'install': return { title: t('a2hsSheet'), sub: t('a2hsIn'),
-      draw: (target) => show(target, InstallGuide, {}) };
-    case 'day': return date ? dayScreen(date) : null;
+    case 'units':
+      return { title: t('units'), draw: target => show(target, UnitSettings, {}) };
+    case 'place':
+      return {
+        title: t('place'),
+        draw: target => {
+          void loadCities();
+          show(target, PlacePicker, {
+            query: lastQuery,
+            gps: !!state.place?.gps,
+            canLocate: window.YW_GEO !== false,
+          });
+          refreshPlaceList();
+        },
+      };
+    case 'install':
+      return { title: t('a2hsSheet'), sub: t('a2hsIn'), draw: target => show(target, InstallGuide, {}) };
+    case 'day':
+      return date ? dayScreen(date) : null;
   }
 }
 
@@ -421,8 +508,14 @@ function keepReading(place: PlaceChoice, forecast: Forecast): boolean {
   const reading = forecast.sources[key].current;
   if (reading?.temp_c == null) return false;
   const stale = forecast.health.status === 'stale';
-  rememberReading(place.slug, { temp: reading.temp_c, icon: reading.icon,
-    at: forecast.fetched_at, stale, source: key, observed: reading.observed_epoch });
+  rememberReading(place.slug, {
+    temp: reading.temp_c,
+    icon: reading.icon,
+    at: forecast.fetched_at,
+    stale,
+    source: key,
+    observed: reading.observed_epoch,
+  });
   return !forecastExpired(forecast, forecast.sources[key]);
 }
 
@@ -437,7 +530,9 @@ async function refreshSavedCities() {
     try {
       const response = await request('/api/weather', placeQuery(place));
       if (response.ok && keepReading(place, await readJson('/api/weather', response))) ++updated;
-    } catch (error) { warn('refresh saved', error); /* keep the previous reading and its actual timestamp */ }
+    } catch (error) {
+      warn('refresh saved', error); /* keep the previous reading and its actual timestamp */
+    }
   };
   for (let i = 0; i < places.length && current === picker; i += 2) {
     await Promise.all(places.slice(i, i + 2).map(read));
@@ -465,11 +560,21 @@ function refreshPlaceList() {
   const bookmarked = new Set(saved.map(p => p.slug));
   const recent = recentPlaces().filter(p => !bookmarked.has(p.slug));
   const seen = new Set([...bookmarked, ...recent.map(p => p.slug)]);
-  const data: PlaceResultsData = { cities: savedCities.filter(p => !seen.has(p.slug)),
-    capitals: region ? regionalCapitals.filter(p => !bookmarked.has(p.slug))
-      : capitals.filter(p => !seen.has(p.slug)), recent, saved, found,
-    searching: lastQuery.trim().length >= 2, message: searchMessage, readings: { ...readings }, refreshingCities,
-    chosen: state.place?.slug, gps: !!state.place?.gps, region, regionMessage };
+  const data: PlaceResultsData = {
+    cities: savedCities.filter(p => !seen.has(p.slug)),
+    capitals: region ? regionalCapitals.filter(p => !bookmarked.has(p.slug)) : capitals.filter(p => !seen.has(p.slug)),
+    recent,
+    saved,
+    found,
+    searching: lastQuery.trim().length >= 2,
+    message: searchMessage,
+    readings: { ...readings },
+    refreshingCities,
+    chosen: state.place?.slug,
+    gps: !!state.place?.gps,
+    region,
+    regionMessage,
+  };
   const previous = placeResults;
   if (previous?.target === list) {
     // Keep the row that is under the pointer alive during a background update.
@@ -485,13 +590,14 @@ function refreshPlaceList() {
     const bookmark = (active as HTMLElement).dataset.bookmark;
     const replacement = bookmark
       ? list.querySelector(`[data-bookmark="${CSS.escape(bookmark)}"]`)
-      : key ? list.querySelector(`[data-${key}="${CSS.escape(row[key] || '')}"] .nm`)
+      : key
+        ? list.querySelector(`[data-${key}="${CSS.escape(row[key] || '')}"] .nm`)
         : list.querySelector('#place-region');
     const target = (active.id === 'refresh-cities' ? document.getElementById(active.id) : replacement) || $('q');
     if (target instanceof HTMLElement) target.focus({ preventScroll: true });
   }
-  $('place-status').textContent = lastQuery.trim().length < 2 ? ''
-    : found.length ? tf('foundCount', found.length) : t(searchMessage || 'nothing');
+  $('place-status').textContent =
+    lastQuery.trim().length < 2 ? '' : found.length ? tf('foundCount', found.length) : t(searchMessage || 'nothing');
 }
 
 function resetSearch(q = '') {
@@ -575,8 +681,7 @@ async function browseRegion(value: Region | '') {
     if (!r.ok) throw new Error('City directory unavailable');
     const cities = await readJson('/api/cities', r);
     if (revision !== regionRequest) return;
-    regionalCapitals = (cities.capitals || []).sort((a, b) =>
-      placeName(a).localeCompare(placeName(b), LANG));
+    regionalCapitals = (cities.capitals || []).sort((a, b) => placeName(a).localeCompare(placeName(b), LANG));
     regionMessage = '';
   } catch (error) {
     warn('region', error);
@@ -586,7 +691,10 @@ async function browseRegion(value: Region | '') {
   refreshPlaceList();
 }
 
-interface DetailEntry { expires: number; day: Day | null }
+interface DetailEntry {
+  expires: number;
+  day: Day | null;
+}
 
 const deeper = new Map<string, DetailEntry>();
 const DETAIL_TTL = 10 * 60 * 1000;
@@ -619,8 +727,13 @@ async function fetchDeeper(place: PlaceChoice, date: string, key: string) {
     entry.day = day;
 
     const forecast = state.data;
-    if (current?.name === 'day' && current.arg === date && forecast
-      && detailKey(forecast.place, date) === key && pickSource(forecast) === 'yandex') {
+    if (
+      current?.name === 'day' &&
+      current.arg === date &&
+      forecast &&
+      detailKey(forecast.place, date) === key &&
+      pickSource(forecast) === 'yandex'
+    ) {
       openScreen('day', date);
     }
   } catch (error) {
@@ -648,8 +761,12 @@ function dayScreen(date: string): ScreenSpec | null {
   const hours = day ? deep?.hours || hoursOn(source.hourly || [], date, forecast.place?.tz) : [];
   const present = deep && Object.fromEntries(Object.entries(deep).filter(([, value]) => value != null));
   const details = day && present ? { ...day, ...present } : day;
-  return { title: label.a, sub: label.b, positionKey: key,
-    draw: (target) => show(target, DayScreen, { forecast, source, active, date, day, details, hours }) };
+  return {
+    title: label.a,
+    sub: label.b,
+    positionKey: key,
+    draw: target => show(target, DayScreen, { forecast, source, active, date, day, details, hours }),
+  };
 }
 
 interface InstallPrompt extends Event {
@@ -657,18 +774,25 @@ interface InstallPrompt extends Event {
   userChoice: Promise<unknown>;
 }
 
-let bip: InstallPrompt | null = null;                     // a held `beforeinstallprompt`: one tap installs
-let a2hsOff = false;                // dismissed this visit, even if storage is not
+let bip: InstallPrompt | null = null; // a held `beforeinstallprompt`: one tap installs
+let a2hsOff = false; // dismissed this visit, even if storage is not
 
-window.addEventListener('beforeinstallprompt', (e) => {
+window.addEventListener('beforeinstallprompt', e => {
   e.preventDefault();
   bip = e as InstallPrompt;
   if (state.data) render(state.data);
 });
-window.addEventListener('appinstalled', () => { a2hsOff = true; a2hsDrop(); });
+window.addEventListener('appinstalled', () => {
+  a2hsOff = true;
+  a2hsDrop();
+});
 
 function a2hsWanted() {
-  try { if (localStorage.getItem(LS.a2hs) === 'no') return false; } catch (error) { warn('read prompt', error); /* blocked */ }
+  try {
+    if (localStorage.getItem(LS.a2hs) === 'no') return false;
+  } catch (error) {
+    warn('read prompt', error); /* blocked */
+  }
   if (a2hsOff || matchMedia('(display-mode: standalone)').matches) return false;
   return !!bip || navigator.standalone === false;
 }
@@ -680,7 +804,10 @@ function a2hsDrop() {
 
 function a2hsGo() {
   const e = bip;
-  if (!e) { push('install'); return; }
+  if (!e) {
+    push('install');
+    return;
+  }
   // One prompt per event; the browser sends another if it will ask again.
   bip = null;
   e.prompt();
@@ -689,7 +816,11 @@ function a2hsGo() {
 
 function a2hsNo() {
   a2hsOff = true;
-  try { localStorage.setItem(LS.a2hs, 'no'); } catch (error) { warn('hide prompt', error); /* blocked: this visit only */ }
+  try {
+    localStorage.setItem(LS.a2hs, 'no');
+  } catch (error) {
+    warn('hide prompt', error); /* blocked: this visit only */
+  }
   a2hsDrop();
 }
 
@@ -728,14 +859,16 @@ function applyLang() {
 
 function placeFromRow(row: HTMLLIElement): PlaceChoice | undefined {
   const { find, capital, saved, recent, slug } = row.dataset;
-  const hit = capital ? (region ? regionalCapitals : capitals).find(c => c.slug === capital)
-    : find !== undefined ? found[Number(find)] : undefined;
+  const hit = capital
+    ? (region ? regionalCapitals : capitals).find(c => c.slug === capital)
+    : find !== undefined
+      ? found[Number(find)]
+      : undefined;
   if (hit) return { ...hit, adhoc: !hit.registered };
   if (saved) return savedPlaces().find(p => p.slug === saved);
   if (recent) return recentPlaces().find(p => p.slug === recent);
   return savedCities.find(p => p.slug === slug);
 }
-
 
 function boot() {
   applyLang();
@@ -752,10 +885,14 @@ function boot() {
     unitButton.focus({ preventScroll: true });
     push('units');
   });
-  try { if (state.data) render(state.data); } catch (error) { warn('cached view', error); /* an older cache may be incomplete */ }
+  try {
+    if (state.data) render(state.data);
+  } catch (error) {
+    warn('cached view', error); /* an older cache may be incomplete */
+  }
 
   loadCities();
-  bindSheets(screenSpec, (name) => {
+  bindSheets(screenSpec, name => {
     if (name !== 'place') return;
     cancelPlaceChoice();
     placeResults = null;
@@ -777,7 +914,7 @@ function boot() {
   syncThemeColor();
   bindHourControls();
   window.addEventListener('resize', fitCity);
-  window.addEventListener('storage', (event) => {
+  window.addEventListener('storage', event => {
     if (event.key === LS.saved || event.key === LS.readings || event.key === null) {
       restoreSavedPlaces();
       refreshPlaceList();
@@ -787,7 +924,7 @@ function boot() {
 
   // One delegated listener on the screen shell, which never gets replaced --
   // everything inside it is rebuilt on every render.
-  $('screen').addEventListener('click', (e) => {
+  $('screen').addEventListener('click', e => {
     if (!(e.target instanceof Element)) return;
     if (e.target.closest('#place-action')) {
       if (pendingPlace) {
@@ -800,8 +937,14 @@ function boot() {
       }
       return;
     }
-    if (e.target.closest('[data-act="geo"]')) { useGeolocation(); return; }
-    if (e.target.closest('#refresh-cities')) { void refreshSavedCities(); return; }
+    if (e.target.closest('[data-act="geo"]')) {
+      useGeolocation();
+      return;
+    }
+    if (e.target.closest('#refresh-cities')) {
+      void refreshSavedCities();
+      return;
+    }
     const src = e.target.closest('.src');
     if (src instanceof HTMLButtonElement) {
       if (src.disabled) return;
@@ -828,8 +971,7 @@ function boot() {
           saveReadings();
         }
         if (!pendingPlace && !failedPlace) showPlaceFeedback('');
-        $('saved-status').textContent = tf(result === 'saved' ? 'citySaved' : 'cityRemoved',
-                                            placeName(place));
+        $('saved-status').textContent = tf(result === 'saved' ? 'citySaved' : 'cityRemoved', placeName(place));
         refreshPlaceList();
       }
       return;
@@ -838,8 +980,8 @@ function boot() {
   });
 
   const searchInput = (e: Event) => {
-    if (!(e.target instanceof HTMLInputElement) || e.target.id !== 'q'
-      || e instanceof InputEvent && e.isComposing) return;
+    if (!(e.target instanceof HTMLInputElement) || e.target.id !== 'q' || (e instanceof InputEvent && e.isComposing))
+      return;
     const v = e.target.value;
     const request = resetSearch(v);
     refreshPlaceList();
@@ -847,7 +989,7 @@ function boot() {
   };
   $('screen').addEventListener('input', searchInput);
   $('screen').addEventListener('compositionend', searchInput);
-  $('screen').addEventListener('change', (e) => {
+  $('screen').addEventListener('change', e => {
     if (e.target instanceof HTMLInputElement && e.target.closest('.unit-options')) {
       const id = e.target.id;
       setUnit(e.target.value);
@@ -861,16 +1003,22 @@ function boot() {
   });
   // The strip is rebuilt with the hero on every render, so the listener lives
   // on a container that never gets replaced.
-  $('content').addEventListener('click', (e) => {
+  $('content').addEventListener('click', e => {
     if (!(e.target instanceof Element)) return;
     const act = e.target.closest('[data-act]');
-    if (act instanceof HTMLElement) { (act.dataset.act === 'a2hs' ? a2hsGo : a2hsNo)(); return; }
+    if (act instanceof HTMLElement) {
+      (act.dataset.act === 'a2hs' ? a2hsGo : a2hsNo)();
+      return;
+    }
     const day = e.target.closest('[data-day]');
-    if (day instanceof HTMLButtonElement) { push('day', day.dataset.day); return; }
+    if (day instanceof HTMLButtonElement) {
+      push('day', day.dataset.day);
+      return;
+    }
     const b = e.target.closest('.src');
     if (!(b instanceof HTMLButtonElement) || b.disabled) return;
     chooseSource(b.dataset.src);
-    render(state.data);          // already in the payload: no refetch
+    render(state.data); // already in the payload: no refetch
   });
 
   // Fresh data enters this app when you open it. So: refetch on every return
@@ -890,10 +1038,14 @@ function boot() {
     updateForecastTime();
   });
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-      // On first launch the weather may paint before the worker can cache it.
-      warmHeroArt();
-    }, { once: true });
+    navigator.serviceWorker.addEventListener(
+      'controllerchange',
+      () => {
+        // On first launch the weather may paint before the worker can cache it.
+        warmHeroArt();
+      },
+      { once: true }
+    );
     navigator.serviceWorker.register(BASE + 'sw.js', { scope: BASE }).catch(error => warn('install worker', error));
   }
   // Home-screen web apps are exempt from the 7-day ITP storage cap, so this
@@ -928,7 +1080,6 @@ function boot() {
   }
 }
 
-
 function activeSource(forecast: Forecast) {
   const key = pickSource(forecast);
   return key ? forecast.sources[key] : undefined;
@@ -942,16 +1093,40 @@ function activeWeather(forecast: Forecast) {
 // the block, so tests can exercise the real render path without shipping a
 // second public interface.
 if (import.meta.env.MODE === 'test') {
-  Object.assign(window, { state, render, EN, LANG, STR, t, fmtT, COND, hourOf, cityHour,
-    forecastTitle, weatherScene, precipitationMessage, chooseSource, pickSource, hoursOn, load,
-    push, pop, pushMs, dragging, setSheet, sheetH, goDetent, dragBelongsToSheet,
+  Object.assign(window, {
+    state,
+    render,
+    EN,
+    LANG,
+    STR,
+    t,
+    fmtT,
+    COND,
+    hourOf,
+    cityHour,
+    forecastTitle,
+    weatherScene,
+    precipitationMessage,
+    chooseSource,
+    pickSource,
+    hoursOn,
+    load,
+    push,
+    pop,
+    pushMs,
+    dragging,
+    setSheet,
+    sheetH,
+    goDetent,
+    dragBelongsToSheet,
     drawHours(hours: Hour[]) {
       show($('content'), HourlyForecast, { hours });
       observeHours();
     },
   });
   Object.defineProperties(window, {
-    current: { get: () => current }, asked: { get: () => asked },
+    current: { get: () => current },
+    asked: { get: () => asked },
   });
 }
 

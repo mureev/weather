@@ -1,6 +1,15 @@
 // Never print the exception itself. Even its name can contain a request URL.
-const known = new Set(['Error', 'TypeError', 'RangeError', 'SyntaxError',
-  'SecurityError', 'QuotaExceededError', 'AbortError', 'TimeoutError', 'NetworkError']);
+const known = new Set([
+  'Error',
+  'TypeError',
+  'RangeError',
+  'SyntaxError',
+  'SecurityError',
+  'QuotaExceededError',
+  'AbortError',
+  'TimeoutError',
+  'NetworkError',
+]);
 
 export function warn(operation: string, error: unknown) {
   const name = error instanceof Error ? error.name : '';

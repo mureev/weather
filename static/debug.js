@@ -25,32 +25,32 @@
  */
 (function () {
   'use strict';
-  const $ = (id) => document.getElementById(id);
+  const $ = id => document.getElementById(id);
   const rows = [];
-  const OK = 1, BAD = 0, INFO = -1;
+  const OK = 1,
+    BAD = 0,
+    INFO = -1;
   const say = (verdict, label, value) => rows.push([verdict, label, String(value)]);
-  const r1 = (n) => Math.round(n * 10) / 10;
+  const r1 = n => Math.round(n * 10) / 10;
 
   /* env() and the viewport units cannot be read from JS, and a custom
      property's computed value is its token stream rather than a length. Both
      have to be given to a box and measured back off it. */
   function lenOf(css) {
     const p = document.createElement('div');
-    p.style.cssText = 'position:fixed;top:0;left:0;width:1px;visibility:hidden;'
-      + 'pointer-events:none;height:' + css;
+    p.style.cssText = 'position:fixed;top:0;left:0;width:1px;visibility:hidden;' + 'pointer-events:none;height:' + css;
     document.documentElement.appendChild(p);
     const h = p.getBoundingClientRect().height;
     p.remove();
     return Math.round(h);
   }
 
-  const box = (sel) => {
+  const box = sel => {
     const el = document.querySelector(sel);
     return el ? el.getBoundingClientRect() : null;
   };
   const rgb = (sel, prop) => {
-    const el = sel === ':root' ? document.documentElement
-      : document.querySelector(sel);
+    const el = sel === ':root' ? document.documentElement : document.querySelector(sel);
     return el ? getComputedStyle(el)[prop || 'backgroundColor'] : '-';
   };
 
@@ -59,13 +59,19 @@
      colour in the two spellings is two different strings -- compare these. */
   function chans(s) {
     const m = /color\(srgb\s+([\d.e+-]+)\s+([\d.e+-]+)\s+([\d.e+-]+)/.exec(s || '');
-    if (m) return [m[1], m[2], m[3]].map((v) => parseFloat(v) * 255);
+    if (m) return [m[1], m[2], m[3]].map(v => parseFloat(v) * 255);
     const r = /rgba?\(([^)]*)\)/.exec(s || '');
-    const n = r ? r[1].split(/[\s,/]+/).filter(Boolean).slice(0, 3).map(Number) : [];
+    const n = r
+      ? r[1]
+          .split(/[\s,/]+/)
+          .filter(Boolean)
+          .slice(0, 3)
+          .map(Number)
+      : [];
     return n.length === 3 && n.every(isFinite) ? n : null;
   }
   const near = (a, b) => !!a && !!b && a.every((v, i) => Math.abs(v - b[i]) <= 1.5);
-  const fmt = (c) => (c ? '(' + c.map(Math.round).join(',') + ')' : '-');
+  const fmt = c => (c ? '(' + c.map(Math.round).join(',') + ')' : '-');
   /* What a colour value computes to: given to a box and read back, the same
      trick as `lenOf`. */
   function colourOf(css) {
@@ -76,14 +82,12 @@
     p.remove();
     return c;
   }
-  const skyTop = () => chans(colourOf(getComputedStyle(document.documentElement)
-    .getPropertyValue('--sky1').trim()));
+  const skyTop = () => chans(colourOf(getComputedStyle(document.documentElement).getPropertyValue('--sky1').trim()));
   /* Either signal, deliberately. The stylesheet keys off `display-mode`, iOS
      also says `navigator.standalone` -- and a phone on which those two
      disagree is a phone where the canvas rule silently did not apply, which
      the lines that use this are there to catch. */
-  const installed = () => navigator.standalone === true
-    || matchMedia('(display-mode: standalone)').matches;
+  const installed = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 
   /* ---- who paints the top of the screen -------------------------------
    * Written after two failed attempts at a band across the top of the phone
@@ -107,34 +111,40 @@
     if (installed()) {
       const s = parseFloat(getComputedStyle($('scrim')).opacity) || 0;
       const top = skyTop();
-      const want = top && top.map((c) => c * (1 - s));
+      const want = top && top.map(c => c * (1 - s));
       const got = chans(rgb(':root'));
-      say(near(got, want) ? OK : BAD, 'тон под часами',
-        fmt(got) + '  /  ' + fmt(want) + '  (шторка ' + r1(s * 100) + '%)');
+      say(
+        near(got, want) ? OK : BAD,
+        'тон под часами',
+        fmt(got) + '  /  ' + fmt(want) + '  (шторка ' + r1(s * 100) + '%)'
+      );
     }
 
     for (const sel of ['.edge-top', '.wrap', '.sky-art']) {
       const b = box(sel);
-      say(b ? INFO : BAD, 'rect ' + sel,
-        b ? `top ${r1(b.top)} h ${r1(b.height)}  ${rgb(sel)}` : 'нет элемента');
+      say(b ? INFO : BAD, 'rect ' + sel, b ? `top ${r1(b.top)} h ${r1(b.height)}  ${rgb(sel)}` : 'нет элемента');
     }
     const art = document.querySelector('.sky-art');
     const picture = art instanceof HTMLImageElement ? art : null;
-    say(picture?.naturalWidth ? OK : BAD, 'арт загружен',
-      picture ? picture.naturalWidth + ' × ' + picture.naturalHeight : 'нет элемента');
+    say(
+      picture?.naturalWidth ? OK : BAD,
+      'арт загружен',
+      picture ? picture.naturalWidth + ' × ' + picture.naturalHeight : 'нет элемента'
+    );
 
     // The walk. Only transitions are printed: a run of identical owners is
     // one line, so this stays short enough to photograph.
     const x = Math.round(window.innerWidth / 2);
-    let last = null, runFrom = 0;
+    let last = null,
+      runFrom = 0;
     const seen = [];
     for (let y = 0; y <= 160; y += 2) {
       const el = document.elementFromPoint(x, y);
-      const id = el ? (el.id ? '#' + el.id
-        : (el.getAttribute('class') || el.tagName).split(' ')[0]) : 'null';
+      const id = el ? (el.id ? '#' + el.id : (el.getAttribute('class') || el.tagName).split(' ')[0]) : 'null';
       if (id !== last) {
         if (last !== null) seen.push(`${runFrom}-${y - 2}: ${last}`);
-        last = id; runFrom = y;
+        last = id;
+        runFrom = y;
       }
     }
     seen.push(`${runFrom}-160: ${last}`);
@@ -155,7 +165,7 @@
 
   function watch(ms) {
     const failures = new Map();
-    return new Promise((done) => {
+    return new Promise(done => {
       const el = $('screen');
       const s = [];
       const t0 = performance.now();
@@ -170,7 +180,9 @@
       const tick = () => {
         const now = performance.now() - t0;
         let y = NaN;
-        try { y = new DOMMatrixReadOnly(cs.transform).m42; } catch (error) {
+        try {
+          y = new DOMMatrixReadOnly(cs.transform).m42;
+        } catch (error) {
           const key = cause(error);
           failures.set(key, (failures.get(key) || 0) + 1);
         }
@@ -185,28 +197,40 @@
   }
 
   function pacing(name, s, expectFrom, expectTo) {
-    if (!s.length) { say(BAD, name, 'кадров не записано'); return; }
-    let maxGap = 0, slow = 0;
+    if (!s.length) {
+      say(BAD, name, 'кадров не записано');
+      return;
+    }
+    let maxGap = 0,
+      slow = 0;
     for (let i = 1; i < s.length; i++) {
       const g = s[i][0] - s[i - 1][0];
       if (g > maxGap) maxGap = g;
       if (g > 20) slow++;
     }
-    const first = s[0], last = s[s.length - 1];
-    const moved = s.filter((f) => f[2] === 1);
+    const first = s[0],
+      last = s[s.length - 1];
+    const moved = s.filter(f => f[2] === 1);
     say(INFO, name + ': кадров', s.length + ' за ' + Math.round(last[0]) + 'ms');
-    say(maxGap < 40 ? OK : BAD, name + ': макс. пауза',
-      Math.round(maxGap) + 'ms' + (maxGap < 40 ? '' : '  ← главный поток занят'));
+    say(
+      maxGap < 40 ? OK : BAD,
+      name + ': макс. пауза',
+      Math.round(maxGap) + 'ms' + (maxGap < 40 ? '' : '  ← главный поток занят')
+    );
     say(slow <= 2 ? OK : BAD, name + ': кадров >20ms', slow);
-    say(INFO, name + ': translateY',
-      r1(first[1]) + ' → ' + r1(last[1]));
+    say(INFO, name + ': translateY', r1(first[1]) + ' → ' + r1(last[1]));
     if (moved.length) {
-      say(Math.abs(moved[0][1] - expectFrom) < 40 ? OK : BAD,
+      say(
+        Math.abs(moved[0][1] - expectFrom) < 40 ? OK : BAD,
         name + ': первый видимый Y',
-        r1(moved[0][1]) + '  (ожидается ' + Math.round(expectFrom) + ')');
+        r1(moved[0][1]) + '  (ожидается ' + Math.round(expectFrom) + ')'
+      );
     }
-    say(Math.abs(last[1] - expectTo) < 12 ? OK : BAD,
-      name + ': конечный Y', r1(last[1]) + '  (ожидается ' + Math.round(expectTo) + ')');
+    say(
+      Math.abs(last[1] - expectTo) < 12 ? OK : BAD,
+      name + ': конечный Y',
+      r1(last[1]) + '  (ожидается ' + Math.round(expectTo) + ')'
+    );
   }
 
   function environment() {
@@ -216,53 +240,63 @@
       say(INFO, 'выбор города', `${id} · ${new Date(at).toLocaleTimeString()} · ${result} · ${ms} ms`);
     }
     say(INFO, 'standalone', navigator.standalone === true);
-    say(INFO, 'display-mode', matchMedia('(display-mode: standalone)').matches
-      ? 'standalone' : 'browser');
-    say(INFO, 'экран', screen.width + '×' + screen.height
-      + '  dpr ' + window.devicePixelRatio);
+    say(INFO, 'display-mode', matchMedia('(display-mode: standalone)').matches ? 'standalone' : 'browser');
+    say(INFO, 'экран', screen.width + '×' + screen.height + '  dpr ' + window.devicePixelRatio);
     say(INFO, 'inner', window.innerWidth + '×' + window.innerHeight);
-    say(INFO, 'visual', vv ? Math.round(vv.width) + '×' + Math.round(vv.height)
-      + ' @' + Math.round(vv.offsetTop) : '-');
-    say(INFO, 'env t/b', lenOf('env(safe-area-inset-top)') + ' / '
-      + lenOf('env(safe-area-inset-bottom)'));
+    say(
+      INFO,
+      'visual',
+      vv ? Math.round(vv.width) + '×' + Math.round(vv.height) + ' @' + Math.round(vv.offsetTop) : '-'
+    );
+    say(INFO, 'env t/b', lenOf('env(safe-area-inset-top)') + ' / ' + lenOf('env(safe-area-inset-bottom)'));
     say(INFO, 'vh/dvh', lenOf('100vh') + ' / ' + lenOf('100dvh'));
     say(INFO, 'svh/lvh', lenOf('100svh') + ' / ' + lenOf('100lvh'));
-    say(INFO, 'ниже вьюпорта', (screen.height - window.innerHeight) + 'pt');
-    const canvas = rgb(':root'), sheet = rgb('#screen');
+    say(INFO, 'ниже вьюпорта', screen.height - window.innerHeight + 'pt');
+    const canvas = rgb(':root'),
+      sheet = rgb('#screen');
     const hidden = screen.height - window.innerHeight <= 0;
-    say(canvas === sheet || hidden ? OK : BAD, 'канва = лист', canvas + '  /  ' + sheet
-      + (canvas !== sheet && hidden ? '  (канвы не видно)' : ''));
+    say(
+      canvas === sheet || hidden ? OK : BAD,
+      'канва = лист',
+      canvas + '  /  ' + sheet + (canvas !== sheet && hidden ? '  (канвы не видно)' : '')
+    );
     if (installed()) {
       const top = skyTop();
-      say(near(chans(canvas), top) ? OK : BAD, 'канва = верх неба',
-        fmt(chans(canvas)) + '  /  ' + fmt(top));
+      say(near(chans(canvas), top) ? OK : BAD, 'канва = верх неба', fmt(chans(canvas)) + '  /  ' + fmt(top));
       const ob = getComputedStyle(document.documentElement).overscrollBehaviorY;
       say(ob === 'none' ? OK : BAD, 'отскок (html)', ob);
     } else {
-      say(near(chans(rgb('.edge-bot')), chans(canvas)) ? OK : BAD,
-        'edge-bot = канва', rgb('.edge-bot'));
+      say(near(chans(rgb('.edge-bot')), chans(canvas)) ? OK : BAD, 'edge-bot = канва', rgb('.edge-bot'));
     }
   }
 
   function chrome() {
-    const c = box('#screen .close'), g = document.querySelector('#screen .close svg');
+    const c = box('#screen .close'),
+      g = document.querySelector('#screen .close svg');
     const t = box('#screen-title');
     if (!c || !(g instanceof SVGSVGElement) || !t) {
-      say(BAD, 'шапка', 'элементы не найдены'); return;
+      say(BAD, 'шапка', 'элементы не найдены');
+      return;
     }
     // getBBox is the *ink*, not the box: a path that uses the middle of its
     // viewBox draws an icon smaller than its own width, which is how a 15px
     // glyph turned out to be a 7.5pt mark inside a 30pt circle.
     let ink = null;
-    try { ink = g.getBBox(); } catch (error) { console.warn('measure ink', cause(error)); }
-    const scale = ink && g.viewBox && g.viewBox.baseVal.width
-      ? g.getBoundingClientRect().width / g.viewBox.baseVal.width : 1;
-    say(c.width === 30 && c.height === 30 ? OK : BAD, 'круг',
-      r1(c.width) + '×' + r1(c.height));
+    try {
+      ink = g.getBBox();
+    } catch (error) {
+      console.warn('measure ink', cause(error));
+    }
+    const scale =
+      ink && g.viewBox && g.viewBox.baseVal.width ? g.getBoundingClientRect().width / g.viewBox.baseVal.width : 1;
+    say(c.width === 30 && c.height === 30 ? OK : BAD, 'круг', r1(c.width) + '×' + r1(c.height));
     if (ink) {
       const w = ink.width * scale;
-      say(w / c.width > 0.33 && w / c.width < 0.5 ? OK : BAD, 'крестик / круг',
-        r1(w) + 'pt = ' + Math.round(w / c.width * 100) + '%  (iOS ≈ 40%)');
+      say(
+        w / c.width > 0.33 && w / c.width < 0.5 ? OK : BAD,
+        'крестик / круг',
+        r1(w) + 'pt = ' + Math.round((w / c.width) * 100) + '%  (iOS ≈ 40%)'
+      );
     }
     /* Centred on the **header**, grabber and all -- not on the title, and not
      * on the title's first line. Both of those were shipped and both read as
@@ -276,26 +310,25 @@
     const gapTop = c.top - bar.top;
     const gapBot = bar.bottom - c.bottom;
     const gapRight = bar.right - c.right;
-    say(Math.abs(gapTop - gapBot) < 1.5 ? OK : BAD, 'зазоры верх/низ',
-      r1(gapTop) + ' / ' + r1(gapBot));
-    say(Math.abs(gapRight - gapTop) < 2 ? OK : BAD, 'зазор справа',
-      r1(gapRight) + '  (верт. ' + r1(gapTop) + ')');
+    say(Math.abs(gapTop - gapBot) < 1.5 ? OK : BAD, 'зазоры верх/низ', r1(gapTop) + ' / ' + r1(gapBot));
+    say(Math.abs(gapRight - gapTop) < 2 ? OK : BAD, 'зазор справа', r1(gapRight) + '  (верт. ' + r1(gapTop) + ')');
     say(INFO, '--nav-inset', lenOf('var(--nav-inset)') + 'pt');
     // Kept as information rather than a verdict: the button is deliberately
     // *not* aligned to the title any more, so a non-zero number here is now
     // expected and only interesting if it is wild.
-    const line = parseFloat(getComputedStyle(
-      document.querySelector('#screen-title')).lineHeight);
+    const line = parseFloat(getComputedStyle(document.querySelector('#screen-title')).lineHeight);
     const firstLineMid = t.top + (isFinite(line) ? line : t.height) / 2;
-    say(INFO, 'кнопка vs 1-я строка',
-      r1((c.top + c.height / 2) - firstLineMid) + 'pt');
+    say(INFO, 'кнопка vs 1-я строка', r1(c.top + c.height / 2 - firstLineMid) + 'pt');
   }
 
   function geometry(detents) {
-    say(INFO, 'детенты (top)', detents.map((d) => Math.round(d)).join('  '));
+    say(INFO, 'детенты (top)', detents.map(d => Math.round(d)).join('  '));
     const b = box('#screen');
-    say(b && b.bottom >= window.innerHeight - 1 ? OK : BAD, 'низ листа',
-      b ? r1(b.bottom) + '  (вьюпорт ' + window.innerHeight + ')' : '-');
+    say(
+      b && b.bottom >= window.innerHeight - 1 ? OK : BAD,
+      'низ листа',
+      b ? r1(b.bottom) + '  (вьюпорт ' + window.innerHeight + ')' : '-'
+    );
   }
 
   // An opt-in A/B test for the installed app's native status area. The probe
@@ -311,7 +344,7 @@
     controls.setAttribute('role', 'group');
     controls.setAttribute('aria-label', english ? 'Status area comparison' : 'Сравнение верхнего края');
     let probe = null;
-    const choose = (on) => {
+    const choose = on => {
       setPressed(on);
       if (on === Boolean(probe)) return;
       if (!on) {
@@ -328,9 +361,11 @@
       edge.setAttribute('aria-hidden', 'true');
       document.body.insertBefore(edge, wrap);
       probe = edge;
-      requestAnimationFrame(() => requestAnimationFrame(() => {
-        if (edge === probe) edge.style.top = '4px';
-      }));
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          if (edge === probe) edge.style.top = '4px';
+        })
+      );
     };
     const control = (text, action) => {
       const button = document.createElement('button');
@@ -346,7 +381,7 @@
       opener?.focus();
     });
     close.setAttribute('aria-label', english ? 'End comparison' : 'Завершить сравнение');
-    const setPressed = (on) => {
+    const setPressed = on => {
       normal.setAttribute('aria-pressed', String(!on));
       trial.setAttribute('aria-pressed', String(on));
     };
@@ -354,7 +389,7 @@
     document.body.append(controls);
     setPressed(false);
     const card = document.querySelector('.hero');
-    if (card instanceof HTMLElement) scrollTo(0, scrollY + card.getBoundingClientRect().top + card.offsetHeight * .44);
+    if (card instanceof HTMLElement) scrollTo(0, scrollY + card.getBoundingClientRect().top + card.offsetHeight * 0.44);
     normal.focus({ preventScroll: true });
   }
 
@@ -386,25 +421,33 @@
       opener?.focus({ preventScroll: true });
     };
     close.addEventListener('click', dismiss);
-    el.addEventListener('keydown', (e) => {
+    el.addEventListener('keydown', e => {
       if (window.YW_DIAGNOSTICS) window.YW_DIAGNOSTICS.handleDialogKeys(e, dismiss);
       else if (e.key === 'Escape') dismiss();
     });
     header.append(title, close);
     const pre = document.createElement('pre');
     pre.lang = 'ru';
-    const bad = rows.filter((r) => r[0] === BAD).length;
-    const head = (bad ? '✗ ПРОБЛЕМ: ' + bad : '✓ всё в порядке')
-      + '   ' + new Date().toLocaleTimeString('ru-RU') + '\n\n';
-    pre.textContent = head + rows.map(([v, k, val]) =>
-      (v === OK ? '✓ ' : v === BAD ? '✗ ' : '  ')
-      + (k + '                        ').slice(0, 24) + val).join('\n');
+    const bad = rows.filter(r => r[0] === BAD).length;
+    const head =
+      (bad ? '✗ ПРОБЛЕМ: ' + bad : '✓ всё в порядке') + '   ' + new Date().toLocaleTimeString('ru-RU') + '\n\n';
+    pre.textContent =
+      head +
+      rows
+        .map(
+          ([v, k, val]) =>
+            (v === OK ? '✓ ' : v === BAD ? '✗ ' : '  ') + (k + '                        ').slice(0, 24) + val
+        )
+        .join('\n');
     el.append(header);
     if (installed() && !comparison) {
       const compare = document.createElement('button');
       compare.className = 'diag-try';
       compare.textContent = english ? 'Compare the status area' : 'Сравнить верхний край';
-      compare.addEventListener('click', () => { dismiss(); compareScrollEdge(english, opener); });
+      compare.addEventListener('click', () => {
+        dismiss();
+        compareScrollEdge(english, opener);
+      });
       el.append(compare);
     }
     el.append(pre);
@@ -425,7 +468,7 @@
    *  might be the tape measure.
    */
   function idlePacing(ms) {
-    return new Promise((done) => {
+    return new Promise(done => {
       const gaps = [];
       let last = performance.now();
       const t0 = last;
@@ -442,20 +485,26 @@
 
   async function run() {
     if (document.querySelector('#screen.open')) return;
-    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const wait = ms => new Promise(r => setTimeout(r, ms));
     environment();
 
     const idle = await idlePacing(400);
     if (document.querySelector('#screen.open')) return;
-    const idleSlow = idle.filter((g) => g > 20).length;
-    say(INFO, 'холостой ход',
-      idle.length + ' кадров, >20ms: ' + idleSlow
-      + ', макс ' + Math.round(Math.max.apply(null, idle)) + 'ms');
+    const idleSlow = idle.filter(g => g > 20).length;
+    say(
+      INFO,
+      'холостой ход',
+      idle.length + ' кадров, >20ms: ' + idleSlow + ', макс ' + Math.round(Math.max.apply(null, idle)) + 'ms'
+    );
 
     // A real day, opened the way a finger opens it, so nothing here is a
     // special path that behaves better than the one that ships.
     const row = document.querySelector('.day[data-day]');
-    if (!(row instanceof HTMLButtonElement)) { say(BAD, 'запуск', 'нет строки дня'); render(); return; }
+    if (!(row instanceof HTMLButtonElement)) {
+      say(BAD, 'запуск', 'нет строки дня');
+      render();
+      return;
+    }
 
     const innerBefore = window.innerHeight;
     const opening = watch(900);
@@ -465,8 +514,13 @@
     // would leave the app, or close a different sheet opened in the meantime.
     let interrupted = false;
     const listen = new AbortController();
-    window.addEventListener('popstate', () => { interrupted = true; },
-      { once: true, signal: listen.signal });
+    window.addEventListener(
+      'popstate',
+      () => {
+        interrupted = true;
+      },
+      { once: true, signal: listen.signal }
+    );
     const openSeries = await opening;
     if (interrupted) return;
 
@@ -482,17 +536,16 @@
      *
      * So it is measured *while the sheet is up*, which is the only moment the
      * lock is applied. `lvh` is the display; `innerHeight` must equal it. */
-    say(window.innerHeight === innerBefore ? OK : BAD,
-      'inner при открытом', window.innerHeight
-        + (window.innerHeight === innerBefore ? ''
-          : '  ← было ' + innerBefore + ', документ запинен'));
-    say(window.innerHeight === lenOf('100lvh') ? OK : BAD,
-      'inner = lvh', window.innerHeight + ' / ' + lenOf('100lvh'));
+    say(
+      window.innerHeight === innerBefore ? OK : BAD,
+      'inner при открытом',
+      window.innerHeight + (window.innerHeight === innerBefore ? '' : '  ← было ' + innerBefore + ', документ запинен')
+    );
+    say(window.innerHeight === lenOf('100lvh') ? OK : BAD, 'inner = lvh', window.innerHeight + ' / ' + lenOf('100lvh'));
 
     const h = $('screen').offsetHeight;
-    const midCss = parseFloat(getComputedStyle(document.documentElement)
-      .getPropertyValue('--sheet-mid')) || 38;
-    pacing('открытие', openSeries, h, h * midCss / 100);
+    const midCss = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sheet-mid')) || 38;
+    pacing('открытие', openSeries, h, (h * midCss) / 100);
 
     geometry([box('#screen') ? box('#screen').top : 0]);
     chrome();
@@ -503,7 +556,7 @@
     if (interrupted || history.state?.yw !== 'day' || history.state.arg !== row.dataset.day) return;
     const closing = watch(900);
     $('close').click();
-    pacing('закрытие', await closing, h * midCss / 100, h);
+    pacing('закрытие', await closing, (h * midCss) / 100, h);
 
     await wait(200);
     if (!document.querySelector('#screen.open')) render();

@@ -3,9 +3,14 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
 async function audit(page: Page) {
-  await page.evaluate(() => Promise.all(document.getAnimations()
-    .filter(animation => animation.effect?.getTiming().iterations !== Infinity)
-    .map(animation => animation.finished.catch(() => undefined))));
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter(animation => animation.effect?.getTiming().iterations !== Infinity)
+        .map(animation => animation.finished.catch(() => undefined))
+    )
+  );
   const results = await new AxeBuilder({ page }).analyze();
   expect(results.violations.map(({ id, nodes }) => [id, nodes.map(node => node.target)])).toEqual([]);
 }
@@ -111,7 +116,7 @@ test('@F5 persist temperature units and switch language', async ({ page }) => {
   await page.locator('label:has(#unit-F)').click();
   await page.locator('#close').click();
   await expect(reading).not.toHaveText(before);
-  const after = degrees(celsius * 9 / 5 + 32);
+  const after = degrees((celsius * 9) / 5 + 32);
   await expect(reading).toHaveText(after);
   await audit(page);
   const lang = await page.locator('html').getAttribute('lang');
@@ -147,15 +152,24 @@ test('@F6 install instructions and offline recovery', async ({ page, context }, 
   const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('yw.payload')!).fetched_at);
   expect(await saved()).toBe(data.fetched_at);
   const updated = new Date(+now + 86400000).toISOString();
-  await context.route('**/api/weather?*', async route => {
-    const response = await route.fetch();
-    const next: Forecast = await response.json();
-    next.fetched_at = updated;
-    next.sources[next.selected].current!.temp_c = 12;
-    await route.fulfill({ response, json: next });
-  }, { times: 1 });
-  const refresh = page.waitForResponse(r => r.url().includes('/api/weather?') &&
-    r.fromServiceWorker() && r.request().headers()['x-weather-refresh'] === '1' && r.ok());
+  await context.route(
+    '**/api/weather?*',
+    async route => {
+      const response = await route.fetch();
+      const next: Forecast = await response.json();
+      next.fetched_at = updated;
+      next.sources[next.selected].current!.temp_c = 12;
+      await route.fulfill({ response, json: next });
+    },
+    { times: 1 }
+  );
+  const refresh = page.waitForResponse(
+    r =>
+      r.url().includes('/api/weather?') &&
+      r.fromServiceWorker() &&
+      r.request().headers()['x-weather-refresh'] === '1' &&
+      r.ok()
+  );
   await context.setOffline(false);
   await refresh;
   await expect(page.locator('#reading .t')).toHaveText('12°');
@@ -194,9 +208,13 @@ test('@F3 show the remaining forecast when both page sources fail', async ({ pag
 
 test('@F2 keep the daily summary when details fail', async ({ page, context }) => {
   await choose(page);
-  await context.route('**/api/day?*', route => route.fulfill({
-    status: 503, headers: { 'Retry-After': '60' }, json: { detail: 'Day detail unavailable' },
-  }));
+  await context.route('**/api/day?*', route =>
+    route.fulfill({
+      status: 503,
+      headers: { 'Retry-After': '60' },
+      json: { detail: 'Day detail unavailable' },
+    })
+  );
   const detail = page.waitForResponse(r => r.url().includes('/api/day?') && r.status() === 503);
   await page.locator('.day').first().click();
   await detail;

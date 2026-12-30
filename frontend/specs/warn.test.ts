@@ -9,7 +9,10 @@ test('report repeated failures without disclosing error details', () => {
     failure.name = '/weather/api/search?q=private';
     warn('search', failure);
     warn('search', failure);
-    expect(log.mock.calls).toEqual([['search', 'unknown'], ['search', 'unknown']]);
+    expect(log.mock.calls).toEqual([
+      ['search', 'unknown'],
+      ['search', 'unknown'],
+    ]);
     log.mockClear();
     const labelled = { time: '2026-01-02T03:04' };
     const epoch = { time: '03:04', at: 1767323040 };

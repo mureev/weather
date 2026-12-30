@@ -1,6 +1,6 @@
 import { warn } from './warn';
-export type PlaceResult = 'applied' | 'network' | 'invalid-response' | 'render-error'
-  | 'timed-out' | 'cancelled' | `http-${number}`;
+export type PlaceResult =
+  'applied' | 'network' | 'invalid-response' | 'render-error' | 'timed-out' | 'cancelled' | `http-${number}`;
 
 interface PlaceAttempt {
   id: string;
@@ -16,7 +16,9 @@ let recent: PlaceAttempt[] = [];
 try {
   const stored = JSON.parse(localStorage.getItem(KEY) || '[]');
   if (Array.isArray(stored)) recent = stored.slice(0, LIMIT);
-} catch (error) { warn('read attempts', error); /* local diagnostics still work in memory */ }
+} catch (error) {
+  warn('read attempts', error); /* local diagnostics still work in memory */
+}
 
 export function placeAttempts() {
   return recent.filter(entry => Date.now() - entry.at < DAY);
@@ -24,12 +26,15 @@ export function placeAttempts() {
 
 function retain(attempt: PlaceAttempt) {
   recent = [attempt, ...placeAttempts().filter(entry => entry.id !== attempt.id)].slice(0, LIMIT);
-  try { localStorage.setItem(KEY, JSON.stringify(recent)); } catch (error) { warn('save attempts', error); /* in memory only */ }
+  try {
+    localStorage.setItem(KEY, JSON.stringify(recent));
+  } catch (error) {
+    warn('save attempts', error); /* in memory only */
+  }
 }
 
 export function beginPlaceAttempt() {
-  const id = Array.from(crypto.getRandomValues(new Uint8Array(6)), byte =>
-    byte.toString(16).padStart(2, '0')).join('');
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(6)), byte => byte.toString(16).padStart(2, '0')).join('');
   const attempt: PlaceAttempt = { id, at: Date.now(), ms: 0, result: 'pending' };
   const started = performance.now();
   retain(attempt);
