@@ -1,7 +1,7 @@
 # Delivery
 
-There is no deploy command. A green push to `master` is the deploy, and nothing
-in this repository can reach the server.
+Merge a reviewed pull request into `master` after the required checks pass.
+CI publishes the image. The server independently decides whether to keep it.
 
 ## What a push does
 
@@ -18,7 +18,7 @@ in this repository can reach the server.
    environment variables, every one of them listed in `.env.example` — live in
    the owner's infrastructure repository, not here.
 
-So a change is live within minutes, or not at all. Other branches and pull
+Verify the running build after rollout. Other branches and pull
 requests get the same gate and publish nothing.
 
 ## What the gate checks, and what it does not
@@ -65,11 +65,15 @@ with a pointer to these two (`DECISIONS.md` §38).
 
 ## Rolling back
 
-- **The usual way:** `git revert` the commit and push. The revert goes through
-  the same gate as everything else, which is the point.
-- **When `master` cannot be trusted for a while:** pin a known-good
-  `ghcr.io/mureev/weather:sha-<short>` in place of `:master` in the
-  infrastructure repository, and unpin once `master` is right again.
+Revert the change on a new branch from current `master`. Open a pull
+request and wait for review, required approvals and passing CI before
+merging. After release, run `make status`. Compare `build` with the merged
+commit on `master` and inspect the forecast and source health.
+
+If `master` is unsafe, only an authorized operator may temporarily pin a
+known-good `ghcr.io/mureev/weather:sha-<short>` in the infrastructure
+repository. The operator verifies the pinned build, restores `:master`
+when the corrected image passes checks and verifies the running build again.
 
 ## Installing on the iPhone
 
