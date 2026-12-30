@@ -31,6 +31,8 @@ import datetime as dt
 from functools import lru_cache
 from math import asin, atan2, cos, degrees, radians, sin
 
+from .logs import log_fallback
+
 # Sunrise and sunset are defined at the moment the sun's *upper limb* touches
 # the horizon, not its centre: half a degree of solar radius plus about 0.57°
 # of atmospheric refraction. Using 0° instead would put every sunrise four
@@ -188,7 +190,8 @@ def zone(tz: str) -> dt.tzinfo:
     try:
         from zoneinfo import ZoneInfo
         return ZoneInfo(tz)
-    except Exception:                                   # pragma: no cover
+    except Exception as exc:                                   # pragma: no cover
+        log_fallback("sun.zone", exc, warn=not isinstance(exc, (ValueError, KeyError, TypeError)))
         return dt.UTC
 
 
@@ -218,12 +221,14 @@ def hour_times(times: list[str], tz: str,
                 stamp = dt.datetime.fromisoformat(text)
                 out.append(stamp if stamp.tzinfo else stamp.replace(tzinfo=tzi))
                 continue
-            except ValueError:
+            except ValueError as exc:
+                log_fallback("sun.hour_times", exc)
                 out.append(None)
                 continue
         try:
             hh, mm = (int(x) for x in text.split(":")[:2])
-        except (ValueError, TypeError):
+        except (ValueError, TypeError) as exc:
+            log_fallback("sun.hour_times", exc)
             out.append(None)
             prev = None
             continue

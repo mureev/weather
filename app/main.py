@@ -310,7 +310,8 @@ async def search(q: str = Query(min_length=2, max_length=64)):
             # One extra unique candidate reveals a cut after ranking and deduplication.
             found = await geocode.search(c, q, limit=SEARCH_LIMIT + 1,
                                          allow_fetch=lambda: cold.take(reserve=5))
-        except geocode.Unavailable:
+        except geocode.Unavailable as exc:
+            logs.log_fallback("main.search", exc, warn=True)
             return JSONResponse({"results": []}, status_code=503, headers=RETRY_HEADERS)
     if found is None:
         # The cold-fetch budget is spent (`COLD_FETCHES_PER_HOUR`). `results`
@@ -412,6 +413,7 @@ async def debug_selftest(request: Request, city: str | None = None):
                 stage["fetch"] = {"ok": True, "bytes": len(html_text),
                                   "ms": int((time.time() - t0) * 1000)}
             except Exception as e:
+                logs.log_fallback("main.debug_selftest.fetch", e, warn=True)
                 stage["fetch"] = {"ok": False, "error": transport_failure(e)}
                 out["stages"][url] = stage
                 continue
@@ -427,6 +429,7 @@ async def debug_selftest(request: Request, city: str | None = None):
                     "nowcast": got.nowcast,
                 }
             except Exception as e:
+                logs.log_fallback("main.debug_selftest.parse", e, warn=True)
                 stage["parse"] = {"ok": False, "error": str(e)}
             out["stages"][url] = stage
     out["cache"] = cache_stats()

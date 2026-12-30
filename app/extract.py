@@ -63,6 +63,7 @@ from typing import Any
 from lxml import html as LH
 
 from . import ru_text as R
+from .logs import log_fallback
 from .models import Current, Day, DayPart, Hour, ParseError, Tier
 
 log = logging.getLogger(__name__)
@@ -91,7 +92,8 @@ def flight(html_text: str) -> str:
     for m in _PUSH.finditer(html_text):
         try:
             out.append(json.loads(m.group(1)))
-        except Exception:
+        except Exception as exc:
+            log_fallback("extract.flight", exc, warn=not isinstance(exc, ValueError))
             continue
     return "".join(out)
 
@@ -133,7 +135,8 @@ def json_values(stream: str, key: str) -> Iterator[Any]:
             continue
         try:
             yield json.loads(raw)
-        except Exception:
+        except Exception as exc:
+            log_fallback("extract.json_values", exc, warn=not isinstance(exc, ValueError))
             continue
 
 
@@ -305,7 +308,8 @@ def _page_times(doc: Any, stream: str) -> tuple[int | None, int | None]:
         return None, start
     try:
         generated = json.loads(steps[0]).get("genTime")
-    except ValueError:
+    except ValueError as exc:
+        log_fallback("extract.page_times", exc)
         return None, start
     return (generated if type(generated) is int else None), start
 
@@ -317,7 +321,8 @@ def _hour_time(item: Any) -> int | None:
     try:
         when = dt.datetime.fromisoformat(stamp.get("datetime"))
         return int(when.timestamp()) if when.tzinfo is not None else None
-    except (ValueError, OverflowError, OSError):
+    except (ValueError, OverflowError, OSError) as exc:
+        log_fallback("extract.hour_time", exc)
         return None
 
 
@@ -383,7 +388,8 @@ def _current_from_flight(stream: str) -> tuple[Current, list[str]] | None:
             continue
         try:
             cand = json.loads(raw)
-        except Exception:
+        except Exception as exc:
+            log_fallback("extract.current_from_flight", exc, warn=not isinstance(exc, ValueError))
             continue
         if isinstance(cand, dict) and "temperature" in cand:
             fact = cand
@@ -853,7 +859,8 @@ def _date_from_text(text: str, *, today: dt.date) -> dt.date | None:
     for year in (today.year - 1, today.year, today.year + 1):
         try:
             cand = dt.date(year, month, day)
-        except ValueError:
+        except ValueError as exc:
+            log_fallback("extract.date_from_text", exc)
             continue
         if best is None or abs((cand - today).days) < abs((best - today).days):
             best = cand

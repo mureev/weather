@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import datetime as dt
 
+from .logs import log_fallback
 from .models import Hour
 from .sun import zone
 
@@ -66,7 +67,8 @@ def label_hour(text: str | None) -> int | None:
     t = (text or "").strip()
     try:
         return int(t[11:13]) if "T" in t else int(t.split(":")[0])
-    except (ValueError, IndexError):
+    except (ValueError, IndexError) as exc:
+        log_fallback("series.label_hour", exc)
         return None
 
 

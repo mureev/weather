@@ -76,3 +76,23 @@ asyncio.run(run())
     assert "assembling yandex failed: RuntimeError" in output
     for status in (200, 400, 500):
         assert f'GET - HTTP/-" {status}' in output
+
+
+@pytest.mark.parametrize("level", [logging.INFO, logging.DEBUG])
+def test_fallback_logs_only_operation_and_type(level, caplog, monkeypatch):
+    from app import config
+    from app.sources import metno
+
+    caplog.set_level(level, logger="yw")
+    marker = "https://private.invalid/?lat=13.42"
+    monkeypatch.setenv("TEST_INTEGER", marker)
+    assert config._i("TEST_INTEGER", 7) == 7
+    for _ in range(10):
+        assert metno._http_time(marker, 3.5) == 3.5
+    assert marker not in caplog.text
+    records = [r for r in caplog.records if r.name == "yw"]
+    assert all(r.exc_info is None for r in records)
+    assert [r.getMessage() for r in records if r.levelno >= logging.WARNING] == [
+        "fallback config.integer cause=ValueError"
+    ]
+    assert len(records) == (11 if level == logging.DEBUG else 1)

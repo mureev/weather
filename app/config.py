@@ -9,6 +9,8 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, field
 
+from .logs import log_fallback
+
 
 def _s(name: str, default: str) -> str:
     v = os.environ.get(name)
@@ -18,14 +20,16 @@ def _s(name: str, default: str) -> str:
 def _i(name: str, default: int) -> int:
     try:
         return int(_s(name, str(default)))
-    except ValueError:
+    except ValueError as exc:
+        log_fallback("config.integer", exc, warn=True)
         return default
 
 
 def _f(name: str, default: float) -> float:
     try:
         return float(_s(name, str(default)))
-    except ValueError:
+    except ValueError as exc:
+        log_fallback("config.float", exc, warn=True)
         return default
 
 

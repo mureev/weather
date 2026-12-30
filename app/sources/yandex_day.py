@@ -45,6 +45,7 @@ from lxml import html as LH
 
 from .. import ru_text as R
 from ..config import settings
+from ..logs import log_fallback
 from ..models import Day, Hour, ParseError, Place
 from . import yandex_html
 
@@ -129,7 +130,8 @@ def _stamps(doc: Any) -> list[dt.datetime]:
             continue
         try:
             when = dt.datetime.fromisoformat(raw)
-        except ValueError:
+        except ValueError as exc:
+            log_fallback("yandex_day.stamps", exc)
             continue
         seen.add(raw)
         out.append(when)
