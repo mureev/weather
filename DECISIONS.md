@@ -1953,8 +1953,10 @@ misses draw on one token bucket for the whole process (burst 20,
 a handful of keys at one round per ten minutes each, however often they are
 asked for. Over budget, the weather route answers with what the client
 already knows how to draw -- the stale payload, or the DOWN envelope with the
-reason «слишком часто» -- and never a bare 429, which the client would store
-as if it were a forecast. A minute's memory of "everything was down" and of
+reason «слишком часто». With no stale forecast, a quota refusal returns 429
+with the full envelope. A provider outage returns 503. Both tell the client
+to wait a minute. Revisit this delay if the outage cache duration changes.
+A minute's memory of "everything was down" and of
 "no page for that day" stops an outage being retried at request rate.
 (Amended 2026-10-02: ten minutes for "no page for that day". The day endpoint
 never drew on the bucket, so six cities times ten dates could still ask Yandex

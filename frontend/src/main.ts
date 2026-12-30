@@ -189,12 +189,13 @@ Promise<PlaceResult | undefined> {
     const response = request('/api/weather', placeQuery(want), options).then(async r => {
       failure = r.ok ? 'invalid-response'
         : r.headers.has('X-Weather-Offline') ? 'network' : `http-${r.status}`;
-      return { r, d: await readJson('/api/weather', r) };
+      const forecast = r.ok || r.status === 429 || r.status === 503;
+      return { r, d: forecast ? await readJson('/api/weather', r) : null };
     });
     const { r, d } = signal ? await untilAbort(response, signal) : await response;
     if (mine !== loading) return;
     if (signal?.aborted) return 'timed-out';
-    if (!r.ok || !d.sources || (options && !activeWeather(d))) {
+    if (!r.ok || !d?.sources || (options && !activeWeather(d))) {
       if (!state.data?.sources) renderError(d);
       return failure;
     }
@@ -595,6 +596,14 @@ async function fetchDeeper(place: PlaceChoice, date: string, key: string) {
     const query = placeQuery(place);
     query.set('date', date);
     const response = await request('/api/day', query);
+    if (deeper.get(key) !== entry) return;
+    if (response.status === 503 && !response.headers.has('X-Weather-Offline')) {
+      const seconds = Number(response.headers.get('Retry-After'));
+      if (Number.isInteger(seconds) && seconds > 0 && seconds <= DETAIL_TTL / 1000 + 1) {
+        entry.expires = Date.now() + seconds * 1000;
+        return;
+      }
+    }
     if (!response.ok) throw new Error('Day forecast failed');
     const day = response.status === 204 ? null : (await readJson('/api/day', response)).day;
     if (deeper.get(key) !== entry) return;

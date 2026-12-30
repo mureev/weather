@@ -111,7 +111,7 @@ worker.addEventListener('fetch', (event) => {
       if (cached && !request.headers.has('X-Weather-Refresh')) return cached;
       return new Response(JSON.stringify({
         health: { status: 'down', warnings: ['Нет сети и нет кэша'] },
-      }), { status: 503, headers: { 'Content-Type': 'application/json', 'X-Weather-Offline': '1' } });
+      }), { status: 503, headers: { 'Content-Type': 'application/json', 'X-Weather-Offline': '1', 'Retry-After': '60' } });
     }));
     return;
   }

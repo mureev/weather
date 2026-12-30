@@ -105,6 +105,44 @@ def with_debug_token(monkeypatch, token: str = "s3cret-for-tests") -> dict[str, 
     return {"X-Debug-Token": token}
 
 
+class TestRequestErrors:
+    @pytest.mark.parametrize("route", [
+        "api/weather?lat=private-input&lon=2",
+        "api/weather?force=private-input",
+        "api/day",
+        "api/day?date=private-input",
+        "api/cities?region=private-input",
+        "api/search?q=" + "private-input" * 6,
+        "credits/openmeteo?exact=private-input",
+    ])
+    def test_bad_queries_do_not_echo_input(self, client_, route):
+        response = client_.get("/weather/" + route)
+        assert response.status_code == 400
+        assert isinstance(response.json()["detail"], str)
+        assert "private-input" not in response.text
+
+    @pytest.mark.parametrize("route", ["weather", "day"])
+    def test_unknown_city_keeps_its_name_private(self, client_, route):
+        response = client_.get(f"/weather/api/{route}?city=private-input&date={RECORDED}")
+        assert response.status_code == 404
+        assert response.json() == {"detail": "unknown city"}
+
+    @pytest.mark.parametrize("status", [429, 503])
+    def test_search_failure_has_a_retry_delay(self, client_, monkeypatch, status):
+        from app.sources import geocode
+
+        async def unavailable(*args, **kwargs):
+            if status == 429:
+                return None
+            raise geocode.Unavailable()
+
+        monkeypatch.setattr(geocode, "search", unavailable)
+        response = client_.get("/weather/api/search?q=London")
+        assert response.status_code == status
+        assert response.headers["Retry-After"] == "60"
+        assert response.json()["results"] == []
+
+
 class TestWeatherEndpoint:
     def test_forecast_with_a_failed_source_matches_the_browser_contract(self, client_):
         from pydantic import TypeAdapter
@@ -330,7 +368,8 @@ class TestForceTakesTheToken:
         assert len(asked) == count
         monkeypatch.setattr(service.cold, "take", lambda: False)
         refused = client_.get("/weather/api/weather?lat=0&lon=0&exact=true")
-        assert refused.status_code == 503
+        assert refused.status_code == 429
+        assert refused.headers["Retry-After"] == "60"
         assert refused.json()["fetched_at"] == now.isoformat(timespec="seconds")
         assert len(asked) == count
 
@@ -457,6 +496,7 @@ class TestDegradation:
 
         r = TestClient(app).get("/weather/api/weather")
         assert r.status_code == 503
+        assert r.headers["Retry-After"] == "60"
         assert r.json()["health"]["status"] == "down"
 
     def test_wide_divergence_no_longer_overrides_the_selection(
@@ -625,9 +665,34 @@ class TestStrangersCannotSpendTheServersAddress:
             self, client_, rounds):
         for i in range(10):
             r = client_.get(f"/weather/api/weather?lat={-40 + i}&lon=-20")
-            assert r.status_code in (200, 503)
+            if i < 3:
+                assert r.status_code in (200, 503)
+            else:
+                assert r.status_code == 429
+                assert r.headers["Retry-After"] == "60"
+                assert r.json()["health"]["status"] == "down"
         assert len(rounds) == 3
         assert r.json()["sources"]["yandex"]["reason"] == "слишком часто"
+
+    def test_exhausted_budget_still_serves_a_previous_forecast(self, client_, monkeypatch):
+        url = "/weather/api/weather?lat=56.63&lon=47.89&exact=true"
+        monkeypatch.setattr(service, "cold", service.Budget(per_hour=0, burst=1))
+        first = client_.get(url)
+        assert first.status_code == 200
+        assert first.json()["place"]["ad_hoc"]
+        monkeypatch.setattr(service._cache, "get_fresh", lambda key: None)
+
+        async def unexpected(*args):
+            pytest.fail("quota refusal reached the providers")
+
+        monkeypatch.setattr(service, "_build", unexpected)
+        stale = client_.get(url)
+        assert stale.status_code == 200
+        assert "Retry-After" not in stale.headers
+        assert stale.json()["health"]["status"] == "stale"
+        assert stale.json()["health"]["warnings"] == ["Слишком много запросов — попробуйте через минуту"]
+        assert stale.json()["sources"] == first.json()["sources"]
+        assert stale.json()["fetched_at"] == first.json()["fetched_at"]
 
     def test_the_registry_is_never_rationed(self, client_, rounds):
         for i in range(5):
@@ -918,9 +983,13 @@ class TestTheDayEndpoint:
         the day is drawn from the main payload either way (§25)."""
         asked: list[int] = []
 
+        load = service.yandex_day.load
+
         async def refused(*a, **k):
             asked.append(1)
-            raise RuntimeError("refused")
+            if len(asked) == 1:
+                raise RuntimeError("private failure")
+            return await load(*a, **k)
 
         monkeypatch.setattr(service.yandex_day, "load", refused)
         want = self.when(4)
@@ -928,12 +997,22 @@ class TestTheDayEndpoint:
         key = f"kazan|{want}"
         service._days.drop(key)
         try:
-            assert client_.get(url).status_code == 204
-            service._days_missing._peek(key).stored_at -= 9 * 60
-            assert client_.get(url).status_code == 204
-            assert len(asked) == 1, "a refused day was asked for again within ten minutes"
-            service._days_missing._peek(key).stored_at -= 2 * 60
-            client_.get(url)
+            from types import SimpleNamespace
+
+            from app import cache
+
+            now = 10000
+            monkeypatch.setattr(cache, "time", SimpleNamespace(time=lambda: now))
+            for age in (0, 540, 600):
+                now = 10000 + age
+                response = client_.get(url)
+                assert response.status_code == 503
+                assert response.headers["Retry-After"] == str(601 - age)
+                assert response.headers["Cache-Control"] == "no-store"
+                assert response.json() == {"detail": "Day detail unavailable"}
+                assert len(asked) == 1, "a refused day was asked for again within ten minutes"
+            now += 1
+            assert client_.get(url).status_code == 200
             assert len(asked) == 2, "a refused day was never asked for again"
         finally:
             service._days_missing.drop(key)

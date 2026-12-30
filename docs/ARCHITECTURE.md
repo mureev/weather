@@ -224,10 +224,12 @@ Degradation is graded, per source, independently:
 a field fails a contract  -> drop that field, serve the rest, say so
 the source is unusable    -> that tab is disabled, with the reason on it
 every source is unusable  -> serve the last good payload, marked stale
-nothing cached either     -> 503 with an honest error
+nothing cached either     -> 503 with a DOWN forecast
+cold quota spent          -> stale forecast if available, otherwise 429 with a DOWN forecast
 ```
 
-There is no rung on which the app serves a number it does not believe.
+Forecast and search errors with status 429 or 503 include `Retry-After: 60`.
+Invalid query parameters return 400 without echoing input. Unknown cities return 404.
 
 ---
 
@@ -283,7 +285,9 @@ days would be ten requests against the one this app spends per source per city
 per ten minutes. So `/api/day` fetches exactly the day you opened, caches it for
 the usual ten minutes, and the screen renders from the payload it already has
 before the answer arrives. There is deliberately no spinner: offline, or with
-the fetch refused, the screen is exactly what it was without it.
+the fetch refused, the screen is exactly what it was without it. A date or
+location without a detail page returns 204. A failed fetch returns 503 with
+the remaining wait in `Retry-After`. Reopening the day respects this delay.
 
 **Everything about *where* lives on one sheet**, opened by tapping the city
 name. Search, geolocation and saved cities are all answers to the same question,
