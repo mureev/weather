@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Погода</title>
 
-<!-- Match the manifest's launch colour while the stylesheet is being parsed. -->
+
 <style>html{background:#202633}</style>
 
-<!-- Keep resource hints out of the shell. See the privacy rules in AGENTS.md. -->
+<!-- No resource hints. See AGENTS.md. -->
 
 <meta name="theme-color" content="#202633" id="theme-color">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<!-- Let iOS select the status-bar appearance for the installed app. -->
+
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Погода">
 <meta name="color-scheme" content="dark light">
@@ -38,10 +38,10 @@
   --forecast-inset:11px;
   --safe-top:env(safe-area-inset-top,0px);
   --content-top:max(10px,var(--safe-top));
-  /* The sheet controller reads its duration from this property. */
+  /* Read by the sheet controller. */
   --push-ms:460ms;
   --push-ease:cubic-bezier(.32,.72,0,1);
-  /* debug.js checks the three close-button gaps against this inset. */
+  /* debug.js measures all three gaps. */
   --nav-inset:22px;
 }
 @media (prefers-color-scheme:light){
@@ -58,7 +58,7 @@
 html,body{margin:0;padding:0}
 
 html{background:var(--bg)}
-/* iOS tints its status area from the root canvas. Keep overscroll there too (§41). */
+/* iOS samples the root for status and overscroll. */
 @property --scrim{syntax:'<number>';inherits:false;initial-value:0}
 @media (display-mode: standalone){
   html{
@@ -72,9 +72,9 @@ html{background:var(--bg)}
 
 body{
   background:transparent; color:var(--fg);
-  min-height:100vh; min-height:100dvh;   /* dvh: excludes the browser chrome */
+  min-height:100vh; min-height:100dvh;
   font:400 16px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;
-  /* Horizontal insets matter in landscape, where the notch eats a side. */
+
   padding:var(--content-top)
           var(--gutter-right)
           max(28px,env(safe-area-inset-bottom))
@@ -89,8 +89,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--faint);
    margin:0 0 12px;font-weight:600}
 
-/* Safari samples the solid colour of a viewport-fixed edge. In the installed
-   app, leave the top open so iOS can composite the artwork under its clock. */
+/* Standalone iOS needs an open top edge. */
 .sky{position:fixed;inset:0;z-index:-1;background:var(--bg);pointer-events:none}
 .edge{position:fixed;left:0;right:0;height:10px;z-index:0;pointer-events:none}
 .edge-top{top:0;background-color:var(--sky1)}
@@ -110,11 +109,11 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
 .placebtn .pin{width:15px;height:15px;stroke:none;fill:currentColor}
 .placebtn .pin[style*="hidden"]{display:none}
 
-/* The history-backed sheet has a medium and large detent (§26, DESIGN.md). */
+
 :root{
-  /* Leave a strip of forecast visible above the large detent. */
+
   --sheet-top:calc(max(52px,var(--content-top)) + 12px);
-  /* The medium detent leaves room for the four parts of a day. */
+
   --sheet-mid:38%;
   --sheet-fade:56px;
 }
@@ -122,40 +121,39 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
   display:flex;flex-direction:column;
   border-radius:28px 28px 0 0;
   --sheet-surface:color-mix(in srgb,var(--bg) 84%,var(--card));
-  /* A solid surface matches the canvas below the sheet’s bottom edge. */
+
   background-color:var(--bg);
   box-shadow:0 -1px 0 color-mix(in srgb,var(--fg) 13%,transparent),
              0 -18px 60px rgba(7,13,25,.36)}
-/* Let taps through the lip to dismiss the sheet. */
+/* Taps through the lip dismiss. */
 .screen::before{content:'';position:absolute;
   inset:-9px clamp(16px,4vw,48px) auto;height:36px;
   border-radius:24px 24px 0 0;pointer-events:none;
   background:color-mix(in srgb,var(--bg) 79%,var(--dim));
   box-shadow:inset 0 1px 0 color-mix(in srgb,var(--fg) 12%,transparent)}
-/* Delay visibility only on exit. WebKit otherwise hid the first half of
-   the entrance (DECISIONS.md §31). */
+/* Exit only. WebKit hides entry otherwise (§31). */
 .screen{visibility:hidden;transform:translateY(100%);
   transition:transform var(--push-ms) var(--push-ease),
              visibility 0s linear var(--push-ms)}
 .screen.open{visibility:visible;
   transition:transform var(--push-ms) var(--push-ease),visibility 0s}
-/* Follow the finger without easing each frame. */
+/* Follow the finger. */
 .screen.dragging{transition:none}
-/* At the medium detent, dragging resizes the sheet. */
+
 .screen[data-detent="mid"] .body{overflow:hidden}
 .sheet-grab{position:absolute;z-index:3;top:0;left:50%;transform:translateX(-50%);
   width:72px;height:24px;display:grid;place-items:center;border-radius:9px}
 .sheet-grab::before{content:'';width:28px;height:3px;border-radius:3px;
   background:var(--dim);opacity:.64}
 .sheet-grab:focus-visible{outline-offset:-4px}
-/* The controller dims the backdrop continuously during a drag. */
+
 .scrim{position:fixed;inset:0;z-index:55;background:#000;opacity:0;
   visibility:hidden;transition:opacity var(--push-ms) var(--push-ease),
                               visibility 0s linear var(--push-ms)}
 .scrim.open{visibility:visible;
   transition:opacity var(--push-ms) var(--push-ease),visibility 0s}
 .scrim.dragging{transition:none}
-/* Anchor the fade to the viewport. The sheet's bottom can be offscreen. */
+/* The sheet bottom can be offscreen. */
 .sheetfade{position:fixed;left:0;right:0;bottom:0;height:var(--sheet-fade);z-index:61;
   pointer-events:none;opacity:0;visibility:hidden;
   background:linear-gradient(to bottom,transparent,var(--bg));
@@ -166,32 +164,32 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
 @media (prefers-reduced-motion: reduce){
   html,.screen,.screen.open,.scrim,.scrim.open,.sheetfade,.sheetfade.open{transition:none}
 }
-/* The header spans the sheet and anchors its title to the forecast column. */
+
 .navbar{flex:none;min-height:75px;display:flex;align-items:center;
   padding:17px max(65px,calc((100% - var(--col))/2 + 48px)) 9px
           max(20px,env(safe-area-inset-left),calc((100% - var(--col))/2));
   background:var(--sheet-surface);border-radius:inherit;
   box-shadow:inset 0 1px 0 color-mix(in srgb,var(--fg) 8%,transparent);
   position:relative}
-/* Centre Close with equal insets (§26). */
+
 .navbar .close{position:absolute;top:0;bottom:0;
   right:max(var(--nav-inset),calc((100% - var(--col))/2));
   margin-block:auto;
   display:flex;align-items:center;justify-content:center;width:30px;height:30px;
   border-radius:50%;border:0;padding:0;
   background:color-mix(in srgb,var(--fg) 9%,transparent)}
-/* Fit the close icon’s viewBox to its ink. The device probe measures its bounds. */
+/* debug.js measures the ink bounds. */
 .navbar .close svg{width:13px;height:13px;stroke:var(--dim);fill:none;
   stroke-width:2.1;stroke-linecap:round}
 .navbar .close::after{content:'';position:absolute;inset:-7px}
 .navbar .close:active{opacity:.55}
 .navbar .t{min-width:0;font-size:22px;font-weight:670;letter-spacing:-.027em;
   line-height:1.12}
-/* Focused on open so VoiceOver starts at the title. */
+/* VoiceOver starts here. */
 .navbar .t:focus{outline:none}
 .navbar .t small{display:block;margin-top:4px;font-size:12px;font-weight:540;
   color:var(--faint);letter-spacing:.01em}
-/* Let the scrolling content reach the bottom fade in installed mode. */
+
 .screen .body{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;
   overscroll-behavior:contain;padding-top:12px;padding-bottom:0;
   padding-right:max(14px,env(safe-area-inset-right),calc((100% - var(--col))/2));
@@ -284,10 +282,10 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
 .capital-list .nm{min-height:52px}
 .empty{padding:20px 4px;color:var(--faint);font-size:15px}
 
-/* Lock the root without reflowing the sheet (§31). */
+/* Lock without reflow (§31). */
 html.locked{overflow:hidden;overscroll-behavior:none}
 
-/* Day sections follow the source's available fields. See docs/ARCHITECTURE.md. */
+
 .dayhero{position:relative;isolation:isolate;overflow:hidden;min-height:128px;
   padding:19px 16px 17px;border-radius:21px;background:var(--card);
   box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--fg) 9%,transparent),
@@ -312,7 +310,7 @@ html.locked{overflow:hidden;overscroll-behavior:none}
 .screen .hour-step{top:79px}
 .sheet-section + .sheet-section{margin-top:19px}
 
-/* A part of day is a line in the forecast, with its secondary facts beneath. */
+
 .part{display:grid;grid-template-columns:minmax(48px,.85fr) 26px 45px minmax(0,1.75fr);
   align-items:center;gap:8px;padding:10px 0;min-height:54px}
 .part + .part{border-top:1px solid color-mix(in srgb,var(--line) 66%,transparent)}
@@ -329,13 +327,11 @@ html.locked{overflow:hidden;overscroll-behavior:none}
 .metric .v{font-variant-numeric:tabular-nums;font-weight:590;text-align:right}
 .metric .v small{color:var(--faint);font-size:.88em;margin-left:3px}
 
-/* Said out loud when a source has nothing for this day, instead of an empty
-   card. An empty card is indistinguishable from a broken one. */
+
 .nodata{padding:22px 6px;text-align:center;color:var(--faint);font-size:14.5px;
   line-height:1.5}
 
-/* The art is decorative. The wash carries the reading over its upper-left
-   highlights, and the footer has its own contrast across the whole picture. */
+
 .hero{position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;
   min-height:clamp(398px,118vw,482px);padding:8px 17px 15px;border-radius:36px;
   background:#a4bab8;color:#192635;
@@ -491,7 +487,7 @@ a.source-directory{display:inline-flex;align-items:center;min-height:44px}
   .sky-art,.hero::before,.hero::after,.dayhero img,.dayhero::before{display:none}
 }
 
-/* ---- footer / health ---------------------------------------------------- */
+
 .foot{--foot-target:44px;margin:0 var(--forecast-inset);
       border-top:1px solid var(--line);color:var(--dim);font-size:13px}
 .notes.show+.foot{margin-top:10px}
@@ -518,7 +514,7 @@ a.source-directory{display:inline-flex;align-items:center;min-height:44px}
 .notes ul{margin:5px 0 0;padding-left:17px}
 .notes summary{font-weight:600;cursor:pointer}
 .hide{display:none}
-/* Announce loading separately from the aria-hidden skeleton. */
+/* Announce loading separately. */
 .sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;
     clip:rect(0 0 0 0);white-space:nowrap;border:0}
 .boot{padding:2px 0 0}
@@ -556,7 +552,7 @@ a.source-directory{display:inline-flex;align-items:center;min-height:44px}
 .diag-edge-probe{position:fixed;z-index:0;top:5px;left:0;right:0;height:30px;
   pointer-events:none;background:linear-gradient(90deg,var(--bg) 8px,transparent 8px,
     transparent calc(100% - 8px),var(--bg) calc(100% - 8px))}
-/* The install offer shares the chart and daily list's inset. */
+
 .a2hs{display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:center;
   margin:16px var(--forecast-inset) 18px;border-radius:18px;background:var(--card);
   box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--line) 62%,transparent)}
@@ -607,7 +603,7 @@ a.source-directory{display:inline-flex;align-items:center;min-height:44px}
 </head>
 <body>
 
-<!-- Local icons keep the browser independent of provider sprites. -->
+
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
  <defs>
   <path id="cloud-glyph" d="M8.7 23.5C5.28 23.5 2.5 20.76 2.5 17.37s2.72-6.13 6.08-6.13c.56 0 1.11.07 1.64.22C11.66 8.04 15.04 5.9 19.1 5.9c5.22 0 9.5 4.18 9.5 9.34 0 4.61-3.71 8.26-8.32 8.26Z"/>
@@ -671,7 +667,7 @@ a.source-directory{display:inline-flex;align-items:center;min-height:44px}
     <p class="sr">Загружаем погоду…</p>
   </main>
 
-  <!-- Detailed source diagnostics follow the forecast and supplier choices. -->
+
   <div class="notes" id="notes"></div>
 
   <footer class="foot">
@@ -686,15 +682,14 @@ a.source-directory{display:inline-flex;align-items:center;min-height:44px}
     <div class="refresh-feedback">
       <span id="refresh-status" role="status"></span> <span id="refresh-elapsed" aria-hidden="true"></span>
     </div>
-    <!-- The other language. Labelled in that language, the way every language
-         picker is, because it is addressed to someone who reads it. -->
+
     <div class="foot-links">
       <button id="btn-lang" lang="en">English</button>
     </div>
   </footer>
 </div>
 
-<!-- Keep fixed sheets outside .wrap. A transform there would capture them. -->
+<!-- Transformed .wrap captures fixed sheets. -->
 <div class="scrim" id="scrim" aria-hidden="true"></div>
 <div class="sheetfade" id="sheetfade" aria-hidden="true"></div>
 <div class="screen" id="screen" role="dialog" aria-modal="true" aria-hidden="true" inert
@@ -702,7 +697,7 @@ a.source-directory{display:inline-flex;align-items:center;min-height:44px}
   <div class="navbar">
     <button class="sheet-grab" id="sheet-grab" aria-label="Развернуть панель"
       aria-controls="screen-body" aria-expanded="false"></button>
-    <!-- Keep Close last in tab and VoiceOver order. -->
+    <!-- Close last for VoiceOver. -->
     <div class="t" id="screen-title" tabindex="-1"></div>
     <button class="close" id="close" aria-label="Закрыть">
       <svg viewBox="0 0 13 13" aria-hidden="true">
