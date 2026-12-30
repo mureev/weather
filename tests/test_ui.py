@@ -170,7 +170,7 @@ def server():
     # this. They have to agree or the per-day fetch asks for a date the day
     # page is not about, and the parser rejects it exactly as designed.
     env = dict(os.environ, YW_MOCK="ok", PORT=str(port),
-               YW_TODAY=FIXTURE_DAY.isoformat())
+               YW_TODAY=FIXTURE_DAY.isoformat(), YW_NOW=FIXTURE_NOW.isoformat())
     proc = subprocess.Popen([sys.executable, "-m", "tests.mock_server"],
                             cwd=ROOT, env=env,
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -209,43 +209,10 @@ def browser():
         pytest.skip(f"playwright unavailable: {e}")
 
 
-# The whole browser suite renders fixtures recorded on 13 August 2026, and half
-# of what it checks is date-relative: today's row carries a dot, "Сегодня" is a
-# label and not a weekday, the day screen fetches detail for the date it is
-# showing. All of that quietly stopped being true on 1 August.
-#
-# It went unnoticed until a container's clock jumped eleven days mid-session
-# and nine tests failed at once, none of them for the reason they were written.
-# A suite that passes only during the week its fixtures were recorded is a
-# suite with an expiry date on it.
-#
-# So the browser's clock is pinned to the fixtures' own day. `set_fixed_time`
-# rather than `install`: it freezes `Date` and leaves timers alone, and the
-# sheet's transitions are driven by timers.
-#
-# **An instant, not a wall-clock time, and the difference is a whole day.**
-# `set_fixed_time` takes UTC; the front end asks what day it is **in the city**
-# (`cityToday`, via `place.tz`). This was first written as a bare `22:00` -- the
-# city's clock, handed to a function that reads UTC. Three hours out, and 22:00
-# is close enough to midnight that three hours crosses it: the browser believed
-# it was the 14th while the server, pinned through `YW_TODAY`, believed the
-# 13th.
-#
-# Nothing failed. `dayLabel` got a consistent answer and rendered it faithfully,
-# so the ten-day list simply opened on yesterday, «Сегодня» sat in the second
-# row, the hourly strip put «сейчас» at 01:00, and every screenshot this harness
-# produced looked subtly like a bug in the app. Both ends were pinned. They were
-# pinned to different moments, which is the same failure as fixtures from two
-# recordings, wearing a clock.
-#
-# So neither end is typed any more. The instant is **read off the fixture** --
-# Gismeteo stamps its own pages, `<time-value class="current-time" timestamp>`
-# -- and the server's day is that instant *in the city's zone*, not in UTC.
-# Both matter, and the second one is the subtle half: a capture at 21:30 UTC is
-# already the next morning in Yoshkar-Ola, so a `YW_TODAY` taken from the UTC
-# date would put the two ends a day apart again for every recording made after
-# nine in the evening. The August one was made at 20:27, with thirty-three
-# minutes to spare.
+# Pin the browser, provider stubs and forecast timestamps to one recording.
+# A date alone leaves the stubs at a different hour. Derive the city date
+# from the same instant because 21:00 UTC is already tomorrow in Moscow.
+# Playwright freezes Date while keeping transition timers running.
 def _fixture_now() -> dt.datetime:
     p = ROOT / "tests" / "fixtures" / "mf-current.html"
     m = re.search(r'current-time"[^>]*timestamp="(\d+)"',
@@ -287,6 +254,14 @@ def page(browser, server):
 
 
 class TestRendersAtAll:
+    def test_browser_and_mock_share_the_same_instant(self, page):
+        now, fetched, observed = page.evaluate("""() => [
+            Date.now(), Date.parse(state.data.fetched_at),
+            state.data.sources.openmeteo.current.observed_epoch * 1000
+        ]""")
+        assert now == fetched == int(FIXTURE_NOW.timestamp() * 1000)
+        assert 0 <= now - observed < 15 * 60 * 1000
+
     def test_the_whole_page(self, page):
         assert page.locator(".hero .t").inner_text().endswith("°")
         assert page.locator(".hours .hour").count() >= 8

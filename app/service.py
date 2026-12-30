@@ -215,7 +215,7 @@ def _sunlit_parts(day: Day, place: Place) -> None:
 
 
 async def _build(place: Place, key: str) -> Weather:
-    now = dt.datetime.now(dt.UTC)
+    now = local_now("UTC")
     previous = _cache.get_stale(key)
 
     # Gismeteo opens its own clients: its transport differs (HTTP/1.1 while the
@@ -535,7 +535,7 @@ def _refused(place: Place, previous) -> Weather:
     an envelope that says why -- the shape the client already renders for an
     outage -- and nothing goes upstream. Never cached."""
     w = Weather(place=place, health=Health(),
-                fetched_at=dt.datetime.now(dt.UTC).isoformat(timespec="seconds"))
+                fetched_at=local_now("UTC").isoformat(timespec="seconds"))
     for k in BASE_SOURCES:
         w.sources[k] = SourceView(key=k, label=LABELS[k], reason="слишком часто")
     if previous is not None:
