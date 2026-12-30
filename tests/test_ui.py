@@ -4193,3 +4193,30 @@ def test_foreground_refresh_ignores_a_body_after_timeout(quiet):
     assert pg.evaluate("held.aborted")
     pg.evaluate("release()")
     assert pg.evaluate("state.data.place.slug") == "yoshkar-ola"
+
+
+@pytest.mark.parametrize("language", ["ru", "en"])
+def test_diagnostic_styles_load_once_at_double_zoom(page, language):
+    page.set_viewport_size({"width": 640, "height": 900})
+    page.evaluate("document.body.style.zoom = '2'")
+    if language == "en":
+        page.locator("#btn-lang").click()
+    page.locator(f"html[lang={language}] .day").first.wait_for()
+    assert not page.locator("#diagnostic-style").count()
+    for key in ("Escape", "Enter"):
+        page.evaluate("""() => {
+            const script = document.createElement('script');
+            script.src = 'debug.js';
+            script.id = 'dbg-js';
+            document.head.appendChild(script);
+        }""")
+        dialog = page.locator("#dbg")
+        dialog.wait_for(timeout=15000)
+        assert page.locator("#diagnostic-style").count() == 1
+        assert dialog.evaluate("el => getComputedStyle(el).position") == "fixed"
+        close = dialog.locator("header button")
+        close.focus()
+        box = close.bounding_box()
+        assert 0 <= box["x"] <= 640 - box["width"]
+        page.keyboard.press(key)
+        dialog.wait_for(state="detached", timeout=3000)
