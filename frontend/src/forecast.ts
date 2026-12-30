@@ -1,3 +1,4 @@
+import { warn } from './warn';
 import { forecastNow } from './clock.svelte';
 import { SOURCES } from './api';
 import type { Forecast, ForecastSource, Hour, SourceKey } from './api';
@@ -9,7 +10,8 @@ function cityToday() {
   const tz = state.data && state.data.place && state.data.place.tz;
   try {
     return new Date(forecastNow()).toLocaleDateString('en-CA', { timeZone: tz || undefined });
-  } catch {
+  } catch (error) {
+    warn('local day', error);
     return new Date(forecastNow()).toLocaleDateString('en-CA');
   }
 }
@@ -61,7 +63,8 @@ function cityHour() {
   try {
     return parseInt(new Date().toLocaleString('en-GB', {
       timeZone: tz || undefined, hour: '2-digit', hour12: false }), 10);
-  } catch {
+  } catch (error) {
+    warn('local hour', error);
     return new Date().getHours();
   }
 }
@@ -191,15 +194,18 @@ function dayOn(view: ForecastSource | undefined, date: string) {
  *  bare wall-clock label, so they stay out of a specific day's chart.
  */
 function hoursOn(hours: Hour[], date: string, tz?: string) {
+  let formatter: Intl.DateTimeFormat | null | undefined;
   return (hours || []).filter((h) => {
     if (typeof h.time === 'string' && h.time.length >= 10 && h.time.includes('T')) {
       return h.time.slice(0, 10) === date;
     }
-    if (h.at == null) return false;
+    if (h.at == null || !Number.isFinite(h.at)) return false;
+    if (formatter === null) return false;
     try {
-      return new Date(h.at * 1000).toLocaleDateString('en-CA',
-        { timeZone: tz || undefined }) === date;   // en-CA renders as yyyy-mm-dd
-    } catch { return false; }
+      formatter ??= new Intl.DateTimeFormat('en-CA', { timeZone: tz || undefined });
+    } catch (error) { warn('filter hours', error); formatter = null; return false; }
+    const instant = new Date(h.at * 1000);
+    return Number.isFinite(instant.getTime()) && formatter.format(instant) === date;
   });
 }
 

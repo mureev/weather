@@ -440,7 +440,8 @@ Svelte 5 components take typed props for the hero, source selection, hourly
 curve, daily rows and three sheets. `forecast.ts` computes readings in the
 city's clock and produces the chart geometry. `clock.svelte.ts` updates mounted
 views on the existing timer and on return. `sheets.ts` owns browser history,
-focus and vertical gestures. State and local storage live in `storage.ts`,
+focus and vertical gestures. `warn.ts` limits local error reports to an operation and
+a known error class. State and local storage live in `storage.ts`,
 and `api.ts` is the boundary for network data.
 
 FastAPI declares the browser responses using `app/contract.py`. The exporter

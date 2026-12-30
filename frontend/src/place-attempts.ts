@@ -1,3 +1,4 @@
+import { warn } from './warn';
 export type PlaceResult = 'applied' | 'network' | 'invalid-response' | 'render-error'
   | 'timed-out' | 'cancelled' | `http-${number}`;
 
@@ -15,7 +16,7 @@ let recent: PlaceAttempt[] = [];
 try {
   const stored = JSON.parse(localStorage.getItem(KEY) || '[]');
   if (Array.isArray(stored)) recent = stored.slice(0, LIMIT);
-} catch { /* local diagnostics still work in memory */ }
+} catch (error) { warn('read attempts', error); /* local diagnostics still work in memory */ }
 
 export function placeAttempts() {
   return recent.filter(entry => Date.now() - entry.at < DAY);
@@ -23,7 +24,7 @@ export function placeAttempts() {
 
 function retain(attempt: PlaceAttempt) {
   recent = [attempt, ...placeAttempts().filter(entry => entry.id !== attempt.id)].slice(0, LIMIT);
-  try { localStorage.setItem(KEY, JSON.stringify(recent)); } catch { /* in memory only */ }
+  try { localStorage.setItem(KEY, JSON.stringify(recent)); } catch (error) { warn('save attempts', error); /* in memory only */ }
 }
 
 export function beginPlaceAttempt() {

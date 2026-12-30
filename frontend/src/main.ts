@@ -1,3 +1,4 @@
+import { warn } from './warn';
 import { tickForecast } from './clock.svelte';
 import { flushSync } from 'svelte';
 import { BASE, isSourceKey, placeQuery, PRECISION, readJson, request } from './api';
@@ -29,7 +30,7 @@ import UnavailableForecast from './components/UnavailableForecast.svelte';
 function chooseSource(key: unknown) {
   if (!isSourceKey(key)) return;
   state.source = key;
-  try { localStorage.setItem(LS.source, key); } catch (e) { /* private mode */ }
+  try { localStorage.setItem(LS.source, key); } catch (error) { warn('source', error); /* private mode */ }
 }
 
 function updateForecastTime() {
@@ -216,12 +217,13 @@ Promise<PlaceResult | undefined> {
     rememberForecast(state.place, d);
     if (place || !options) $('refresh-status').textContent = '';
     return 'applied';
-  } catch {
+  } catch (error) {
+    warn('forecast', error);
     if (mine !== loading) return;
     if (signal?.aborted) return 'timed-out';
     if (failure === 'render-error') {
       Object.assign(state, previous);
-      try { render(previous.data); } catch { renderError(null); }
+      try { render(previous.data); } catch (error) { warn('restore view', error); renderError(null); }
     } else if (!state.data) renderError(null);
     return failure;
   } finally {
@@ -435,7 +437,7 @@ async function refreshSavedCities() {
     try {
       const response = await request('/api/weather', placeQuery(place));
       if (response.ok && keepReading(place, await readJson('/api/weather', response))) ++updated;
-    } catch { /* keep the previous reading and its actual timestamp */ }
+    } catch (error) { warn('refresh saved', error); /* keep the previous reading and its actual timestamp */ }
   };
   for (let i = 0; i < places.length && current === picker; i += 2) {
     await Promise.all(places.slice(i, i + 2).map(read));
@@ -508,7 +510,8 @@ async function doSearch(q: string, revision: number) {
     if (revision !== searchRequest) return;
     found = data.results || [];
     searchMessage = '';
-  } catch (e) {
+  } catch (error) {
+    warn('search', error);
     if (revision !== searchRequest) return;
     searchMessage = 'searchFailed';
   }
@@ -525,7 +528,7 @@ async function fetchDirectory(signal: AbortSignal) {
     if (!response.ok) return;
     return await readJson('/api/cities', response);
   } catch (error) {
-    console.warn('City directory request failed', error instanceof Error ? error.name : 'unknown');
+    warn('City directory request failed', error);
     if (error instanceof TypeError) return 'offline' as const;
   }
 }
@@ -552,7 +555,7 @@ async function loadCities(online = false) {
     capitals = directory.capitals;
     if (current?.name === 'place' && lastQuery.trim().length < 2) refreshPlaceList();
   } catch (error) {
-    console.warn('City directory unavailable', error instanceof Error ? error.name : 'unknown');
+    warn('City directory unavailable', error);
   } finally {
     clearTimeout(timer);
     loadingCities = directoryReconnected = false;
@@ -575,7 +578,8 @@ async function browseRegion(value: Region | '') {
     regionalCapitals = (cities.capitals || []).sort((a, b) =>
       placeName(a).localeCompare(placeName(b), LANG));
     regionMessage = '';
-  } catch {
+  } catch (error) {
+    warn('region', error);
     if (revision !== regionRequest) return;
     regionMessage = 'regionUnavailable';
   }
@@ -619,7 +623,8 @@ async function fetchDeeper(place: PlaceChoice, date: string, key: string) {
       && detailKey(forecast.place, date) === key && pickSource(forecast) === 'yandex') {
       openScreen('day', date);
     }
-  } catch {
+  } catch (error) {
+    warn('day', error);
     if (deeper.get(key) === entry) deeper.delete(key);
   }
 }
@@ -663,7 +668,7 @@ window.addEventListener('beforeinstallprompt', (e) => {
 window.addEventListener('appinstalled', () => { a2hsOff = true; a2hsDrop(); });
 
 function a2hsWanted() {
-  try { if (localStorage.getItem(LS.a2hs) === 'no') return false; } catch (e) { /* blocked */ }
+  try { if (localStorage.getItem(LS.a2hs) === 'no') return false; } catch (error) { warn('read prompt', error); /* blocked */ }
   if (a2hsOff || matchMedia('(display-mode: standalone)').matches) return false;
   return !!bip || navigator.standalone === false;
 }
@@ -684,7 +689,7 @@ function a2hsGo() {
 
 function a2hsNo() {
   a2hsOff = true;
-  try { localStorage.setItem(LS.a2hs, 'no'); } catch (e) { /* blocked: this visit only */ }
+  try { localStorage.setItem(LS.a2hs, 'no'); } catch (error) { warn('hide prompt', error); /* blocked: this visit only */ }
   a2hsDrop();
 }
 
@@ -713,7 +718,8 @@ function applyLang() {
     try {
       localStorage.setItem(LS.lang, b.lang);
       url.searchParams.delete('lang');
-    } catch {
+    } catch (error) {
+      warn('save language', error);
       url.searchParams.set('lang', b.lang);
     }
     location.replace(url);
@@ -746,7 +752,7 @@ function boot() {
     unitButton.focus({ preventScroll: true });
     push('units');
   });
-  try { if (state.data) render(state.data); } catch { /* an older cache may be incomplete */ }
+  try { if (state.data) render(state.data); } catch (error) { warn('cached view', error); /* an older cache may be incomplete */ }
 
   loadCities();
   bindSheets(screenSpec, (name) => {
@@ -888,12 +894,12 @@ function boot() {
       // On first launch the weather may paint before the worker can cache it.
       warmHeroArt();
     }, { once: true });
-    navigator.serviceWorker.register(BASE + 'sw.js', { scope: BASE }).catch(() => {});
+    navigator.serviceWorker.register(BASE + 'sw.js', { scope: BASE }).catch(error => warn('install worker', error));
   }
   // Home-screen web apps are exempt from the 7-day ITP storage cap, so this
   // makes the cached forecast effectively permanent.
   if (navigator.storage && navigator.storage.persist) {
-    navigator.storage.persist().catch(() => {});
+    navigator.storage.persist().catch(error => warn('persist storage', error));
   }
   // Quiet enough to ignore, present enough to answer "is my change live?"
   // without opening a terminal.

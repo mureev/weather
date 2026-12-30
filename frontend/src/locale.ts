@@ -1,3 +1,4 @@
+import { warn } from './warn';
 import { LS, WIND_UNITS, units } from './storage';
 
 /* ---- language: Russian or English, chosen on the device ---------------------
@@ -9,13 +10,13 @@ import { LS, WIND_UNITS, units } from './storage';
 const LANG = (() => {
   const q = new URLSearchParams(location.search).get('lang');
   if (q === 'ru' || q === 'en') {
-    try { localStorage.setItem(LS.lang, q); } catch { /* link still works */ }
+    try { localStorage.setItem(LS.lang, q); } catch (error) { warn('store language', error); /* link still works */ }
     return q;
   }
   try {
     const v = localStorage.getItem(LS.lang);
     if (v === 'ru' || v === 'en') return v;
-  } catch (e) { /* private mode: detection still works */ }
+  } catch (error) { warn('read language', error); /* private mode: detection still works */ }
   for (const l of navigator.languages || [navigator.language]) {
     const p = String(l || '').slice(0, 2).toLowerCase();
     if (p === 'ru' || p === 'en') return p;

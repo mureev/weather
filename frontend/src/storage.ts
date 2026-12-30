@@ -1,3 +1,4 @@
+import { warn } from './warn';
 import { isSourceKey } from './api';
 import type { Forecast, PlaceChoice, SourceKey } from './api';
 
@@ -23,7 +24,8 @@ function cached<T>(key: string): T | null {
   try {
     const value = localStorage.getItem(key);
     return value ? JSON.parse(value) : null;
-  } catch {
+  } catch (error) {
+    warn('read storage', error);
     return null;
   }
 }
@@ -36,7 +38,7 @@ export function setUnit(value: string) {
   if (value === 'C' || value === 'F') units.temperature = value;
   else if (Object.hasOwn(WIND_UNITS, value)) units.wind = value as WindUnit;
   else return;
-  try { localStorage.setItem(LS.units, JSON.stringify(units)); } catch { /* session only */ }
+  try { localStorage.setItem(LS.units, JSON.stringify(units)); } catch (error) { warn('units', error); /* session only */ }
 }
 
 export function restoreForecast() {
@@ -54,14 +56,14 @@ export function restoreForecast() {
   try {
     const source = localStorage.getItem(LS.source);
     if (isSourceKey(source)) state.source = source;
-  } catch { /* restricted storage */ }
+  } catch (error) { warn('read source', error); /* restricted storage */ }
 }
 
 export function rememberForecast(place: PlaceChoice | null, forecast: Forecast) {
   try {
     localStorage.setItem(LS.payload, JSON.stringify(forecast));
     localStorage.setItem(LS.place, JSON.stringify(place));
-  } catch { /* the worker can still cache a public response */ }
+  } catch (error) { warn('save forecast', error); /* the worker can still cache a public response */ }
 }
 
 
@@ -75,7 +77,7 @@ export function recentPlaces(): PlaceChoice[] {
 export function rememberPlace(place: PlaceChoice) {
   if (!place.name || place.gps) return;
   recent = [place, ...recent.filter(p => p.slug !== place.slug)].slice(0, RECENT_LIMIT);
-  try { localStorage.setItem(LS.recent, JSON.stringify(recent)); } catch { /* restricted storage */ }
+  try { localStorage.setItem(LS.recent, JSON.stringify(recent)); } catch (error) { warn('recent', error); /* restricted storage */ }
 }
 
 const SAVED_LIMIT = 30;
@@ -102,7 +104,7 @@ export function rememberReading(slug: string, reading: SavedReading) {
 export function saveReadings() {
   if (!readingsDirty) return;
   readingsDirty = false;
-  try { localStorage.setItem(LS.readings, JSON.stringify(readings)); } catch { /* session only */ }
+  try { localStorage.setItem(LS.readings, JSON.stringify(readings)); } catch (error) { warn('readings', error); /* session only */ }
 }
 
 function isNamedCity(place: PlaceChoice): boolean {
@@ -140,6 +142,6 @@ export function toggleSavedPlace(place: PlaceChoice): 'saved' | 'removed' | 'ful
     readingsDirty = true;
     saveReadings();
   }
-  try { localStorage.setItem(LS.saved, JSON.stringify(saved)); } catch { /* keep the session list */ }
+  try { localStorage.setItem(LS.saved, JSON.stringify(saved)); } catch (error) { warn('places', error); /* keep the session list */ }
   return removing ? 'removed' : 'saved';
 }

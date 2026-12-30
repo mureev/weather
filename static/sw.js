@@ -2,6 +2,13 @@
 'use strict';
 
 const VERSION = '__SHELL_VERSION__';
+/** @param {string} operation @param {unknown} error */
+function warn(operation, error) {
+  const name = error instanceof Error ? error.name : '';
+  console.warn(operation, ['TypeError', 'QuotaExceededError', 'SecurityError', 'AbortError', 'NetworkError']
+    .includes(name) ? name : 'unknown');
+}
+
 const BUILD = __BUILD_VERSION__;
 const worker = /** @type {ServiceWorkerGlobalScope} */ (/** @type {unknown} */ (self));
 const SCOPE = new URL(worker.registration.scope).pathname;
@@ -40,7 +47,7 @@ async function sceneResponse(request) {
   if (cached) return cached;
   const response = await fetch(request);
   if (cacheable(response) && response.headers.get('content-type') === 'image/webp') {
-    await remember(cache, request, response.clone(), 20).catch(() => {});
+    await remember(cache, request, response.clone(), 20).catch(error => warn('cache scene', error));
   }
   return response;
 }
@@ -105,8 +112,10 @@ worker.addEventListener('fetch', (event) => {
       if (!cacheable(response)) return;
       const copy = response.clone();
       await remember(await caches.open(DATA), request, copy);
-    }).catch(() => {}));
-    event.respondWith(pending.catch(async () => {
+    }, () => undefined).catch(error => warn('cache data', error)));
+    // Only the response branch reports the shared network failure.
+    event.respondWith(pending.catch(async error => {
+      warn('fetch data', error);
       const cached = await (await caches.open(DATA)).match(request);
       if (cached && !request.headers.has('X-Weather-Refresh')) return cached;
       return new Response(JSON.stringify({
