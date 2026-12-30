@@ -1,5 +1,5 @@
 import { warn } from './warn';
-import { forecastNow } from './clock.svelte';
+import { CLOCK_SKEW_MS, forecastNow, fetchedTime } from './clock.svelte';
 import { SOURCES } from './api';
 import type { Forecast, ForecastSource, Hour, SourceKey } from './api';
 import { DOW, EN, LOCALE, MON, shortTime, t, tf } from './locale';
@@ -102,15 +102,17 @@ export interface Precipitation {
 
 // A saved response retains the server status it had when downloaded.
 export function outOfDate(at: string | undefined, stale = false, now = forecastNow()) {
-  return stale || now - Date.parse(at || '') >= 3600000;
+  const age = now - fetchedTime(at);
+  return stale || !Number.isFinite(age) || age < -CLOCK_SKEW_MS || age >= 3600000;
 }
 
 // Only Open-Meteo uses this window. Other providers may report an
 // earlier forecast hour or an observation with a different validity period.
 export function readingExpired(source?: SourceKey, epoch?: number | null, now = forecastNow()) {
   if (source !== 'openmeteo') return false;
-  const age = now - (epoch ?? NaN) * 1000;
-  return !Number.isInteger(epoch) || age < -300000 || age >= 3600000;
+  if (typeof epoch !== 'number' || !Number.isInteger(epoch)) return true;
+  const age = now - epoch * 1000;
+  return age < -CLOCK_SKEW_MS || age >= 3600000;
 }
 
 export function forecastExpired(data: Partial<Forecast>, view?: ForecastSource | null, now = forecastNow()) {
@@ -122,7 +124,7 @@ export function forecastExpired(data: Partial<Forecast>, view?: ForecastSource |
 
 function precipitationMessage(view: ForecastSource, data: Forecast): Precipitation | null {
   const now = forecastNow();
-  const fetched = Date.parse(data.fetched_at);
+  const fetched = fetchedTime(data.fetched_at);
   const fresh = now >= fetched && !forecastExpired(data, view, now);
   // The report only contains local clock times. Anchor the interval to the
   // report's minute so both ends retain the right date across midnight.

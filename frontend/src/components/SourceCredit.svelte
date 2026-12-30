@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Forecast, SourceKey } from '../api';
+  import { visibleTime } from '../clock.svelte';
   import { dayOn } from '../forecast';
   import { ago, t } from '../locale';
   import { creditsUrl, OPEN_METEO, sourceName } from '../source-credits';
@@ -30,7 +31,7 @@
     {/if}
     {#if selected.site_label}<span>{selected.site_label}</span>{/if}
     {#if active === 'metno'}<span>CC BY 4.0 · {t('sampledRange')}</span>{/if}
-    {#if date && forecast.fetched_at}
+    {#if date && Number.isFinite(visibleTime(forecast.fetched_at))}
       <time datetime={forecast.fetched_at}>{ago(forecast.fetched_at)}</time>
     {/if}
     {#if !date}

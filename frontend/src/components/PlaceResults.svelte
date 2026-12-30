@@ -2,6 +2,7 @@
   import type { PlaceChoice, Region } from '../api';
   import type { createPlaceResults } from '../place-results.svelte';
   import { creditsUrl, GEONAMES, OPEN_METEO, sourceName } from '../source-credits';
+  import { visibleTime } from '../clock.svelte';
   import { outOfDate, readingExpired } from '../forecast';
   import { units } from '../storage';
   import Icon from './Icon.svelte';
@@ -68,7 +69,9 @@
           <span
             >{#if reading.icon}<Icon name={reading.icon} />{/if}{fmtT(reading.temp)}{units.temperature}</span
           >
-          <time datetime={reading.at}>{stale ? t('stale') + ' · ' : ''}{tf('updated', updatedAt(reading.at))}</time>
+          {#if Number.isFinite(visibleTime(reading.at))}<time datetime={reading.at}
+              >{stale ? t('stale') + ' · ' : ''}{tf('updated', updatedAt(reading.at))}</time
+            >{:else if stale}<small>{t('stale')}</small>{/if}
         </span>
       {/if}
     </button>

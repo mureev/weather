@@ -1,5 +1,5 @@
 import { warn } from './warn';
-import { tickForecast } from './clock.svelte';
+import { tickForecast, visibleTime } from './clock.svelte';
 import { flushSync } from 'svelte';
 import { BASE, isSourceKey, placeQuery, PRECISION, readJson, request } from './api';
 import type { City, Day, Forecast, ForecastSource, Hour, PlaceChoice, Region, SearchCity } from './api';
@@ -164,9 +164,14 @@ function renderError(d: Partial<Forecast> | null) {
 let footerCheck: { slug: string; at: Date } | undefined;
 
 function renderStamp(d: Partial<Forecast> | null) {
-  const fetched = d?.health?.status === 'down' ? NaN : Date.parse(d?.fetched_at || '');
+  const fetched = d?.health?.status === 'down' ? NaN : visibleTime(d?.fetched_at);
   const data = Number.isFinite(fetched) ? tf('dataAt', clockTime(new Date(fetched), { date: true })) : '';
-  const checked = data && d?.place?.slug === footerCheck?.slug && footerCheck?.at;
+  const checked =
+    data &&
+    d?.place?.slug === footerCheck?.slug &&
+    footerCheck?.at &&
+    footerCheck.at.getTime() <= Date.now() &&
+    footerCheck.at;
   $('stamp').textContent = checked ? tf('checkedAt', clockTime(checked, { date: true, seconds: true })) : data;
   $('data-stamp').textContent = checked ? data : '';
 }
@@ -508,7 +513,7 @@ function keepReading(place: PlaceChoice, forecast: Forecast): boolean {
   const reading = forecast.sources[key].current;
   if (reading?.temp_c == null) return false;
   const stale = forecast.health.status === 'stale';
-  rememberReading(place.slug, {
+  const accepted = rememberReading(place.slug, {
     temp: reading.temp_c,
     icon: reading.icon,
     at: forecast.fetched_at,
@@ -516,7 +521,7 @@ function keepReading(place: PlaceChoice, forecast: Forecast): boolean {
     source: key,
     observed: reading.observed_epoch,
   });
-  return !forecastExpired(forecast, forecast.sources[key]);
+  return accepted && !forecastExpired(forecast, forecast.sources[key]);
 }
 
 async function refreshSavedCities() {
