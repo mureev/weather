@@ -25,7 +25,7 @@ Bookmark cities in the picker to keep them in **My cities**. The list stays on t
 
 ## Run it locally
 
-Use Python 3.14 and Node.js 24 LTS.
+Use Python 3.14 and Node.js 26 LTS.
 
 ```sh
 python3.14 -m venv .venv

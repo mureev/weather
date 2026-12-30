@@ -2958,7 +2958,7 @@ design through the migration.
 Vite emits one `app.js` at the existing URL. The worker hashes and precaches
 that asset with its shell, so a waiting worker can keep HTML and script
 versions together. Test probes are compiled only into the fixture build.
-The release image runs Python 3.14 and compiles the UI in a Node 24 build
+The release image runs Python 3.14 and compiles the UI in a Node 26 build
 stage. CI exercises the same Python version and runs the frontend checks.
 
 FastAPI's response declarations generate the browser types. TypeScript

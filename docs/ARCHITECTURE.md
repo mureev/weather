@@ -354,7 +354,7 @@ connection. It cannot hand back a forged forecast.
 
 ## Working on it
 
-Use Python 3.14 and Node.js 24 LTS. Install the same locked dependencies used
+Use Python 3.14 and Node.js 26 LTS. Install the same locked dependencies used
 by the release workflow.
 
 ```bash
