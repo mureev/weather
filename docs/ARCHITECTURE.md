@@ -286,6 +286,13 @@ some well-meaning clamp — and you will believe it.
    unit, in a well-formed series and continuous; they were individually perfect
    and jointly nonsense. Only holding two of them against each other shows it.
 
+For Yandex day detail, require a single canonical link with the exact
+city path and a known day suffix. The provider can use `today`, `tomorrow`
+or a numbered day. Check the date from the columns independently. A page
+for the right date in another city must never enter the day cache. A
+missing or conflicting identity follows the same 503 and retry policy as
+other detail failures. The main forecast stays usable.
+
 Plus **page identity**, which is separate and the most important of all: a page
 that parses perfectly but describes the wrong city is rejected before a single
 number is believed. See `DECISIONS.md` §2.

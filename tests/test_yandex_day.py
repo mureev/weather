@@ -165,3 +165,26 @@ class TestTheAstronomy:
         assert day.daylight == _card("Световой день")
         assert day.sunrise != day.sunset
 
+
+
+@pytest.mark.parametrize("suffix", ["today", "tomorrow", "10-day-weather/day-5"])
+def test_day_identity_accepts_named_and_numbered_paths(suffix):
+    page = RAW.replace("10-day-weather/day-5", suffix)
+    assert YD.parse(page, want=PAGE_DAY, expected_path="yoshkar-ola").date == PAGE_DAY.isoformat()
+    with pytest.raises(ParseError):
+        YD.parse(page, want=PAGE_DAY - dt.timedelta(days=1), expected_path="yoshkar-ola")
+
+
+@pytest.mark.parametrize("case", ["missing", "duplicate", "mixed", "similar", "unrelated", "malformed"])
+def test_unconfirmed_day_identity_is_rejected(case):
+    link = re.search(r'<link rel="canonical"[^>]+>', RAW).group()
+    replacement = {
+        "missing": "",
+        "duplicate": link + link,
+        "mixed": link + link.replace("canonical", "alternate Canonical").replace("yoshkar-ola", "kazan"),
+        "similar": link.replace("yoshkar-ola", "yoshkar-ola-east"),
+        "unrelated": link.replace("10-day-weather/day-5", "roads"),
+        "malformed": link.replace("yandex.ru", "[invalid"),
+    }[case]
+    with pytest.raises(ParseError):
+        YD.parse(RAW.replace(link, replacement), want=PAGE_DAY, expected_path="yoshkar-ola")
