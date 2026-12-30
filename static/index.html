@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Погода</title>
 
-
 <style>html{background:#202633}</style>
 
 <!-- No resource hints. See AGENTS.md. -->
@@ -20,8 +19,7 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=sun">
 <link rel="icon" href="icons/icon-192.png?v=sun">
 <style>
-/* Layout priorities are in docs/DESIGN.md. */
-
+/* Layout priorities in docs/DESIGN.md */
 :root{
   color-scheme:light dark;
   --sky1:var(--bg); --sky3:var(--bg); --bg:#202633; --bg2:#37435b;
@@ -38,10 +36,8 @@
   --forecast-inset:11px;
   --safe-top:env(safe-area-inset-top,0px);
   --content-top:max(10px,var(--safe-top));
-  /* Read by the sheet controller. */
   --push-ms:460ms;
   --push-ease:cubic-bezier(.32,.72,0,1);
-  /* debug.js measures all three gaps. */
   --nav-inset:22px;
 }
 @media (prefers-color-scheme:light){
@@ -58,7 +54,6 @@
 html,body{margin:0;padding:0}
 
 html{background:var(--bg)}
-/* iOS samples the root for status and overscroll. */
 @property --scrim{syntax:'<number>';inherits:false;initial-value:0}
 @media (display-mode: standalone){
   html{
@@ -89,7 +84,6 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--faint);
    margin:0 0 12px;font-weight:600}
 
-/* Standalone iOS needs an open top edge. */
 .sky{position:fixed;inset:0;z-index:-1;background:var(--bg);pointer-events:none}
 .edge{position:fixed;left:0;right:0;height:10px;z-index:0;pointer-events:none}
 .edge-top{top:0;background-color:var(--sky1)}
@@ -109,7 +103,6 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
 .placebtn .pin{width:15px;height:15px;stroke:none;fill:currentColor}
 .placebtn .pin[style*="hidden"]{display:none}
 
-
 :root{
 
   --sheet-top:calc(max(52px,var(--content-top)) + 12px);
@@ -125,19 +118,16 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
   background-color:var(--bg);
   box-shadow:0 -1px 0 color-mix(in srgb,var(--fg) 13%,transparent),
              0 -18px 60px rgba(7,13,25,.36)}
-/* Taps through the lip dismiss. */
 .screen::before{content:'';position:absolute;
   inset:-9px clamp(16px,4vw,48px) auto;height:36px;
   border-radius:24px 24px 0 0;pointer-events:none;
   background:color-mix(in srgb,var(--bg) 79%,var(--dim));
   box-shadow:inset 0 1px 0 color-mix(in srgb,var(--fg) 12%,transparent)}
-/* Exit only. WebKit hides entry otherwise (§31). */
 .screen{visibility:hidden;transform:translateY(100%);
   transition:transform var(--push-ms) var(--push-ease),
              visibility 0s linear var(--push-ms)}
 .screen.open{visibility:visible;
   transition:transform var(--push-ms) var(--push-ease),visibility 0s}
-/* Follow the finger. */
 .screen.dragging{transition:none}
 
 .screen[data-detent="mid"] .body{overflow:hidden}
@@ -153,7 +143,6 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
 .scrim.open{visibility:visible;
   transition:opacity var(--push-ms) var(--push-ease),visibility 0s}
 .scrim.dragging{transition:none}
-/* The sheet bottom can be offscreen. */
 .sheetfade{position:fixed;left:0;right:0;bottom:0;height:var(--sheet-fade);z-index:61;
   pointer-events:none;opacity:0;visibility:hidden;
   background:linear-gradient(to bottom,transparent,var(--bg));
@@ -178,14 +167,12 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
   display:flex;align-items:center;justify-content:center;width:30px;height:30px;
   border-radius:50%;border:0;padding:0;
   background:color-mix(in srgb,var(--fg) 9%,transparent)}
-/* debug.js measures the ink bounds. */
 .navbar .close svg{width:13px;height:13px;stroke:var(--dim);fill:none;
   stroke-width:2.1;stroke-linecap:round}
 .navbar .close::after{content:'';position:absolute;inset:-7px}
 .navbar .close:active{opacity:.55}
 .navbar .t{min-width:0;font-size:22px;font-weight:670;letter-spacing:-.027em;
   line-height:1.12}
-/* VoiceOver starts here. */
 .navbar .t:focus{outline:none}
 .navbar .t small{display:block;margin-top:4px;font-size:12px;font-weight:540;
   color:var(--faint);letter-spacing:.01em}
@@ -219,7 +206,6 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
   padding-bottom:calc(24px + env(safe-area-inset-bottom))}
 .place-tools{display:flex;align-items:stretch;border-radius:14px;
   background:color-mix(in srgb,var(--fg) 7%,var(--bg))}
-
 
 .search-field{display:flex;align-items:center;gap:9px;flex:1;min-width:0;min-height:52px;
   padding:0 10px 0 13px;border-radius:14px 0 0 14px}
@@ -282,9 +268,7 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:var(--fain
 .capital-list .nm{min-height:52px}
 .empty{padding:20px 4px;color:var(--faint);font-size:15px}
 
-/* Lock without reflow (§31). */
 html.locked{overflow:hidden;overscroll-behavior:none}
-
 
 .dayhero{position:relative;isolation:isolate;overflow:hidden;min-height:128px;
   padding:19px 16px 17px;border-radius:21px;background:var(--card);
@@ -310,7 +294,6 @@ html.locked{overflow:hidden;overscroll-behavior:none}
 .screen .hour-step{top:79px}
 .sheet-section + .sheet-section{margin-top:19px}
 
-
 .part{display:grid;grid-template-columns:minmax(48px,.85fr) 26px 45px minmax(0,1.75fr);
   align-items:center;gap:8px;padding:10px 0;min-height:54px}
 .part + .part{border-top:1px solid color-mix(in srgb,var(--line) 66%,transparent)}
@@ -327,10 +310,8 @@ html.locked{overflow:hidden;overscroll-behavior:none}
 .metric .v{font-variant-numeric:tabular-nums;font-weight:590;text-align:right}
 .metric .v small{color:var(--faint);font-size:.88em;margin-left:3px}
 
-
 .nodata{padding:22px 6px;text-align:center;color:var(--faint);font-size:14.5px;
   line-height:1.5}
-
 
 .hero{position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;
   min-height:clamp(398px,118vw,482px);padding:8px 17px 15px;border-radius:36px;
@@ -487,7 +468,6 @@ a.source-directory{display:inline-flex;align-items:center;min-height:44px}
   .sky-art,.hero::before,.hero::after,.dayhero img,.dayhero::before{display:none}
 }
 
-
 .foot{--foot-target:44px;margin:0 var(--forecast-inset);
       border-top:1px solid var(--line);color:var(--dim);font-size:13px}
 .notes.show+.foot{margin-top:10px}
@@ -514,7 +494,6 @@ a.source-directory{display:inline-flex;align-items:center;min-height:44px}
 .notes ul{margin:5px 0 0;padding-left:17px}
 .notes summary{font-weight:600;cursor:pointer}
 .hide{display:none}
-/* Announce loading separately. */
 .sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;
     clip:rect(0 0 0 0);white-space:nowrap;border:0}
 .boot{padding:2px 0 0}
@@ -532,27 +511,6 @@ a.source-directory{display:inline-flex;align-items:center;min-height:44px}
   .boot i{animation:none;background:rgba(255,255,255,.13)}
 }
 .err{text-align:center;padding:26px 16px;color:var(--dim)}
-#dbg{position:fixed;inset:0;z-index:200;overflow:auto;padding:max(14px,var(--safe-top))
-  max(16px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom))
-  max(16px,env(safe-area-inset-left));background:var(--bg);color:var(--fg)}
-#dbg header{display:flex;align-items:center;justify-content:space-between;gap:12px;
-  position:sticky;top:0;z-index:1;min-height:48px;background:var(--bg)}
-#dbg h2{margin:0;color:var(--fg);font-size:22px;letter-spacing:-.02em;text-transform:none}
-#dbg h2:focus{outline:none}
-#dbg header button,.diag-comparison button{min-width:44px;min-height:44px;font-size:21px}
-#dbg pre{margin:12px 0 0;padding:14px 12px;border-radius:14px;background:var(--card);
-  font:11px/1.55 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
-.diag-try{min-height:44px;padding:0 14px;border-radius:11px;background:var(--card);
-  color:var(--accent);font-size:14px;font-weight:650}
-.diag-comparison{display:flex;position:fixed;z-index:70;right:14px;
-  bottom:max(12px,env(safe-area-inset-bottom));padding:3px;border:1px solid var(--line);
-  border-radius:13px;background:var(--bg);box-shadow:0 3px 20px #0005}
-.diag-comparison button{padding:0 10px;border-radius:9px;font-size:13px;font-weight:620}
-.diag-comparison button[aria-pressed="true"]{background:var(--card2);color:var(--accent)}
-.diag-edge-probe{position:fixed;z-index:0;top:5px;left:0;right:0;height:30px;
-  pointer-events:none;background:linear-gradient(90deg,var(--bg) 8px,transparent 8px,
-    transparent calc(100% - 8px),var(--bg) calc(100% - 8px))}
-
 .a2hs{display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:center;
   margin:16px var(--forecast-inset) 18px;border-radius:18px;background:var(--card);
   box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--line) 62%,transparent)}
@@ -602,7 +560,6 @@ a.source-directory{display:inline-flex;align-items:center;min-height:44px}
 </style>
 </head>
 <body>
-
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
  <defs>
@@ -666,7 +623,6 @@ a.source-directory{display:inline-flex;align-items:center;min-height:44px}
     </div>
     <p class="sr">Загружаем погоду…</p>
   </main>
-
 
   <div class="notes" id="notes"></div>
 

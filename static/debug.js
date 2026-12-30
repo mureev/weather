@@ -26,6 +26,31 @@
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
+  if (!$('diagnostic-style')) {
+    const style = document.createElement('style');
+    style.id = 'diagnostic-style';
+    style.textContent = `#dbg{position:fixed;inset:0;z-index:200;overflow:auto;padding:max(14px,var(--safe-top))
+  max(16px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom))
+  max(16px,env(safe-area-inset-left));background:var(--bg);color:var(--fg)}
+#dbg header{display:flex;align-items:center;justify-content:space-between;gap:12px;
+  position:sticky;top:0;z-index:1;min-height:48px;background:var(--bg)}
+#dbg h2{margin:0;color:var(--fg);font-size:22px;letter-spacing:-.02em;text-transform:none}
+#dbg h2:focus{outline:none}
+#dbg header button,.diag-comparison button{min-width:44px;min-height:44px;font-size:21px}
+#dbg pre{margin:12px 0 0;padding:14px 12px;border-radius:14px;background:var(--card);
+  font:11px/1.55 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.diag-try{min-height:44px;padding:0 14px;border-radius:11px;background:var(--card);
+  color:var(--accent);font-size:14px;font-weight:650}
+.diag-comparison{display:flex;position:fixed;z-index:70;right:14px;
+  bottom:max(12px,env(safe-area-inset-bottom));padding:3px;border:1px solid var(--line);
+  border-radius:13px;background:var(--bg);box-shadow:0 3px 20px #0005}
+.diag-comparison button{padding:0 10px;border-radius:9px;font-size:13px;font-weight:620}
+.diag-comparison button[aria-pressed="true"]{background:var(--card2);color:var(--accent)}
+.diag-edge-probe{position:fixed;z-index:0;top:5px;left:0;right:0;height:30px;
+  pointer-events:none;background:linear-gradient(90deg,var(--bg) 8px,transparent 8px,
+    transparent calc(100% - 8px),var(--bg) calc(100% - 8px))}`;
+    document.head.appendChild(style);
+  }
   const rows = [];
   const OK = 1,
     BAD = 0,

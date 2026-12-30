@@ -98,3 +98,19 @@ detail within the portrait crop. In the day sheet, let the solid surface carry
 wrapped conditions before fading into the artwork.
 
 Review any visible change at 320 and 393 CSS pixels in light and dark mode. Include a bright scene, a night scene, precipitation, a long city name, and a day sheet. Check the minimum range fit, four complete hours, shared graph and list edges, focus and reduced motion. Run `make check`, `make typecheck` when changing JavaScript, and `python -m tools.phone` for the installed layout approximation. Use Chromium and WebKit when changing geometry or navigation. A browser harness can verify safe-area geometry. On-device system compositing requires a device check.
+
+## Shell and diagnostic styles
+
+Keep the diagnostic overlay styles with the versioned script that opens it.
+The forecast works offline without that script. A second run reuses the style
+element. Check the sticky header, scroll area and comparison controls after
+changes to shared rules, since the overlay styles enter the cascade last.
+
+iOS samples the root background during overscroll and behind the status bar.
+Leave the standalone top edge open. The sheet controller reads its dimensions
+from CSS. Keep taps through the lip available for dismissal and let a drag
+follow the finger. Apply hiding only on exit because WebKit can hide entry
+too. Lock scrolling without changing the layout (decision 31). Keep essential
+controls reachable when the bottom of the sheet extends beyond the viewport.
+Start VoiceOver at the title, keep Close last and announce loading separately.
+The diagnostic measures the ink bounds and all three gaps.
