@@ -5,9 +5,15 @@ Start with the [app](README.md) and [invariants 1–13](docs/ARCHITECTURE.md#inv
 
 ## Who decides what
 
-Ask the owner before adding a build step or a third-party fetch, raising
-any test budget (including the byte limit in `tests/test_api.py`), changing
-an invariant or touching `.github/`. Check `tests/test_invariants.py` too.
+Within the agreed task, add required development tools from existing sources, update
+their locks and run checks in the existing CI without asking again. This includes
+verification steps in `.github/`. Review the scripts they call too. Ask before changing
+permissions, secrets, trusted sources, workflow triggers, delivery or repository settings.
+Ask before other changes under `.github/`. Keep required checks in force.
+
+Ask before changing the production build process, adding third-party requests outside that tooling,
+raising any test budget (including the byte limit in `tests/test_api.py`) or changing
+an invariant. Check `tests/test_invariants.py` too.
 
 You can add a justified dependency. Explain it beside its pin in
 `requirements.txt` or `requirements-dev.txt` and in `DECISIONS.md` (§39).
