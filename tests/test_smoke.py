@@ -50,3 +50,35 @@ def test_old_data_with_ok_status(old):
         data["sources"]["openmeteo"]["current"]["observed_epoch"] = earlier.timestamp()
     with pytest.raises(ValueError):
         smoke.reading(data, {})
+
+
+def test_wait_for_promotion(monkeypatch):
+    from types import SimpleNamespace
+
+    replies = iter([(502, None), (200, "previous"), (200, "new")])
+    delays = []
+
+    def get(url, **options):
+        assert url == smoke.SITE + "/api/version" and options["max_redirects"] == 0
+        status, sha = next(replies)
+        return SimpleNamespace(status=status, json=lambda: {"build": sha})
+
+    monkeypatch.setattr(smoke.time, "sleep", delays.append)
+    smoke.wait_for_build(SimpleNamespace(get=get), "new", {})
+    assert delays == [10, 10]
+
+
+def test_rollout_stops_after_five_minutes(monkeypatch):
+    from types import SimpleNamespace
+
+    now = [0]
+
+    def sleep(seconds):
+        now[0] += seconds
+
+    monkeypatch.setattr(smoke.time, "sleep", sleep)
+    monkeypatch.setattr(smoke.time, "monotonic", lambda: now[0])
+    request = SimpleNamespace(get=lambda *args, **kwargs: SimpleNamespace(status=503))
+    with pytest.raises(TimeoutError):
+        smoke.wait_for_build(request, "missing", {})
+    assert now == [300]

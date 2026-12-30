@@ -328,6 +328,8 @@ jobs:
   # fails. Nothing here holds a credential for the server, and nothing needs one.
   release:
     name: publish image
+    outputs:
+      promotion: ${{ steps.promote.outputs.result }}
     needs: [merge-gate, image]
     # A fork's master is not this repository's production, and its token
     # could not publish here anyway.
@@ -356,6 +358,7 @@ jobs:
       # Promoted, not rebuilt: the image `image` started and asked for this
       # commit, under the two names the server and DEPLOY.md use.
       - name: publish
+        id: promote
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -364,11 +367,39 @@ jobs:
           docker push "$image:sha-${GITHUB_SHA::7}"
           head=$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha)
           if [[ "$head" != "$GITHUB_SHA" ]]; then
+            echo "result=superseded" >> "$GITHUB_OUTPUT"
             echo "::notice::master has advanced. Leaving the deployment tag untouched."
             exit 0
           fi
           docker tag weather:ci "$image:master"
           docker push "$image:master"
+          echo "result=published" >> "$GITHUB_OUTPUT"
+
+  production:
+    name: check live forecast
+    needs: release
+    if: needs.release.result == 'success' && needs.release.outputs.promotion != 'superseded'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Require confirmation of publication
+        env:
+          PROMOTION: ${{ needs.release.outputs.promotion }}
+        run: test "$PROMOTION" = published
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: pip install --require-hashes --no-deps -r requirements.lock -r requirements-dev.lock
+      - run: python -m playwright install --with-deps chromium
+      - name: Wait for this build and check a forecast once
+        env:
+          EXPECTED_SHA: ${{ github.sha }}
+        run: python -m tools.smoke --wait
 
   # Not part of the gate: `release` does not wait for it and a push never runs
   # it. It reads the live site's forecast, so a red tick here can mean "the

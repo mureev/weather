@@ -74,6 +74,13 @@ It compares the source, temperature, date and time with the forecast response.
 Keep the JSON report with the release evidence. A nonzero exit means the
 check failed. The command cannot roll back a release.
 
+After the release job pushes the master tag, **check live forecast** runs
+with read-only access. It waits up to five minutes for the exact build.
+Only version probes retry during replacement. The browser checks the
+forecast once. A failed check turns the workflow red after publication.
+Inspect the running version before deciding whether to revert. The check
+skips a superseded commit if its image never became the master tag.
+
 ## Diagnose a failed check
 
 | Signal | Action |
