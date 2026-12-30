@@ -16,9 +16,10 @@ from typing import get_args
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import TypeAdapter
 
 from app import routing, service, sun
-from app.contract import Source
+from app.contract import Forecast, QueryError, SearchQuota, SearchResults, Source
 from app.main import app
 from app.sources import gismeteo, openmeteo, yandex_html
 from tests.test_extract import NOW_C, RECORDED
@@ -106,6 +107,35 @@ def with_debug_token(monkeypatch, token: str = "s3cret-for-tests") -> dict[str, 
 
 
 class TestRequestErrors:
+    def test_browser_contract_describes_query_errors_and_retry_headers(self):
+        from tools.export_openapi import browser_schema
+
+        schema = browser_schema()
+        assert {"HTTPValidationError", "ValidationError"}.isdisjoint(schema["components"]["schemas"])
+        endpoints = {
+            "cities": {200, 400},
+            "day": {200, 204, 400, 404, 503},
+            "weather": {200, 400, 404, 429, 503},
+            "search": {200, 400, 429, 503},
+        }
+        for name, statuses in endpoints.items():
+            responses = schema["paths"]["/api/" + name]["get"]["responses"]
+            assert set(responses) == {str(status) for status in statuses}
+            for status in statuses - {200, 204}:
+                response = responses[str(status)]
+                model = "QueryError"
+                if status in {429, 503}:
+                    header = response["headers"]["Retry-After"]
+                    assert header["required"] and header["schema"]["type"] == "integer"
+                    if name == "weather":
+                        model = "Forecast"
+                    elif name == "search":
+                        model = "SearchQuota" if status == 429 else "SearchResults"
+                ref = response["content"]["application/json"]["schema"]["$ref"]
+                assert ref == "#/components/schemas/" + model
+                assert model in schema["components"]["schemas"]
+
+
     @pytest.mark.parametrize("route", [
         "api/weather?lat=private-input&lon=2",
         "api/weather?force=private-input",
@@ -118,6 +148,7 @@ class TestRequestErrors:
     def test_bad_queries_do_not_echo_input(self, client_, route):
         response = client_.get("/weather/" + route)
         assert response.status_code == 400
+        TypeAdapter(QueryError).validate_python(response.json())
         assert isinstance(response.json()["detail"], str)
         assert "private-input" not in response.text
 
@@ -140,14 +171,12 @@ class TestRequestErrors:
         response = client_.get("/weather/api/search?q=London")
         assert response.status_code == status
         assert response.headers["Retry-After"] == "60"
+        TypeAdapter(SearchQuota if status == 429 else SearchResults).validate_python(response.json())
         assert response.json()["results"] == []
 
 
 class TestWeatherEndpoint:
     def test_forecast_with_a_failed_source_matches_the_browser_contract(self, client_):
-        from pydantic import TypeAdapter
-
-        from app.contract import Forecast
         from tools.export_openapi import browser_schema
 
         payload = client_.get("/weather/api/weather").json()
@@ -158,7 +187,14 @@ class TestWeatherEndpoint:
         routes = browser_schema()["paths"]
         assert set(routes) == {"/api/weather", "/api/day", "/api/cities", "/api/search"}
         forecast = routes["/api/weather"]["get"]["responses"]
-        assert forecast["200"]["content"] == forecast["503"]["content"]
+        # All three outcomes share the same wire format but their examples
+        # describe different availability and must not be identical.
+        for code, status in (("200", "degraded"), ("429", "down"), ("503", "down")):
+            content = forecast[code]["content"]
+            assert set(content) == {"application/json"}
+            media = content["application/json"]
+            assert media["schema"] == {"$ref": "#/components/schemas/Forecast"}
+            assert media["example"]["health"]["status"] == status
 
     def test_default_city(self, client_):
         r = client_.get("/weather/api/weather")
@@ -369,6 +405,7 @@ class TestForceTakesTheToken:
         monkeypatch.setattr(service.cold, "take", lambda: False)
         refused = client_.get("/weather/api/weather?lat=0&lon=0&exact=true")
         assert refused.status_code == 429
+        TypeAdapter(Forecast).validate_python(refused.json())
         assert refused.headers["Retry-After"] == "60"
         assert refused.json()["fetched_at"] == now.isoformat(timespec="seconds")
         assert len(asked) == count
@@ -496,6 +533,7 @@ class TestDegradation:
 
         r = TestClient(app).get("/weather/api/weather")
         assert r.status_code == 503
+        TypeAdapter(Forecast).validate_python(r.json())
         assert r.headers["Retry-After"] == "60"
         assert r.json()["health"]["status"] == "down"
 
@@ -1009,6 +1047,7 @@ class TestTheDayEndpoint:
                 assert response.status_code == 503
                 assert response.headers["Retry-After"] == str(601 - age)
                 assert response.headers["Cache-Control"] == "no-store"
+                TypeAdapter(QueryError).validate_python(response.json())
                 assert response.json() == {"detail": "Day detail unavailable"}
                 assert len(asked) == 1, "a refused day was asked for again within ten minutes"
             now += 1

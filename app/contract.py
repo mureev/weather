@@ -74,4 +74,12 @@ class SearchResults(TypedDict):
     results: list[SearchCity]
 
 
+class SearchQuota(SearchResults):
+    detail: str
+
+
+class QueryError(TypedDict):
+    detail: str
+
+
 BROWSER_PATHS = frozenset({"/api/weather", "/api/day", "/api/cities", "/api/search"})

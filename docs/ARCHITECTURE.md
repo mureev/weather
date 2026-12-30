@@ -405,9 +405,10 @@ focus and vertical gestures. State and local storage live in `storage.ts`,
 and `api.ts` is the boundary for network data.
 
 FastAPI declares the browser responses using `app/contract.py`. The exporter
-reads those same route declarations and openapi-typescript produces
-`frontend/src/api.generated.ts`. The generator runs offline. CI compares the
-fresh output with the checked-in types. The existing serializers keep forecast
+writes the four browser routes to `contracts/weather.openapi.json` and pins the
+bytes in `contracts/weather.openapi.sha256`. The local openapi-typescript
+generator reads this snapshot to produce `frontend/src/api.generated.ts`.
+CI checks all three files offline without rewriting them. The existing serializers keep forecast
 envelopes and cached snapshots compatible.
 
 ```sh
