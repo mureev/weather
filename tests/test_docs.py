@@ -271,3 +271,14 @@ class TestDecisionsStayNumbered:
         assert not gone, (
             f"{sorted(gone)} grew a reversal condition -- good; take them out "
             f"of WITHOUT_A_REVERSAL so the exemption does not outlive the gap")
+
+
+def test_readme_review_date():
+    from datetime import UTC, date, datetime
+
+    text = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert text.count("last_reviewed") == 1
+    match = re.fullmatch(r"<!-- last_reviewed: ([0-9]{4}-[0-9]{2}-[0-9]{2}) -->", text.splitlines()[0])
+    assert match
+    reviewed = date.fromisoformat(match[1])
+    assert 0 <= (datetime.now(UTC).date() - reviewed).days <= 180
