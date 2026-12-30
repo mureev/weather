@@ -44,11 +44,10 @@ def client_(request, monkeypatch):
     # asks Moscow's, so the day tests failed every night from 21:00 to 24:00
     # UTC; and about six months after a recording, year inference reorders
     # the ten days and the byte budget moves with the calendar (Feb 2027).
-    real_now = sun.local_now
+    instant = dt.datetime.fromisoformat(STAMP).replace(tzinfo=sun.zone("Europe/Moscow"))
 
     def pinned_now(tz: str) -> dt.datetime:
-        return real_now(tz).replace(
-            year=RECORDED.year, month=RECORDED.month, day=RECORDED.day)
+        return instant.astimezone(sun.zone(tz))
 
     monkeypatch.setattr(sun, "local_now", pinned_now)
     monkeypatch.setattr(service, "local_now", pinned_now)
@@ -317,6 +316,23 @@ class TestForceTakesTheToken:
 
         monkeypatch.setattr(yandex_html, "fetch_html", counting)
         return urls
+
+    def test_fetch_time_stays_with_the_cached_forecast_across_local_midnight(self, client_, asked, monkeypatch):
+        now = dt.datetime.combine(RECORDED, dt.time(20, 59), dt.UTC)
+        monkeypatch.setattr(service, "local_now", lambda tz: now.astimezone(sun.zone(tz)))
+        first = client_.get("/weather/api/weather").json()
+        assert first["fetched_at"] == now.isoformat(timespec="seconds")
+        count = len(asked)
+        assert count > 0
+        now += dt.timedelta(minutes=2)
+        second = client_.get("/weather/api/weather").json()
+        assert second["fetched_at"] == first["fetched_at"]
+        assert len(asked) == count
+        monkeypatch.setattr(service.cold, "take", lambda: False)
+        refused = client_.get("/weather/api/weather?lat=0&lon=0&exact=true")
+        assert refused.status_code == 503
+        assert refused.json()["fetched_at"] == now.isoformat(timespec="seconds")
+        assert len(asked) == count
 
     def test_a_stranger_is_answered_from_the_cache(self, client_, asked,
                                                    monkeypatch):

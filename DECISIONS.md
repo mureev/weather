@@ -1484,8 +1484,11 @@ the tier-1 branch is untested code that the next reader will delete as dead.
 
 ## 28. A pinned clock is an instant, not a time of day
 
-The browser suite freezes `Date` at `FIXTURE_NOW` and the mock server is pinned
-to `FIXTURE_NOW.date()`. For a while those were two different days.
+The browser and mock server use the same recorded instant. Passing only the
+date left the Open-Meteo stub at a different hour and allowed fetch timestamps
+to follow the runner's clock. Both the browser suite and the phone preview
+pass `YW_NOW` and the city's local `YW_TODAY`. Forecasts and refusals read
+UTC through `local_now`. Cache expiry still uses the system clock.
 
 `page.clock.set_fixed_time` takes UTC. `FIXTURE_NOW` had been written as
 `22:00` — the *city's* wall clock, matching the recorded pages. Three hours out,
