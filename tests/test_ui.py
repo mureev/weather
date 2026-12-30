@@ -2974,7 +2974,10 @@ class TestEachAnswerBelongsToItsQuestion:
             const json = Response.prototype.json;
             Response.prototype.json = async function () {
                 const body = await json.call(this);
-                if (this.url.includes('/api/day?')) window.dayRead = true;
+                if (this.url.includes('/api/day?')) {
+                    // Let the reader apply the detail before comparing either series.
+                    requestAnimationFrame(() => document.documentElement.dataset.dayRead = 'true');
+                }
                 return body;
             };
         }""")
@@ -2999,7 +3002,7 @@ class TestEachAnswerBelongsToItsQuestion:
             _json(pending[0], {"day": {"date": date, "hours": [
                 {"time": f"{date}T{h:02d}:00+03:00", "temp_c": -40.0} for h in range(0, 24, 3)
             ]}})
-        pg.wait_for_function("window.dayRead === true")
+        pg.locator('html[data-day-read="true"]').wait_for(state="attached")
         assert other.get_attribute("aria-pressed") == "true"
         assert readings.first.is_visible()
         assert readings.all_text_contents() == series
