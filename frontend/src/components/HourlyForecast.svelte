@@ -10,7 +10,7 @@
 
 {#if plot}
   <section class="card hourly" class:has-wet={plot.runs.length > 0}>
-    <h2 class={options?.title ? 'sheet-chart-title' : 'sr'}>{options?.title || t('hourly')}</h2>
+    <h2 class={options?.title ? 'sheet-chart-title' : ''}>{options?.title || t('hoursTitle')}</h2>
     <button class="hour-step" type="button" data-hour-step="-1" aria-label={t('previousHours')} disabled>‹</button>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex: the horizontal scrollport is keyboard focusable -->
     <div class="hours" tabindex="0" aria-label={t('hourly')}>
@@ -46,10 +46,17 @@
           {/each}
         </svg>
         {#each plot.columns as { hour, now, wet }}
-          <div class="hour" class:now data-wet={wet} data-at={hour.at} data-time={hour.time}>
+          <div
+            class="hour"
+            class:now
+            aria-current={now ? 'time' : undefined}
+            data-wet={wet}
+            data-at={hour.at}
+            data-time={hour.time}
+          >
             <Icon name={hour.icon} className="wi" /><span class="sr">{cond(hour)}</span>
             <div class="hv">{fmtT(hour.temp_c)}</div>
-            <div class="hh">{now ? t('now') : shortTime(hour.time)}</div>
+            <div class="hh">{shortTime(hour.time)}</div>
             <div class="hp">
               {#if hour.precip_prob}
                 <span class="sr">{t('precipProb')}{' '}</span>{Math.round(hour.precip_prob)}%

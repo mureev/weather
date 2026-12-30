@@ -31,7 +31,7 @@ import {
   pickSource,
   precipitationMessage,
 } from './forecast';
-import { clockTime, COND, EN, fmtT, LANG, placeName, STR, t, tf } from './locale';
+import { ago, clockTime, COND, EN, fmtT, LANG, placeName, STR, t, tf } from './locale';
 import { beginPlaceAttempt, placeAttempts } from './place-attempts';
 import type { PlaceResult } from './place-attempts';
 import { createPlaceResults } from './place-results.svelte';
@@ -158,7 +158,10 @@ function renderError(d: Partial<Forecast> | null) {
     fitCity();
   }
   if (d) renderHealth(d, null);
-  else renderStamp(null);
+  else {
+    renderStamp(null);
+    $('age').textContent = '';
+  }
 }
 
 let footerCheck: { slug: string; at: Date } | undefined;
@@ -181,6 +184,17 @@ function renderBadge(d: Partial<Forecast>, view?: ForecastSource | null) {
   const badge = $('badge');
   badge.className = 'badge ' + status;
   badge.textContent = status === 'ok' ? '' : t(status);
+  const age = $('age');
+  const sources = Object.values(d.sources || {}).filter(s => s.supported !== false);
+  const available = sources.filter(s => s.available).length;
+  age.className = status === 'ok' ? '' : 'alert';
+  age.textContent = [
+    status === 'down' || status === 'stale' ? t(status) : '',
+    status === 'down' ? '' : ago(visibleTime(d.fetched_at)),
+    available && available < sources.length ? tf('availableCount', available, sources.length) : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 function renderHealth(d: Partial<Forecast>, view: ForecastSource | null) {

@@ -314,14 +314,13 @@ html.locked{overflow:hidden;overscroll-behavior:none}
   line-height:1.5}
 
 .hero{position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;
-  min-height:clamp(398px,118vw,482px);padding:8px 17px 15px;border-radius:36px;
+  min-height:clamp(345px,101vw,412px);padding:8px 17px 15px;border-radius:36px;
   background:#a4bab8;color:#192635;
   box-shadow:inset 0 0 0 1px #f1edf469,0 6px 0 #737e98,0 13px 15px #26354e34,
     0 17px 21px #39445e20}
 .hero::before{content:'';position:absolute;inset:0;pointer-events:none;z-index:-1;
-  background:radial-gradient(ellipse 107% 53% at 6% 30%,var(--art-wash,#e9e9deba) 0%,
-    var(--art-wash-edge,#e1e4eca8) var(--art-wash-mid,54%),transparent 94%),
-    linear-gradient(0deg,#172235f5,#202b40e8 16%,#303b5140 26%,transparent 36%)}
+  background:radial-gradient(ellipse 107% 65% at 6% 32%,var(--art-wash,#e9e9deba) 0%,
+    var(--art-wash-edge,#e1e4eca8) var(--art-wash-mid,61%),transparent 94%)}
 .sky-art{position:absolute;inset:0;width:100%;height:100%;z-index:-2;object-fit:cover;
   object-position:var(--art-crop,51%) center;pointer-events:none}
 .hero:is([data-low-light],[data-scene="clear-night"],[data-scene="pacific-northwest-night"],[data-scene="cloudy-night"],
@@ -336,7 +335,7 @@ html.locked{overflow:hidden;overscroll-behavior:none}
 .hero[data-scene="sleet"]{--art-crop:36%}
 .hero:not([data-low-light]):is([data-scene="wind"],[data-scene="blizzard"]){--art-wash:#e9e9dedb}
 .hero-conditions{display:grid;grid-template-columns:minmax(0,max-content) minmax(44px,1fr);
-  align-items:start;padding:24px 0 18px 5px}
+  align-items:start;padding:10px 0 18px 5px}
 #reading{display:contents}
 #reading .t{grid-area:1/1}
 #reading .feels,#reading .hero-precip{grid-column:1/-1}
@@ -348,13 +347,15 @@ html.locked{overflow:hidden;overscroll-behavior:none}
 .hero .t,.hero .feels{width:max-content;max-width:100%}
 .hero .t{font-size:clamp(55px,17vw,79px);font-weight:710;letter-spacing:-.035em;
   font-variant-numeric:tabular-nums;line-height:.98}
-.hero .feels{margin-top:6px;font-size:14px}
-.hero-precip{display:flex;align-items:center;gap:7px;margin-top:14px;font-size:15px;font-weight:630}
+.hero .feels{margin-top:3px;font-size:14px}
+.hero-precip{display:flex;align-items:center;gap:7px;margin-top:10px;font-size:15px;font-weight:630}
 .hero-precip svg{width:16px;height:16px;flex:none;fill:currentColor}
-.hero-facts{margin:auto 0 0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);
+.hero-facts{position:relative;margin:auto 0 0;display:flex;flex-wrap:wrap;row-gap:12px;
   text-align:center;color:#fff9ec;border-top:1px solid #ece8f266;padding:10px 0 2px}
+.hero-facts:before{content:'';position:absolute;inset:-18px -50vw -30px;z-index:-1;
+  background:linear-gradient(transparent,#202b40d9 22px,#172235f5)}
 .hero-facts[hidden]{display:none}
-.hero-facts div{display:flex;flex-direction:column;align-items:center;min-height:49px}
+.hero-facts div{flex:1;min-width:min-content;padding-inline:3px;display:flex;flex-direction:column;align-items:center;min-height:49px}
 .hero-facts dt{font-size:11px;color:#f0ebf2}
 .hero-facts dd{order:-1;margin:0 0 3px;font-size:clamp(15px,4.6vw,21px);font-weight:705;
   line-height:1.17;letter-spacing:-.023em;white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -373,7 +374,7 @@ html.locked{overflow:hidden;overscroll-behavior:none}
 @media (display-mode:standalone){
   @media (max-width:460px) and (orientation:portrait){
     .hero{margin-top:calc(-1 * var(--content-top));padding-top:calc(8px + var(--content-top));
-      min-height:calc(clamp(398px,118vw,482px) + var(--content-top))}
+      min-height:calc(clamp(345px,101vw,412px) + var(--content-top))}
     .hero::after{content:'';position:absolute;inset:0 0 auto;z-index:-1;pointer-events:none;
       height:calc(var(--safe-top) + 10px);
       background:linear-gradient(#172235b8 0%,#17223565 55%,transparent)}
@@ -384,7 +385,7 @@ html.locked{overflow:hidden;overscroll-behavior:none}
 .wrap:not([inert]) .hero[data-awaiting-place]{min-height:calc(220px + var(--content-top))}
 
 .srcs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:19px 1px 12px}
-#content > .srcs{margin-bottom:18px}
+#content>.srcs{margin:0 0 15px}
 .source-credit{margin:8px var(--forecast-inset) 0;color:var(--dim);font-size:12px}
 .source-details{display:grid;grid-template-columns:auto minmax(0,1fr) 14px;align-items:center;
   border-top:1px solid var(--line);
@@ -478,11 +479,11 @@ a.source-directory{display:inline-flex;align-items:center;min-height:44px}
 #stamp{color:var(--fg);font-weight:620}
 .foot-meta :empty{display:none}
 .foot :is(button,a){display:inline-flex;align-items:center;min-height:var(--foot-target);padding:0}
-#btn-refresh{color:var(--accent);font-weight:650;flex:none;padding-left:8px}
+#btn-refresh{min-height:44px;font-size:14px;color:var(--accent);font-weight:650;flex:none;padding-left:8px}
 #btn-refresh[aria-disabled=true]{color:inherit;cursor:default}
 #refresh-elapsed{font-variant-numeric:tabular-nums}
 .refresh-feedback:has(#refresh-status:empty){position:absolute}
-.refresh-feedback{padding:2px 0 0}
+.refresh-feedback{grid-column:1/-1}
 .foot-links{flex-wrap:wrap;font-size:12px}
 .foot .build{margin-left:auto;max-width:100%;overflow-wrap:anywhere;font:11px ui-monospace,Menlo,monospace}
 .badge.degraded,.badge.stale{color:var(--warn)}
@@ -557,6 +558,38 @@ a.source-directory{display:inline-flex;align-items:center;min-height:44px}
   stroke-linecap:round;stroke-linejoin:round}
 .install-help{margin-top:13px;padding-top:13px;border-top:1px solid var(--line);font-size:13px}
 .install-help b{color:var(--dim);font-weight:660}
+#reading .cond{grid-column:1/-1;font-size:19px;font-weight:600;letter-spacing:-.03em;margin-top:8px}
+.updated{display:grid;grid-template-columns:1fr auto;align-items:center;font-size:13px;gap:0 8px;padding:4px 11px 0;color:var(--dim)}
+#age.alert{color:var(--fg);font-weight:620}
+#content .src b{font-size:13px}
+#content .src:disabled{opacity:1;color:var(--dim)}
+#content h2{text-transform:none;letter-spacing:-.02em;color:var(--fg);font-size:18px;font-weight:650;margin:0 0 9px}
+#content .outlook h2{margin-top:20px}
+@media(min-width:950px){
+  body{padding:42px}
+  .wrap:has(.outlook){max-width:1090px;display:grid;grid-template-columns:minmax(0,1.13fr) minmax(0,1fr);
+    gap:0 58px;align-items:start;grid-template-rows:repeat(4,auto) 1fr}
+  #content:has(.outlook){display:contents}
+  .wrap>*,#content>*{min-width:0}
+  .hero{min-height:430px;grid-area:1/1;padding:19px 27px 20px}
+  .hero-conditions{padding-top:24px}
+  .hero .t{font-size:88px}
+  .hero .feels{font-size:16px}
+  #reading .cond{font-size:23px}
+  .updated{grid-area:2/1;margin:7px 0;font-size:15px}
+  #content>.srcs{grid-area:3/1;margin-bottom:22px}
+  #content .src{font-size:16px}
+  #content .hourly{grid-area:4/1;margin:0;--visible-hours:6}
+  .card.outlook{grid-area:1/2/6;margin:0;padding:0}
+  #content .outlook h2{margin:6px 0 19px;font-size:24px}
+  .day{min-height:67px;grid-template-columns:90px 37px minmax(0,1fr) auto 14px;gap:13px}
+  .day-cond,.day .d,.day .range{font-size:16px}
+  .day .d small{font-size:13px}
+  .day .range{gap:14px}
+  .source-credit{grid-area:6/2;margin:0}
+  .foot{grid-area:6/1}
+  .notes{grid-area:7/1}
+}
 </style>
 </head>
 <body>
@@ -617,6 +650,13 @@ a.source-directory{display:inline-flex;align-items:center;min-height:44px}
     <dl class="hero-facts" id="hero-facts" hidden></dl>
   </section>
 
+  <section class="updated" aria-labelledby="btn-refresh">
+    <span id="age"></span>
+    <button id="btn-refresh">Обновить</button>
+    <div class="refresh-feedback">
+      <span id="refresh-status" role="status"></span> <span id="refresh-elapsed" aria-hidden="true"></span>
+    </div>
+  </section>
   <main id="content">
     <div class="boot" aria-hidden="true">
       <i class="strip"></i><i class="card"></i><i class="card tall"></i>
@@ -633,12 +673,7 @@ a.source-directory{display:inline-flex;align-items:center;min-height:44px}
         <span id="data-stamp"></span>
         <span class="badge ok" id="badge"></span>
       </div>
-      <button id="btn-refresh">Обновить</button>
     </div>
-    <div class="refresh-feedback">
-      <span id="refresh-status" role="status"></span> <span id="refresh-elapsed" aria-hidden="true"></span>
-    </div>
-
     <div class="foot-links">
       <button id="btn-lang" lang="en">English</button>
     </div>

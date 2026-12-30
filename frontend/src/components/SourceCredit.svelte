@@ -2,7 +2,7 @@
   import type { Forecast, SourceKey } from '../api';
   import { visibleTime } from '../clock.svelte';
   import { dayOn } from '../forecast';
-  import { ago, t } from '../locale';
+  import { ago, clockTime, t } from '../locale';
   import { creditsUrl, OPEN_METEO, sourceName } from '../source-credits';
 
   let { forecast, active, date }: { forecast: Forecast; active: SourceKey; date?: string } = $props();
@@ -32,7 +32,9 @@
     {#if selected.site_label}<span>{selected.site_label}</span>{/if}
     {#if active === 'metno'}<span>CC BY 4.0 · {t('sampledRange')}</span>{/if}
     {#if date && Number.isFinite(visibleTime(forecast.fetched_at))}
-      <time datetime={forecast.fetched_at}>{ago(forecast.fetched_at)}</time>
+      <time datetime={forecast.fetched_at}
+        >{ago(visibleTime(forecast.fetched_at))} · {clockTime(new Date(forecast.fetched_at))}</time
+      >
     {/if}
     {#if !date}
       <a class="source-directory" href={creditsUrl()}>{t('allSources')}</a>
