@@ -9,7 +9,7 @@
     "build": "vite build",
     "build:test": "vite build --mode test",
     "contract": "cd .. && python3 -m tools.export_openapi --write && openapi-typescript --alphabetize contracts/weather.openapi.json -o frontend/src/api.generated.ts",
-    "contract:check": "cd .. && python3 -m tools.export_openapi --check && openapi-typescript --alphabetize contracts/weather.openapi.json --check -o frontend/src/api.generated.ts",
+    "contract:check": "cd .. && python3 -m tools.export_openapi --check && node frontend/specs/check-contract.mjs && openapi-typescript --alphabetize contracts/weather.openapi.json --check -o frontend/src/api.generated.ts",
     "journeys": "tsc -p tsconfig.journeys.json && playwright test",
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "test": "tsc -p tsconfig.specs.json && vitest run --coverage && node specs/check-coverage.mjs"
@@ -20,6 +20,8 @@
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
     "@playwright/test": "1.63.0",
+    "@stoplight/spectral-core": "1.24.1",
+    "@stoplight/spectral-rulesets": "1.23.1",
     "@sveltejs/vite-plugin-svelte": "7.3.2",
     "@testing-library/dom": "10.4.2",
     "@testing-library/svelte": "5.4.2",
