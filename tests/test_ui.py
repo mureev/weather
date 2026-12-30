@@ -545,6 +545,146 @@ class TestPrecipitationRail:
             assert banner.locator("use").get_attribute("href") == "#i-rail-snow"
 
 
+class TestForecastClock:
+    def test_repeated_hour_moves_the_marker_by_instant_then_expires(self, browser, server):
+        ctx = browser.new_context(service_workers="block")
+        try:
+            pg = _resume_forecast(ctx.new_page())
+            start = dt.datetime(2026, 10, 25, tzinfo=dt.UTC)
+            pg.clock.install(time=start + dt.timedelta(minutes=59, seconds=45))
+            pg.goto(server, wait_until="networkidle")
+            ctx.set_offline(True)
+            first = int(start.timestamp())
+            pg.evaluate("""first => {
+                const d = state.data;
+                d.place.tz = 'Europe/London';
+                chooseSource('yandex');
+                d.sources.yandex.hourly = Array.from({length: 12}, (_, i) => ({
+                    at: first + i*3600, time: i < 2 ? '01:00' : i + ':00', temp_c: 8
+                }));
+                render(d);
+                const strip = document.querySelector('#content .hours');
+                strip.focus();
+                strip.scrollLeft = 200;
+            }""", first)
+            strip = pg.locator("#content .hours")
+            left = strip.evaluate("s => s.scrollLeft")
+            assert left > 0
+            marker = strip.locator(".hour.now")
+            assert marker.get_attribute("data-at") == str(first)
+            pg.clock.fast_forward(31_000)
+            assert marker.get_attribute("data-at") == str(first + 3600)
+            assert strip.evaluate("s => s === document.activeElement && s.scrollLeft") == left
+            pg.clock.fast_forward(12 * 3600 * 1000)
+            assert marker.count() == 0
+        finally:
+            ctx.close()
+
+    def test_midnight_updates_the_open_day_and_outlook_in_place(self, browser, server):
+        ctx = browser.new_context(locale="ru-RU", timezone_id="America/New_York", service_workers="block")
+        try:
+            pg = _resume_forecast(ctx.new_page())
+            midnight = dt.datetime.combine(FIXTURE_DAY, dt.time(21), dt.UTC)
+            pg.clock.install(time=midnight - dt.timedelta(seconds=15))
+            pg.goto(server, wait_until="networkidle")
+            tomorrow = (FIXTURE_DAY + dt.timedelta(days=1)).isoformat()
+            row = pg.locator(f'.day[data-day="{tomorrow}"]')
+            assert "Завтра" in row.inner_text()
+            row.click()
+            pg.wait_for_load_state("networkidle")
+            title = pg.locator("#screen-title")
+            assert "Завтра" in title.inner_text()
+            title.focus()
+            ctx.set_offline(True)
+            calls = []
+            pg.on("request", lambda r: calls.append(r.url) if "/api/" in r.url else None)
+            pg.evaluate("""() => {
+                window.keptRow = document.querySelector('.day');
+                window.keptHistory = history.length;
+                window.keptStrip = document.querySelector('#content .hours');
+            }""")
+            pg.clock.fast_forward(31_000)
+            assert "Сегодня" in row.inner_text()
+            assert "Сегодня" in title.inner_text()
+            assert pg.locator("#screen-title:focus").count() == 1
+            assert pg.locator("#reading .hi").inner_text() == row.locator(".hi").inner_text()
+            assert pg.evaluate("keptRow.isConnected && keptStrip.isConnected && keptHistory === history.length")
+            assert calls == []
+        finally:
+            ctx.close()
+
+    def test_open_forecast_ages_without_losing_future_rain_or_focus(self, browser, server):
+        ctx = browser.new_context(locale="ru-RU", service_workers="block")
+        try:
+            pg = _resume_forecast(ctx.new_page())
+            pg.clock.install(time=FIXTURE_NOW)
+            pg.goto(server, wait_until="networkidle")
+            ctx.set_offline(True)
+            pg.evaluate("""() => {
+                const d = state.data;
+                chooseSource('yandex');
+                d.health.status = 'degraded';
+                d.fetched_at = new Date(Date.now() - 3585000).toISOString();
+                const at = Date.now()/1000;
+                Object.assign(d.sources.yandex, {
+                    nowcast: '', hourly: [
+                        {at: at - 60, time: '17:31', icon: 'rain'},
+                        {at: at + 3600, time: '18:32', icon: 'snow'}
+                    ]
+                });
+                d.sources.yandex.current.icon = 'clear';
+                render(d);
+            }""")
+            banner = pg.locator(".hero-precip")
+            assert banner.inner_text() == "Сейчас дождь"
+            assert pg.locator("#badge.degraded").count() == 1
+            pg.locator("#btn-refresh").focus()
+            pg.clock.fast_forward(31_000)
+            assert banner.inner_text() == "Снег с 18:32"
+            assert pg.locator("#badge.stale").inner_text() == "устарело"
+            assert pg.locator("#btn-refresh:focus").count() == 1
+            assert pg.evaluate("state.data.health.status") == "degraded"
+            with pg.expect_response(lambda r: "/api/weather" in r.url and r.ok):
+                ctx.set_offline(False)
+            pg.locator("#badge.degraded").wait_for()
+            assert pg.locator(".hero .t").inner_text().endswith("°")
+        finally:
+            ctx.close()
+
+    def test_return_updates_old_rain_before_the_network_replies(self, quiet):
+        ctx, pg = quiet
+        pg.evaluate("""() => {
+            const d = state.data;
+            chooseSource('yandex');
+            const view = d.sources.yandex;
+            view.current.icon = 'rain';
+            view.nowcast = '';
+            view.hourly = [];
+            render(d);
+        }""")
+        assert pg.locator(".hero-precip").inner_text() == "Сейчас дождь"
+        ctx.route("**/api/weather*", lambda route: None)
+        pg.clock.set_fixed_time(FIXTURE_NOW + dt.timedelta(hours=1))
+        with pg.expect_request("**/api/weather*"):
+            pg.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        assert pg.locator("#badge.stale").count() == 1
+        assert pg.locator(".hero-precip").count() == 0
+
+    def test_server_stale_suppresses_current_rain_even_before_an_hour(self, page):
+        page.evaluate("""() => {
+            const d = state.data;
+            chooseSource('yandex');
+            d.health.status = 'stale';
+            const view = d.sources.yandex;
+            view.current.icon = 'rain';
+            view.nowcast = '';
+            view.hourly = [];
+            render(d);
+        }""")
+        assert page.locator("#badge.stale").count() == 1
+        assert page.locator(".hero-precip").count() == 0
+
+
 class TestPrivacy:
     def test_the_page_makes_no_cross_origin_request_at_all(self, browser, server):
         """The invariant the whole project exists to hold.
@@ -671,6 +811,7 @@ def test_saved_forecasts_refresh_in_place_and_keep_their_update_time(browser, se
     ctx = browser.new_context(locale="en-GB", viewport={"width": 320, "height": 760})
     try:
         pg = ctx.new_page()
+        pg.clock.install(time=FIXTURE_NOW)
         pg.goto(server, wait_until="networkidle")
         pg.get_by_role("button", name="Save Tokyo", exact=True).click()
         pg.get_by_role("button", name="Save London", exact=True).click()
@@ -689,6 +830,11 @@ def test_saved_forecasts_refresh_in_place_and_keep_their_update_time(browser, se
         assert pg.locator("[data-saved] time").evaluate_all(
             "times => times.map(time => time.dateTime)") == stamps
         assert credits.all_text_contents() == ["Open-Meteo", "Open-Meteo"]
+        saved = pg.locator("[data-saved] time")
+        assert all("out of date" not in label for label in saved.all_inner_texts())
+        pg.clock.fast_forward(3600_000)
+        assert all("out of date" in label for label in saved.all_inner_texts())
+        assert saved.evaluate_all("times => times.map(time => time.dateTime)") == stamps
     finally:
         ctx.close()
 

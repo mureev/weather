@@ -3084,6 +3084,13 @@ forecast cache and quota. Opening the picker and bookmarking a city are
 local operations. A failed refresh leaves the previously recorded value
 and timestamp in place. Weather older than an hour is labelled stale.
 
+The main forecast uses the same one-hour limit on the original fetch time.
+A cached response can outlive its server status, so the browser also checks
+the clock on return and every 30 seconds. A stale report keeps dated future
+precipitation but cannot say it is raining now, even from the hourly list.
+An earlier stale warning from the server takes effect immediately. Revisit
+this limit if providers supply reliable validity intervals for each reading.
+
 **What would reverse it.** Add a compact multi-city endpoint if measuring
 the existing path shows that it is slow or downloads excessive data at
 ordinary saved-list sizes. Revisit device-local storage if the app gains

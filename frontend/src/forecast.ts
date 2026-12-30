@@ -1,3 +1,4 @@
+import { forecastNow } from './clock.svelte';
 import { SOURCES } from './api';
 import type { Forecast, ForecastSource, Hour, SourceKey } from './api';
 import { DOW, EN, LOCALE, MON, shortTime, t, tf } from './locale';
@@ -7,9 +8,9 @@ import { state } from './storage';
 function cityToday() {
   const tz = state.data && state.data.place && state.data.place.tz;
   try {
-    return new Date().toLocaleDateString('en-CA', { timeZone: tz || undefined });
+    return new Date(forecastNow()).toLocaleDateString('en-CA', { timeZone: tz || undefined });
   } catch {
-    return new Date().toLocaleDateString('en-CA');
+    return new Date(forecastNow()).toLocaleDateString('en-CA');
   }
 }
 
@@ -80,11 +81,15 @@ function wetOf(hour: Hour): WetKind | '' {
 
 export interface Precipitation { kind: WetKind; text: string }
 
+// A saved response retains the server status it had when downloaded.
+export function outOfDate(at: string | undefined, stale = false, now = forecastNow()) {
+  return stale || now - Date.parse(at || '') >= 3600000;
+}
+
 function precipitationMessage(view: ForecastSource, data: Forecast): Precipitation | null {
-  const now = Date.now();
+  const now = forecastNow();
   const fetched = Date.parse(data.fetched_at);
-  const age = now - fetched;
-  const fresh = age >= 0 && age < 3600000;
+  const fresh = now >= fetched && !outOfDate(data.fetched_at, data.health?.status === 'stale', now);
   // The report only contains local clock times. Anchor the interval to the
   // report's minute so both ends retain the right date across midnight.
   const tz = data.place?.tz || undefined;
@@ -120,7 +125,7 @@ function precipitationMessage(view: ForecastSource, data: Forecast): Precipitati
   if (fresh && currentKind) return { kind: currentKind, text: t(currentKind + 'Now') };
 
   const hour = (view.hourly || []).find((h) => h.at != null && h.at * 1000 + 3600000 > now
-    && h.at * 1000 < now + 86400000 && wetOf(h));
+    && (fresh || h.at * 1000 > now) && h.at * 1000 < now + 86400000 && wetOf(h));
   if (hour?.at == null) return null;
   const kind = wetOf(hour);
   if (!kind) return null;
@@ -212,7 +217,7 @@ export function chart(hours: Hour[], options: HourlyOptions = {}) {
   const edges = [[0, points[0][1]], ...points, [width, points[points.length - 1][1]]];
   const line = edges.map(([x, y]) => `${x},${y.toFixed(1)}`).join(' ');
   const nowHour = cityHour();
-  const sec = Date.now() / 1000;
+  const sec = forecastNow() / 1000;
   const atNow = list.findLastIndex((hour) => hour.at != null && hour.at <= sec && sec - hour.at < 3600);
   const columns = list.map((hour, index) => ({
     hour,

@@ -1,3 +1,4 @@
+import { tickForecast } from './clock.svelte';
 import { flushSync } from 'svelte';
 import { BASE, isSourceKey, placeQuery, PRECISION, readJson, request } from './api';
 import type { City, Day, Forecast, ForecastSource, Hour, PlaceChoice, Region, SearchCity } from './api';
@@ -6,7 +7,7 @@ import { bindHourControls, forecastPosition, observeHours, restoreForecastPositi
 import { clearView, cssVar, element as $, show } from './dom';
 import { bindSheets, current, dragging, dragBelongsToSheet, goDetent, openScreen, pop, push, pushMs, setSheet, sheetH } from './sheets';
 import type { ScreenName, ScreenSpec } from './sheets';
-import { cityHour, cityToday, dayLabel, dayOn, forecastTitle, hourOf, hoursOn, pickSource, precipitationMessage } from './forecast';
+import { cityHour, dayLabel, dayOn, forecastTitle, hourOf, hoursOn, outOfDate, pickSource, precipitationMessage } from './forecast';
 import { clockTime, COND, EN, fmtT, LANG, placeName, STR, t, tf } from './locale';
 import { beginPlaceAttempt, placeAttempts } from './place-attempts';
 import type { PlaceResult } from './place-attempts';
@@ -31,6 +32,20 @@ function chooseSource(key: unknown) {
   try { localStorage.setItem(LS.source, key); } catch (e) { /* private mode */ }
 }
 
+function updateForecastTime() {
+  tickForecast();
+  const d = state.data;
+  if (!d) return;
+  if (current?.name === 'day' && current.arg) {
+    const title = $('screen-title').firstChild;
+    const label = dayLabel(current.arg, true).a;
+    if (title?.nodeType === Node.TEXT_NODE && title.textContent !== label) title.textContent = label;
+  }
+  renderBadge(d);
+  renderStamp(d);
+  refreshHeroArt(d, activeWeather(d));
+}
+
 function render(forecast: Forecast | null) {
   const active = forecast?.sources && pickSource(forecast);
   const source = active && forecast?.sources[active];
@@ -43,7 +58,7 @@ function render(forecast: Forecast | null) {
   refreshHeroArt(forecast, currentWeather);
 
   show($('reading'), HeroReading, { current: currentWeather, estimated: source.current_forecast,
-    today: dayOn(source, cityToday()), precipitation: precipitationMessage(source, forecast) });
+    source, forecast });
   show($('hero-facts'), HeroFacts, { current: currentWeather });
   $('hero-facts').hidden = false;
   const content = $('content');
@@ -112,11 +127,16 @@ function renderStamp(d: Partial<Forecast> | null) {
   $('data-stamp').textContent = checked ? data : '';
 }
 
+function renderBadge(d: Partial<Forecast>) {
+  const status = d.health?.status === 'down' ? 'down' : outOfDate(d.fetched_at) ? 'stale' : d.health?.status || 'ok';
+  const badge = $('badge');
+  badge.className = 'badge ' + status;
+  badge.textContent = status === 'ok' ? '' : t(status);
+}
+
 function renderHealth(d: Partial<Forecast>, view: ForecastSource | null) {
   const h = d.health;
-  const badge = $('badge');
-  badge.className = 'badge ' + (h?.status || 'ok');
-  badge.textContent = h && ['degraded', 'stale', 'down'].includes(h.status) ? t(h.status) : '';
+  renderBadge(d);
   renderStamp(d);
 
   const notes = $('notes');
@@ -839,24 +859,17 @@ function boot() {
   // to the foreground, because that is the only moment we get.
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
-    const d = state.data;
-    if (d) refreshHeroArt(d, activeWeather(d));
-    if (state.place || d) void load();
+    updateForecastTime();
+    if (state.place || state.data) void load();
   });
 
-  setInterval(() => {
-    const d = state.data;
-    if (!d) return;
-    renderStamp(d);
-    refreshHeroArt(d, activeWeather(d));
-  }, 30000);
+  setInterval(updateForecastTime, 30000);
 
   window.addEventListener('online', () => {
     retryHeroArt();
     void loadCities(true);
     void reconnectForecast();
-    const d = state.data;
-    if (d) refreshHeroArt(d, activeWeather(d));
+    updateForecastTime();
   });
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
