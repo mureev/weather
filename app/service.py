@@ -38,6 +38,7 @@ import logging
 import re
 import time
 import weakref
+from copy import deepcopy
 from zoneinfo import ZoneInfo
 
 import httpx2
@@ -120,7 +121,37 @@ def _lock(key: str) -> asyncio.Lock:
     return lock
 
 
+# Leave five seconds of the browser's 25-second window for rendering and transit.
+FORECAST_BUDGET_S = 20
+
+
+def _recent_failure(key: str):
+    down = _down.get_fresh(key)
+    if down and down.value.health.status is Status.STALE:
+        # The short failure cache must never extend the original grace period.
+        previous = _cache.get_stale(key)
+        if previous is None or previous.value is not down.value:
+            return None
+    return down
+
+
+def _after_queue_timeout(place: Place, key: str) -> Weather:
+    # A different request still owns the lock. Never mark its cache stale
+    # or store a negative result on its behalf.
+    if fresh := _cache.get_fresh(key):
+        weather = deepcopy(fresh.value)
+        weather.health.age_s = fresh.age_s
+        return _sunlit(weather)
+    if down := _recent_failure(key):
+        return _sunlit(deepcopy(down.value))
+    weather = Weather(place=place, fetched_at=local_now("UTC").isoformat(timespec="seconds"), health=Health())
+    for source in BASE_SOURCES:
+        weather.sources[source] = SourceView(key=source, label=LABELS[source], reason="нет ответа")
+    return _sunlit(_all_down(weather, deepcopy(_cache.get_stale(key))))
+
+
 async def get_weather(place: Place, *, force: bool = False) -> Weather:
+    deadline = asyncio.get_running_loop().time() + FORECAST_BUDGET_S
     key = place.slug
     if not force:
         fresh = _cache.get_fresh(key)
@@ -128,18 +159,30 @@ async def get_weather(place: Place, *, force: bool = False) -> Weather:
             fresh.value.health.age_s = fresh.age_s
             return _sunlit(fresh.value)
 
-    async with _lock(key):
+    lock = _lock(key)
+    queued = lock.locked()
+    try:
+        async with asyncio.timeout_at(deadline):
+            await lock.acquire()
+    except TimeoutError:
+        log.warning("forecast lock timed out")
+        return _after_queue_timeout(place, key)
+    try:
+        if asyncio.get_running_loop().time() >= deadline:
+            return _after_queue_timeout(place, key)
         if not force:
             fresh = _cache.get_fresh(key)
             if fresh is not None:
                 fresh.value.health.age_s = fresh.age_s
                 return _sunlit(fresh.value)
-            down = _down.get_fresh(key)
+            down = _recent_failure(key)
             if down is not None:
                 return _sunlit(down.value)
             if place.ad_hoc and not cold.take():
                 return _sunlit(_refused(place, _cache.get_stale(key)))
-        return _sunlit(await _build(place, key))
+        return _sunlit(await _build(place, key, deadline, queued=queued))
+    finally:
+        lock.release()
 
 
 def _sunlit(weather: Weather) -> Weather:
@@ -217,35 +260,50 @@ def _sunlit_parts(day: Day, place: Place) -> None:
         part.icon = nightify(part.icon, is_night(place.lat, place.lon, when))
 
 
-async def _build(place: Place, key: str) -> Weather:
+async def _within(deadline: float, provider: str, fetch, fallback=(None, "timeout")):
+    try:
+        if asyncio.get_running_loop().time() >= deadline:
+            raise TimeoutError
+        async with asyncio.timeout_at(deadline):
+            return await fetch()
+    except TimeoutError:
+        log.warning("%s forecast deadline reached", provider)
+        return fallback
+
+
+async def _grid(c, place, now, deadline):
+    raw = await _within(deadline, "openmeteo", lambda: openmeteo.fetch(c, place), None)
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        log.warning("open-meteo returned an unexpected response type")
+        return None
+    # A date correction runs alongside the other providers. A slow retry
+    # must not discard the original grid or restart the clock.
+    return await _within(deadline, "openmeteo window",
+                         lambda: openmeteo.local_window(c, place, raw, now), raw)
+
+
+async def _build(place: Place, key: str, deadline: float, *, queued: bool) -> Weather:
     now = local_now("UTC")
     previous = _cache.get_stale(key)
-
-    # Gismeteo opens its own clients: its transport differs (HTTP/1.1 while the
-    # others use whatever httpx2 negotiates) and it may have to try several
-    # egress routes, each of which needs a client of its own.
     async with client() as c:
         if place.ad_hoc:
             ya = gm = (None, "нет подключения")
             adapters = {k: adapter for k, (_, adapter) in REGIONAL.items()
                         if adapter.covers(place)}
             om_raw, *regional = await asyncio.gather(
-                openmeteo.fetch(c, place),
-                *(_fetch_regional(c, place, key, adapter) for key, adapter in adapters.items()),
+                _grid(c, place, now, deadline),
+                *(_within(deadline, k, lambda k=k, adapter=adapter: _fetch_regional(c, place, k, adapter))
+                  for k, adapter in adapters.items()),
             )
         else:
             adapters, regional = {}, []
             ya, gm, om_raw = await asyncio.gather(
-                _yandex(c, place),
-                fetch_gismeteo(place, today=local_now(place.tz).date()),
-                openmeteo.fetch(c, place),
+                _within(deadline, "yandex", lambda: _yandex(c, place)),
+                _within(deadline, "gismeteo", lambda: fetch_gismeteo(place, today=local_now(place.tz).date())),
+                _grid(c, place, now, deadline),
             )
-
-        # Regional routing also reads this grid, before per-source validation.
-        if om_raw is not None and not isinstance(om_raw, dict):
-            log.warning("open-meteo returned an unexpected response type")
-            om_raw = None
-        om_raw = await openmeteo.local_window(c, place, om_raw, now)
 
     weather = Weather(place=place, fetched_at=now.isoformat(timespec="seconds"),
                       health=Health())
@@ -293,7 +351,11 @@ async def _build(place: Place, key: str) -> Weather:
 
     available = [k for k in ORDER if k in weather.sources and weather.sources[k].available]
     if not available:
-        down = _all_down(weather, previous)
+        # A cancelled owner can leave the next request only a fraction of
+        # its timeout. Do not cache that timeout for callers with a full budget.
+        if queued and asyncio.get_running_loop().time() >= deadline:
+            return _all_down(weather, deepcopy(_cache.get_stale(key)))
+        down = _all_down(weather, _cache.get_stale(key))
         _down.put(key, down)
         return down
 
