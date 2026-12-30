@@ -107,13 +107,9 @@ async def security_headers(request: Request, call_next):
 # --- API -------------------------------------------------------------------
 
 def _resolve(city: str | None, lat: float | None, lon: float | None, *, exact: bool = False):
-    """Which place the caller means. One implementation, two endpoints.
-
-    It was two, briefly, and that is exactly the kind of thing that diverges:
-    the day endpoint would have been the one that forgot `cities.nearest`, and
-    the symptom would have been a GPS fix silently losing its detail screen
-    near a city that has one.
-    """
+    """Resolve forecasts, day detail and credits with the same location rules."""
+    if (lat is None) != (lon is None):
+        raise HTTPException(400, "Both coordinates are required")
     if lat is not None and lon is not None:
         if not (-90 <= lat <= 90 and -180 <= lon <= 180):
             raise HTTPException(400, "coordinates out of range")
@@ -147,9 +143,8 @@ async def source_page(provider: str, lang: Lang = "ru", city: str | None = None,
                          lat: float | None = None, lon: float | None = None, exact: bool = False):
     if provider not in CREDITS:
         raise HTTPException(404, "Unknown provider")
-    if (lat is None) != (lon is None):
-        raise HTTPException(400, "Both coordinates are required")
-    place = _resolve(city, lat, lon, exact=exact) if city or lat is not None else None
+    has_place = bool(city) or lat is not None or lon is not None
+    place = _resolve(city, lat, lon, exact=exact) if has_place else None
     headers = {"Cache-Control": "no-store"} if lat is not None else None
     return HTMLResponse(render_credits(BASE, lang, cast(Source, provider), place), headers=headers)
 

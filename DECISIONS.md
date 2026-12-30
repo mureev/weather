@@ -2977,6 +2977,11 @@ up to five recent named places live on the device. The GPS action is explicit.
 The bundled GeoNames directory serves capitals during geocoder refusals, and
 search leaves tokens in the shared budget for the forecast that follows it.
 
+Require both coordinates when either is supplied. Ignoring a single
+coordinate could silently show the default city or a different named city.
+Keep the same rule for forecasts, day detail and source links. Revisit
+this if a future route explicitly supports another location format.
+
 Coordinate requests use Open-Meteo and its timezone. Verified registered
 cities keep the existing provider routes and identity checks. A source with
 no configured route is outside the health calculation. The forecast shows a

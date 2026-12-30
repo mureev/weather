@@ -230,6 +230,48 @@ class TestWeatherEndpoint:
         asyncio.run(openmeteo.fetch(Recorder(), cities.ad_hoc(55.03, 82.92)))
         assert seen["timezone"] == "auto"
 
+    @pytest.mark.parametrize("route", ["api/weather", "api/day", "credits/openmeteo"])
+    @pytest.mark.parametrize("key, value", [("lat", "0"), ("lon", "0"), ("lat", "51.5"), ("lon", "-0.12")])
+    @pytest.mark.parametrize("city", [None, "kazan"])
+    def test_incomplete_coordinates_never_fall_back_to_a_city(self, client_, monkeypatch, route, key, value, city):
+        from app import main
+
+        async def unexpected(*args, **kwargs):
+            pytest.fail("a partial coordinate reached the forecast service")
+
+        monkeypatch.setattr(main, "get_weather", unexpected)
+        monkeypatch.setattr(main, "get_day", unexpected)
+        params = {key: value}
+        if city:
+            params["city"] = city
+        if route == "api/day":
+            params["date"] = RECORDED.isoformat()
+        response = client_.get(f"/weather/{route}", params=params)
+        assert response.status_code == 400
+        assert response.json()["detail"] == "Both coordinates are required"
+
+    def test_complete_coordinates_still_take_priority_over_city(self, client_, monkeypatch):
+        from app import main
+
+        places = []
+
+        async def record_day(place, date):
+            places.append(place.slug)
+
+        monkeypatch.setattr(main, "get_day", record_day)
+        params = {"city": "kazan", "lat": 55.76, "lon": 37.62}
+        response = client_.get("/weather/api/weather", params=params)
+        assert response.status_code == 200
+        assert response.json()["place"]["slug"] == "moscow"
+        day = client_.get("/weather/api/day", params={**params, "date": RECORDED.isoformat()})
+        assert day.status_code == 204
+        assert places == ["moscow"]
+        credits = client_.get("/weather/credits/openmeteo", params=params)
+        assert credits.status_code == 200
+        assert credits.headers["cache-control"] == "no-store"
+        assert credits.text == client_.get("/weather/credits/openmeteo?city=moscow").text
+        assert credits.text != client_.get("/weather/credits/openmeteo").text
+
     def test_coordinates_out_of_range_are_refused(self, client_):
         assert client_.get("/weather/api/weather?lat=999&lon=0").status_code == 400
 
