@@ -3372,6 +3372,66 @@ class TestEachAnswerBelongsToItsQuestion:
         pg.locator('li[data-slug="moscow"] .nm').click()
         pg.wait_for_function("() => document.getElementById('city').textContent === 'Москва'")
 
+    def test_missing_location_api_cancels_pending_city(self, quiet):
+        _, pg = quiet
+        pg.evaluate("""() => {
+            const original = window.fetch;
+            window.fetch = (input, options) => String(input).endsWith('city=kazan')
+              ? new Promise(resolve => { window.completeCity = resolve; })
+              : original(input, options);
+            Object.defineProperty(navigator, 'geolocation', {value: undefined});
+        }""")
+        pg.locator("#btn-place").click()
+        pg.locator('li[data-slug="kazan"] .nm').click()
+        pg.wait_for_function("() => !!window.completeCity")
+        pg.locator(".geolink").click()
+        pg.wait_for_function("() => !asked")
+        assert pg.evaluate("YW_DIAGNOSTICS.placeAttempts()[0].result") == "cancelled"
+        pg.evaluate("""() => {
+            const data = structuredClone(state.data);
+            Object.assign(data.place, {slug:'kazan', name:'Казань'});
+            window.completeCity(Response.json(data));
+        }""")
+        assert pg.locator("#city").inner_text() == "Йошкар-Ола"
+        assert pg.locator("#place-action").is_hidden()
+        assert "Найдите город" in pg.locator("#place-feedback").inner_text()
+
+    @pytest.mark.parametrize("locale", ["en-GB", "ru-RU"])
+    def test_location_errors_keep_search_available(self, browser, server, locale):
+        ctx = browser.new_context(viewport={"width": 320, "height": 568}, locale=locale)
+        try:
+            pg = _pin(ctx.new_page())
+            dialogs = []
+
+            def dismiss(dialog):
+                dialogs.append(dialog.type)
+                dialog.dismiss()
+
+            pg.on("dialog", dismiss)
+            pg.goto(server, wait_until="networkidle")
+            pg.locator("#btn-place").click()
+            feedback = pg.locator("#place-feedback")
+            for code in (1, 3, 0):
+                pg.evaluate("""code => Object.defineProperty(navigator, 'geolocation', {
+                    configurable: true, value: code ? {
+                      getCurrentPosition: (_, fail) => fail({code})
+                    } : undefined
+                }) && true""", code)
+                pg.locator(".geolink").click()
+                message = feedback.inner_text()
+                assert ("Search for a city" if locale == "en-GB" else "Найдите город") in message
+                settings = "browser settings" if locale == "en-GB" else "настройках браузера"
+                assert (settings in message) == (code == 1)
+                assert "Safari" not in message and not dialogs
+                assert feedback.get_attribute("role") == "status"
+                assert feedback.is_visible() and pg.locator("#q").is_editable()
+                assert feedback.bounding_box()["y"] >= pg.locator("#q").evaluate(
+                    "input => input.getBoundingClientRect().bottom")
+            pg.locator("#q").fill("Tokyo")
+            pg.locator("[data-find] .nm").first.wait_for()
+        finally:
+            ctx.close()
+
     def test_delayed_gps_cannot_dismiss_a_different_sheet(self, quiet):
         _, pg = quiet
         pg.evaluate("""() => {

@@ -132,6 +132,10 @@ gets a visible loading state and a 25-second deadline. On failure the current
 forecast stays in place and the picker offers to retry the requested city.
 Closing the picker or choosing a different city cancels the pending choice.
 
+Requesting a nearby forecast also cancels a pending city choice. If the
+browser cannot supply a location, report the failure in the picker and
+leave manual selection available.
+
 For an incident on a device, tap the build hash in the footer. The diagnostic
 shows up to five city attempts from the past day with an ID, result and
 elapsed time. The same ID travels in `X-Weather-Choice` on the forecast
