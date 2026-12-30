@@ -9,6 +9,7 @@ from collections import defaultdict, deque
 from dataclasses import dataclass
 from email.utils import parsedate_to_datetime
 from itertools import pairwise
+from time import monotonic
 from zoneinfo import ZoneInfo
 
 from ..cache import TTLCache
@@ -38,6 +39,8 @@ class Reply:
 _replies: dict[str, Reply | None] = {}
 _requests: deque[float] = deque()
 _resume_at = 0.0
+_pause_status = 429
+MAX_PAUSE = 24 * 60 * 60
 _zones = TTLCache[str](86400, 86400, settings.cache_max_entries)
 
 
@@ -52,10 +55,36 @@ def _http_time(value: str | None, fallback: float) -> float:
     if value is None:
         return fallback
     try:
-        return parsedate_to_datetime(value).timestamp()
-    except (TypeError, ValueError, OverflowError) as exc:
+        parsed = parsedate_to_datetime(value)
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=dt.UTC)
+        return parsed.timestamp()
+    except (TypeError, ValueError, OverflowError, OSError) as exc:
         log_fallback("metno.http_time", exc)
         return fallback
+
+
+def _retry_delay(value: str | None, received: float) -> float:
+    text = (value or "").strip()
+    if text.isascii() and text.isdecimal():
+        digits = text.lstrip("0") or "0"
+        delay = MAX_PAUSE if len(digits) > len(str(MAX_PAUSE)) else int(digits)
+    elif not text or len(text) > 128:
+        delay = 60
+    else:
+        delay = _http_time(text, received + 60) - received
+    return max(60, min(MAX_PAUSE, delay))
+
+
+def _back_off(status: int, value: str | None, received: float) -> None:
+    global _resume_at, _pause_status
+    if status != 429 and not (status == 503 and value is not None):
+        return
+    # In-flight requests can complete in either order. Keep the longest pause.
+    until = monotonic() + _retry_delay(value, received)
+    if until > _resume_at:
+        _resume_at = until
+        _pause_status = status
 
 
 def _reserve(key: str, now: float) -> None:
@@ -69,14 +98,13 @@ def _reserve(key: str, now: float) -> None:
 
 
 async def fetch(client, place: Place) -> dict:
-    global _resume_at
     key, now = place.slug, time.time()
     previous = _replies.get(key)
     if previous is not None and previous.expires > now:
         return previous.data
-    if now < _resume_at:
-        raise ParseError("MET Norway 429 retry delay")
-    sent = time.monotonic()
+    sent = monotonic()
+    if sent < _resume_at:
+        raise ParseError(f"MET Norway HTTP {_pause_status} retry delay")
     while _requests and sent - _requests[0] >= 1:
         _requests.popleft()
     if len(_requests) >= 10:
@@ -93,11 +121,7 @@ async def fetch(client, place: Place) -> dict:
         response = await client.get(URL, headers=headers, follow_redirects=False,
                                     params={"lat": f"{place.lat:.2f}", "lon": f"{place.lon:.2f}"})
         received = time.time()
-        if response.status_code == 429:
-            delay = response.headers.get("Retry-After", "")
-            retry = received + int(delay) if delay.isascii() and delay.isdecimal() else (
-                _http_time(delay, received + 60))
-            _resume_at = max(_resume_at, retry, received + 60)
+        _back_off(response.status_code, response.headers.get("Retry-After"), received)
         if response.status_code == 304 and previous:
             data = previous.data
         else:
