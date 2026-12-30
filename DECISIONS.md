@@ -2089,6 +2089,10 @@ one can exercise both sets of checks without losing coverage.
 **What came in for the tests.** The image's one change, of HTTP client, is
 further down.
 
+- `coverage`, to check the 70% line floor across all Python modules in the
+  image. The non-browser suite runs in one process. Its separate interpreter
+  check for an empty base path still runs, but lines executed only there do
+  not count. Revisit collection if tests move to parallel workers.
 - `jsonschema`, for checking actual HTTP bodies against the exported OpenAPI
   schemas without converting strings into numbers. An empty `referencing`
   registry prevents external schema requests. Remove both if the existing
