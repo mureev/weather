@@ -440,13 +440,13 @@ async function selectPlace(place: PlaceChoice) {
 }
 
 function useGeolocation() {
-  if (!navigator.geolocation) {
-    alert(t('geoNone'));
-    return;
-  }
   const picker = current;
   const request = ++placeRequest;
   cancelPlaceChoice();
+  if (!navigator.geolocation) {
+    showPlaceFeedback(t('geoNone'));
+    return;
+  }
   showPlaceFeedback(t('locating'));
   navigator.geolocation.getCurrentPosition(
     pos => {
