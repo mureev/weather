@@ -32,6 +32,7 @@ import httpx2
 from ..config import settings
 from ..extract import Extracted, check_identity, parse
 from ..http import transport_failure
+from ..logs import log_fallback
 from ..models import ParseError, Place
 
 log = logging.getLogger(__name__)
@@ -83,11 +84,13 @@ async def load(client: httpx2.AsyncClient, place: Place, *,
             try:
                 html_text = await fetch_html(client, url)
             except Exception as e:
+                log_fallback("yandex_html.load.fetch", e)
                 attempts.append(f"attempt {len(attempts) + 1}: fetch failed: {transport_failure(e)}")
                 continue
             try:
                 got = parse(html_text, today=today)
             except ParseError as e:
+                log_fallback("yandex_html.load.parse", e)
                 attempts.append(f"attempt {len(attempts) + 1}: {e}")
                 continue
 

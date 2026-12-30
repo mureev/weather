@@ -52,6 +52,7 @@ from lxml import html as LH
 from .. import ru_text as R
 from ..config import settings
 from ..extract import Extracted, Identity, _balanced
+from ..logs import log_fallback
 from ..models import Blocked, Current, Day, DayPart, Hour, ParseError, Place, Tier
 from ..series import covering
 
@@ -267,7 +268,8 @@ def state(html_text: str) -> dict | None:
         return None
     try:
         return json.loads(raw)
-    except Exception:
+    except Exception as exc:
+        log_fallback("gismeteo.state", exc, warn=not isinstance(exc, ValueError))
         return None
 
 
@@ -635,7 +637,8 @@ def _hours(doc: Any, st: dict) -> tuple[list[Hour], dict[str, int]]:
     for i, tv in enumerate(stamps):
         try:
             ts = int(tv.get("timestamp"))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError) as exc:
+            log_fallback("gismeteo.hours", exc)
             continue
         when = dt.datetime.fromtimestamp(ts, tz=offset).strftime("%H:%M")
         if when in seen or i >= len(temps) or temps[i] is None:
@@ -1014,7 +1017,8 @@ def _date_from(label: str, *, today: dt.date, index: int) -> dt.date | None:
         for year in (today.year - 1, today.year, today.year + 1):
             try:
                 cand = dt.date(year, month, day)
-            except ValueError:
+            except ValueError as exc:
+                log_fallback("gismeteo.date_from", exc)
                 continue
             if best is None or abs((cand - today).days) < abs((best - today).days):
                 best = cand

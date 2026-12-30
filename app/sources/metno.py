@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 
 from ..cache import TTLCache
 from ..config import settings
+from ..logs import log_fallback
 from ..models import Current, Day, Hour, ParseError, Place
 from ..ru_text import wind_dir_from_bearing
 from .openmeteo import WMO
@@ -52,7 +53,8 @@ def _http_time(value: str | None, fallback: float) -> float:
         return fallback
     try:
         return parsedate_to_datetime(value).timestamp()
-    except (TypeError, ValueError, OverflowError):
+    except (TypeError, ValueError, OverflowError) as exc:
+        log_fallback("metno.http_time", exc)
         return fallback
 
 

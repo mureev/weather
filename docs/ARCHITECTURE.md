@@ -149,6 +149,10 @@ address and request target before formatting. It reports provider failures
 by stage and exception class and stops HTTP transport logs from propagating.
 Recheck the formatter and logger names on server and HTTP client upgrades.
 Reverse proxies and upstream providers have their own logging policies.
+
+Expected fallback paths such as skipping a truncated fragment log a fixed
+operation and exception type at debug level. Invalid numeric settings warn
+when the application substitutes a default. Never log the supplied value.
 Treat token-protected diagnostics as sensitive. Debug responses use
 `no-store`. The raw recording downloads as a plain-text attachment.
 Use the fixture command to save it without rendering provider HTML.

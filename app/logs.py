@@ -40,3 +40,9 @@ def configure() -> None:
         logger.propagate = False
         if not logger.handlers:
             logger.addHandler(logging.NullHandler())
+
+
+def log_fallback(operation: str, error: Exception, *, warn: bool = False) -> None:
+    """Use a fixed operation name. Never include request data or exception text."""
+    level = logging.WARNING if warn else logging.DEBUG
+    logging.getLogger("yw").log(level, "fallback %s cause=%s", operation, type(error).__name__)

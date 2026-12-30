@@ -24,6 +24,7 @@ import httpx2
 
 from .config import settings
 from .http import DIRECT, client, transport_failure
+from .logs import log_fallback
 from .models import Blocked, ParseError, Place
 from .sources import gismeteo
 
@@ -58,7 +59,8 @@ def _mask(proxy: str | None) -> str:
         u = httpx2.URL(proxy)
         host = f"{u.host}:{u.port}" if u.port else (u.host or "?")
         return f"{u.scheme}://{host}"
-    except Exception:
+    except Exception as exc:
+        log_fallback("routing.mask", exc, warn=True)
         return "proxy"
 
 

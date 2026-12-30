@@ -45,6 +45,7 @@ import httpx2
 from .cache import TTLCache
 from .config import settings
 from .http import client, transport_failure
+from .logs import log_fallback
 from .models import Day, Health, ParseError, Place, SourceView, Status, Weather
 from .routing import fetch_gismeteo, label_route, sticky_route
 from .series import align_to_now
@@ -205,7 +206,8 @@ def _sunlit_parts(day: Day, place: Place) -> None:
     """
     try:
         date = dt.date.fromisoformat(day.date)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError) as exc:
+        log_fallback("service.sunlit_parts", exc)
         return
     for part in day.parts:
         hour = _PART_HOUR.get(part.name)
@@ -313,7 +315,8 @@ async def _build(place: Place, key: str) -> Weather:
 def _known_zone(name: str) -> bool:
     try:
         ZoneInfo(name)
-    except Exception:
+    except Exception as exc:
+        log_fallback("service.known_zone", exc, warn=not isinstance(exc, (ValueError, KeyError, TypeError)))
         return False
     return True
 

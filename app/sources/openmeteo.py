@@ -23,6 +23,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import httpx2
 
 from ..config import settings
+from ..logs import log_fallback
 from ..models import Current, Day, Hour, Place
 from ..ru_text import wind_dir_from_bearing
 
@@ -67,7 +68,8 @@ _DAILY = (
 def _cond(code: Any) -> tuple[str | None, str | None]:
     try:
         return WMO[int(code)]
-    except (TypeError, ValueError, KeyError):
+    except (TypeError, ValueError, KeyError) as exc:
+        log_fallback("openmeteo.cond", exc)
         return None, None
 
 
@@ -120,7 +122,8 @@ async def local_window(client, place: Place, raw, now: dt.datetime):
         return raw
     try:
         tz = ZoneInfo(raw["timezone"])
-    except (KeyError, TypeError, ValueError, ZoneInfoNotFoundError):
+    except (KeyError, TypeError, ValueError, ZoneInfoNotFoundError) as exc:
+        log_fallback("openmeteo.local_window", exc)
         return raw
     local = now.astimezone(tz)
     offset = local.utcoffset()
@@ -186,7 +189,8 @@ def _epoch(stamp: Any, offset_s: Any) -> int | None:
         return None
     try:
         naive = dt.datetime.fromisoformat(stamp)
-    except ValueError:
+    except ValueError as exc:
+        log_fallback("openmeteo.epoch", exc)
         return None
     return int(naive.replace(tzinfo=dt.UTC).timestamp()) - int(offset_s)
 
@@ -213,7 +217,8 @@ def _current_epoch(raw: dict[str, Any]) -> int | None:
             if local.replace(tzinfo=None) != reading:
                 return None
         return int(instant.timestamp())
-    except (ValueError, TypeError, ZoneInfoNotFoundError, OverflowError, OSError):
+    except (ValueError, TypeError, ZoneInfoNotFoundError, OverflowError, OSError) as exc:
+        log_fallback("openmeteo.current_epoch", exc)
         return None
 
 
