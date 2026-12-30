@@ -3419,6 +3419,22 @@ attempts for a slow source. Keep a usable first grid if the retry stalls.
 **What would reverse it.** Revisit the five-second margin if delivery
 and synchronous work regularly take longer, or the client timeout changes.
 
+## 78. Bound the MET Norway pause
+
+[Decision 68](#68-add-met-norway-as-an-optional-second-feed-in-oceania)
+introduced throttling for this feed. A malformed Retry-After can leave
+the provider unavailable indefinitely or fail before setting the pause.
+On 429 pause new requests across locations. On 503 do so when the server
+sends Retry-After. Accept seconds and HTTP dates. Use a monotonic timer
+and keep the longest active pause. Fresh cache hits still work.
+
+Our minimum is one minute and the maximum is one day. The cap trades
+recovery from an unreasonable header against the risk of checking again
+before a longer delay ends. No timer sends requests on its own.
+
+**What would reverse it.** Revisit the ceiling if the provider specifies
+a longer minimum or returns legitimate delays beyond a day.
+
 ## Traps that cost real time
 
 Kept because each was invisible until it wasn't.
