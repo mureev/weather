@@ -292,6 +292,20 @@ number is believed. See `DECISIONS.md` §2.
 
 ### Forecast responses
 
+A forecast request has one 20-second deadline for waiting on another
+request for the same place and for asynchronous provider work. Each
+provider can finish independently. Shorter provider limits still apply.
+Open-Meteo starts its date correction as soon as the grid arrives and
+keeps the first response if the correction times out. A waiter that
+times out checks the cache again and leaves the original request running.
+It returns 503 if no usable forecast remains. A timeout after queueing
+does not block a later attempt with a full budget. The short failure
+cache cannot extend the grace period of the previous forecast.
+
+The browser allows 25 seconds for an explicit place selection. The five
+seconds of headroom cover other work such as transfer and rendering.
+Synchronous parsing and cancellation cleanup can still take time.
+
 On a cache miss the service checks the request budget for ad hoc places.
 It validates each source independently. A rejected field can be dropped
 while the rest of the source remains usable.

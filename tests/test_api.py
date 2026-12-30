@@ -1807,3 +1807,162 @@ def test_transport_diagnostics_use_response_status_only(client_, monkeypatch):
     diagnostic = client_.get("/weather/api/weather", headers=headers)
     assert "private-marker" not in diagnostic.text
     assert "HTTP 429" in str(diagnostic.json()["sources"]["yandex"]["detail"])
+
+
+def test_forecast_budget_leaves_room_for_the_browser():
+    script = (ROOT / "frontend/src/main.ts").read_text()
+    timeout = int(re.search(r"const WEATHER_TIMEOUT = ([0-9_]+)", script).group(1))
+    assert 0 < service.FORECAST_BUDGET_S * 1000 <= timeout - 5000
+
+
+def test_slow_page_sources_leave_the_first_grid_available(client_, monkeypatch):
+    import asyncio
+
+    stopped = set()
+
+    def delayed(name):
+        async def fetch(*args, **kwargs):
+            try:
+                await asyncio.sleep(5)
+            finally:
+                stopped.add(name)
+        return fetch
+
+    monkeypatch.setattr(service, "FORECAST_BUDGET_S", 0.25)
+    monkeypatch.setattr(yandex_html, "fetch_html", delayed("yandex"))
+    monkeypatch.setattr(service, "fetch_gismeteo", delayed("gismeteo"))
+    monkeypatch.setattr(openmeteo, "local_window", delayed("window"))
+    response = client_.get("/weather/api/weather")
+    assert response.status_code == 200
+    assert response.json()["selected"] == "openmeteo"
+    assert response.json()["health"]["status"] == "degraded"
+    assert stopped == {"yandex", "gismeteo", "window"}
+    assert response.elapsed.total_seconds() < 3
+
+
+def test_forecast_deadline_preserves_cache_or_returns_503(client_, monkeypatch):
+    import asyncio
+
+    async def stalled(*args, **kwargs):
+        await asyncio.sleep(5)
+
+    url = "/weather/api/weather"
+    first = client_.get(url).json()
+    monkeypatch.setattr(service, "FORECAST_BUDGET_S", 0.15)
+    monkeypatch.setattr(yandex_html, "fetch_html", stalled)
+    monkeypatch.setattr(service, "fetch_gismeteo", stalled)
+    monkeypatch.setattr(openmeteo, "fetch", stalled)
+    monkeypatch.setattr(service._cache, "get_fresh", lambda key: None)
+    saved = client_.get(url).json()
+    assert saved["health"]["status"] == "stale"
+    assert saved["fetched_at"] == first["fetched_at"]
+    service.invalidate()
+    cold = client_.get(url)
+    assert cold.status_code == 503
+    assert cold.headers["Retry-After"] == "60"
+    assert cold.json()["health"]["status"] == "down"
+
+
+def test_waiter_deadline_and_cancellation_leave_the_owner_alone(client_, monkeypatch):
+    import asyncio
+
+    from app import cities
+
+    async def check():
+        place = cities.default()
+        started = asyncio.Event()
+        resume = asyncio.Event()
+        original = openmeteo.fetch
+
+        async def pause(*args):
+            started.set()
+            await resume.wait()
+            return await original(*args)
+
+        monkeypatch.setattr(openmeteo, "fetch", pause)
+        owner = asyncio.create_task(service.get_weather(place))
+        await asyncio.wait_for(started.wait(), 2)
+        waiter = asyncio.create_task(service.get_weather(place))
+        await asyncio.sleep(0)
+        waiter.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await waiter
+        monkeypatch.setattr(service, "FORECAST_BUDGET_S", 0.05)
+        failed = await asyncio.wait_for(service.get_weather(place), 1)
+        assert failed.health.status is service.Status.DOWN
+        assert service._down.get_fresh(place.slug) is None
+        assert not owner.done()
+        resume.set()
+        result = await owner
+        assert result.sources["openmeteo"].available
+        assert (await service.get_weather(place)).selected == result.selected
+
+    asyncio.run(check())
+
+
+def test_cancelled_owner_cannot_leave_a_short_budget_failure_in_cache(client_, monkeypatch):
+    import asyncio
+
+    from app import cities
+
+    async def stalled(*args, **kwargs):
+        await asyncio.sleep(5)
+
+    async def check():
+        place = cities.default()
+        started = asyncio.Event()
+        original = openmeteo.fetch
+
+        async def pause(*args):
+            started.set()
+            await stalled()
+
+        monkeypatch.setattr(yandex_html, "fetch_html", stalled)
+        monkeypatch.setattr(service, "fetch_gismeteo", stalled)
+        monkeypatch.setattr(openmeteo, "fetch", pause)
+        owner = asyncio.create_task(service.get_weather(place))
+        await asyncio.wait_for(started.wait(), 2)
+        monkeypatch.setattr(service, "FORECAST_BUDGET_S", 0.3)
+        waiter = asyncio.create_task(service.get_weather(place))
+        await asyncio.sleep(0.1)
+        owner.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await owner
+        assert (await asyncio.wait_for(waiter, 1)).health.status is service.Status.DOWN
+        assert service._down.get_fresh(place.slug) is None
+        monkeypatch.setattr(openmeteo, "fetch", original)
+        assert (await service.get_weather(place)).selected == "openmeteo"
+
+    asyncio.run(check())
+
+
+@pytest.mark.parametrize("during", [True, False])
+def test_slow_failure_cannot_extend_the_last_forecast_grace_period(client_, monkeypatch, during):
+    from app import cities
+
+    url = "/weather/api/weather"
+    first = client_.get(url).json()
+    key = cities.default().slug
+    entry = service._cache.get_stale(key)
+    monkeypatch.setattr(service._cache, "get_fresh", lambda key: None)
+
+    async def no_data(*args, **kwargs):
+        if during:
+            entry.stored_at -= service._cache.grace_s + 2
+        return None
+
+    async def no_page(*args, **kwargs):
+        return None, "timeout"
+
+    monkeypatch.setattr(service, "_yandex", no_page)
+    monkeypatch.setattr(service, "fetch_gismeteo", no_page)
+    monkeypatch.setattr(openmeteo, "fetch", no_data)
+    if during:
+        assert client_.get(url).status_code == 503
+        return
+    stale = client_.get(url).json()
+    assert stale["health"]["status"] == "stale"
+    assert stale["fetched_at"] == first["fetched_at"]
+    entry.stored_at -= service._cache.grace_s + 2
+    assert service._down.get_fresh(key) is not None
+    assert client_.get(url).status_code == 503

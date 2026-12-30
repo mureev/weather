@@ -3408,6 +3408,17 @@ A new download can contain an old reading. See the
 **What would reverse it.** Revisit the window if typical publication
 delays exceed it or the provider changes its time convention.
 
+## 77. Share the forecast deadline
+
+Separate timeouts for each attempt let a slow source outlast the whole
+city selection. Cancelling the entire request would discard successful
+sources. Give concurrent providers the same deadline, including any
+time already spent waiting for the place lock. This can leave fewer
+attempts for a slow source. Keep a usable first grid if the retry stalls.
+
+**What would reverse it.** Revisit the five-second margin if delivery
+and synchronous work regularly take longer, or the client timeout changes.
+
 ## Traps that cost real time
 
 Kept because each was invisible until it wasn't.
