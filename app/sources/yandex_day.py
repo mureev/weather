@@ -39,6 +39,7 @@ import logging
 import re
 from itertools import pairwise
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx2
 from lxml import html as LH
@@ -83,14 +84,32 @@ async def load(client: httpx2.AsyncClient, place: Place, want: dt.date,
     if url is None:
         raise ParseError(f"no per-day page for {place.slug!r} at {want}")
     html_text = await yandex_html.fetch_html(client, url)
-    return parse(html_text, want=want)
+    return parse(html_text, want=want, expected_path=place.path)
 
 
-def parse(html_text: str, *, want: dt.date) -> Day:
+def _check_place(doc, path: str) -> None:
+    links = [node for node in doc.xpath("//link[@rel]")
+             if "canonical" in node.get("rel").lower().split()]
+    if len(links) != 1:
+        raise ParseError("missing or ambiguous day page identity")
+    try:
+        actual = urlsplit(links[0].get("href") or "").path
+    except ValueError as exc:
+        raise ParseError("invalid day page identity") from exc
+    # The first two days also have named URLs. The column timestamps
+    # determine the date independently of the provider's relative URL.
+    prefix = f"/pogoda/ru/{path}/details/auto/"
+    if not re.fullmatch(re.escape(prefix) + r"(?:today|tomorrow|10-day-weather/day-[0-9])/?", actual):
+        raise ParseError("wrong place or unexpected day page")
+
+
+def parse(html_text: str, *, want: dt.date, expected_path: str | None = None) -> Day:
     if R.looks_like_captcha(html_text):
         raise ParseError("yandex day page looks like a captcha")
     doc = LH.fromstring(html_text)
 
+    if expected_path is not None:
+        _check_place(doc, expected_path)
     stamps = _stamps(doc)
     if not stamps:
         raise ParseError("no column timestamps on the day page")

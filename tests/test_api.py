@@ -66,7 +66,9 @@ def client_(request, monkeypatch):
         # would exercise that rejection instead of the feature.
         page_day = re.search(r'dateTime="(\d{4}-\d\d-\d\d)T', day_page).group(1)
         want = service.local_now("Europe/Moscow").date() + dt.timedelta(days=int(m.group(1)))
-        return day_page.replace(f"{page_day}T", f"{want.isoformat()}T")
+        # The recorded day belongs to Yoshkar-Ola. Model a successful response for this request.
+        page = re.sub(r'(<link rel="canonical" href=")[^"]+', lambda match: match[1] + url, day_page)
+        return page.replace(f"{page_day}T", f"{want.isoformat()}T")
 
     async def fake_om(_client, _place):
         # Close enough to agree with the fixture's +16°, so the referee stays
@@ -1966,3 +1968,25 @@ def test_slow_failure_cannot_extend_the_last_forecast_grace_period(client_, monk
     entry.stored_at -= service._cache.grace_s + 2
     assert service._down.get_fresh(key) is not None
     assert client_.get(url).status_code == 503
+
+
+def test_day_page_for_a_different_city_is_never_cached(client_, monkeypatch):
+    # The captured Yoshkar-Ola page has the exact date we request for Kazan.
+    raw = (ROOT / "tests/fixtures/ya-day5.html").read_text()
+    date = re.search(r'dateTime="(\d{4}-\d\d-\d\d)T', raw).group(1)
+    today = service.local_now("Europe/Moscow").date().isoformat()
+    calls = []
+
+    async def wrong_city(client, url):
+        calls.append(url)
+        return raw.replace(f"{date}T", f"{today}T")
+
+    monkeypatch.setattr(yandex_html, "fetch_html", wrong_city)
+    url = f"/weather/api/day?city=kazan&date={today}"
+    for _ in range(2):
+        response = client_.get(url)
+        assert response.status_code == 503
+        assert int(response.headers["Retry-After"]) > 0
+        assert response.json() == {"detail": "Day detail unavailable"}
+    assert len(calls) == 1
+    assert service._days.get_fresh(f"kazan|{today}") is None
