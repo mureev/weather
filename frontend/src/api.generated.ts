@@ -113,9 +113,15 @@ export interface components {
     schemas: {
         /** Cities */
         Cities: {
-            /** Capitals */
+            /**
+             * Capitals
+             * @description All eight featured cities by default, or the complete selected region.
+             */
             capitals: components["schemas"]["SearchCity"][];
-            /** Cities */
+            /**
+             * Cities
+             * @description Complete configured registry, never truncated.
+             */
             cities: components["schemas"]["City"][];
             /** Default */
             default: string;
@@ -404,11 +410,21 @@ export interface components {
             detail: string;
             /** Results */
             results: components["schemas"]["SearchCity"][];
+            /**
+             * Truncated
+             * @description On success, more unique candidates were available than returned. Suggestions can be local only or include up to 20 candidates per available language. False does not guarantee all worldwide matches. Absent on errors.
+             */
+            truncated?: boolean;
         };
         /** SearchResults */
         SearchResults: {
             /** Results */
             results: components["schemas"]["SearchCity"][];
+            /**
+             * Truncated
+             * @description On success, more unique candidates were available than returned. Suggestions can be local only or include up to 20 candidates per available language. False does not guarantee all worldwide matches. Absent on errors.
+             */
+            truncated?: boolean;
         };
         /**
          * Status
@@ -445,6 +461,24 @@ export interface operations {
                      * @example {
                      *       "capitals": [
                      *         {
+                     *           "lat": 51.51,
+                     *           "lon": -0.13,
+                     *           "name": "Лондон",
+                     *           "name_en": "London",
+                     *           "slug": "london@51.51,-0.13",
+                     *           "subtitle": "Великобритания",
+                     *           "subtitle_en": "United Kingdom"
+                     *         },
+                     *         {
+                     *           "lat": 30.06,
+                     *           "lon": 31.25,
+                     *           "name": "Каир",
+                     *           "name_en": "Cairo",
+                     *           "slug": "kair@30.06,31.25",
+                     *           "subtitle": "Египет",
+                     *           "subtitle_en": "Egypt"
+                     *         },
+                     *         {
                      *           "lat": 35.69,
                      *           "lon": 139.69,
                      *           "name": "Токио",
@@ -452,6 +486,51 @@ export interface operations {
                      *           "slug": "tokio@35.69,139.69",
                      *           "subtitle": "Япония",
                      *           "subtitle_en": "Japan"
+                     *         },
+                     *         {
+                     *           "lat": 19.43,
+                     *           "lon": -99.13,
+                     *           "name": "Мехико",
+                     *           "name_en": "Mexico City",
+                     *           "slug": "mehiko@19.43,-99.13",
+                     *           "subtitle": "Мексика",
+                     *           "subtitle_en": "Mexico"
+                     *         },
+                     *         {
+                     *           "lat": -1.28,
+                     *           "lon": 36.82,
+                     *           "name": "Найроби",
+                     *           "name_en": "Nairobi",
+                     *           "slug": "nayrobi@-1.28,36.82",
+                     *           "subtitle": "Кения",
+                     *           "subtitle_en": "Kenya"
+                     *         },
+                     *         {
+                     *           "lat": -15.78,
+                     *           "lon": -47.93,
+                     *           "name": "Бразилиа",
+                     *           "name_en": "Brasília",
+                     *           "slug": "brazilia@-15.78,-47.93",
+                     *           "subtitle": "Бразилия",
+                     *           "subtitle_en": "Brazil"
+                     *         },
+                     *         {
+                     *           "lat": -35.28,
+                     *           "lon": 149.13,
+                     *           "name": "Канберра",
+                     *           "name_en": "Canberra",
+                     *           "slug": "kanberra@-35.28,149.13",
+                     *           "subtitle": "Австралия",
+                     *           "subtitle_en": "Australia"
+                     *         },
+                     *         {
+                     *           "lat": -41.29,
+                     *           "lon": 174.78,
+                     *           "name": "Веллингтон",
+                     *           "name_en": "Wellington",
+                     *           "slug": "vellington@-41.29,174.78",
+                     *           "subtitle": "Новая Зеландия",
+                     *           "subtitle_en": "New Zealand"
                      *         }
                      *       ],
                      *       "cities": [
@@ -600,7 +679,8 @@ export interface operations {
                      *           "subtitle": "Япония",
                      *           "subtitle_en": "Japan"
                      *         }
-                     *       ]
+                     *       ],
+                     *       "truncated": false
                      *     }
                      */
                     "application/json": components["schemas"]["SearchResults"];

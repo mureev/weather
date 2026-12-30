@@ -1659,3 +1659,31 @@ def test_shifted_page_cannot_replace_saved_forecast(client_, monkeypatch):
     assert saved["health"]["status"] == "stale"
     assert saved["sources"] == first["sources"]
     assert saved["fetched_at"] == first["fetched_at"]
+
+
+def test_directory_sizes_match_the_contract(client_, monkeypatch):
+    from typing import get_args
+
+    from app import cities
+    from app.contract import Region
+    from app.sources import geocode
+    from tools.export_openapi import browser_schema
+
+    extra = dataclasses.replace(cities.default(), slug="extra-demo", name="Extra", name_en="Extra")
+    monkeypatch.setitem(cities.REGISTRY, extra.slug, extra)
+    assert browser_schema() == SCHEMA
+    sample = SCHEMA["paths"]["/api/cities"]["get"]["responses"]["200"]
+    assert len(sample["content"]["application/json"]["example"]["capitals"]) == 8
+    models = SCHEMA["components"]["schemas"]
+    props = models["Cities"]["properties"]
+    assert "maxItems" not in props["cities"]
+    sizes = []
+    for region in (None, *get_args(Region)):
+        params = {"region": region} if region else {}
+        body = client_.get("/weather/api/cities", params=params).json()
+        assert {item["slug"] for item in body["cities"]} == set(cities.REGISTRY)
+        assert body["capitals"] == geocode.capitals(region)
+        sizes.append(len(body["capitals"]))
+    assert sizes[0] == 8
+    assert max(sizes) == props["capitals"]["maxItems"]
+    assert models["SearchResults"]["properties"]["results"]["maxItems"] == 8
