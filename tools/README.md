@@ -5,6 +5,7 @@ the browser types. The upstream canary runs on its own weekly schedule.
 
 | file | the question it answers |
 |---|---|
+| `smoke.py` | Run `make smoke EXPECTED_SHA=<full-sha>` after deployment. Checks the production build and the forecast in a fresh phone-sized Chromium window. Prints JSON and fails on a version change, stale data or a display mismatch. Container health remains a separate check. |
 | `nws_probe.py` | Checks candidate NWS coverage and contracts at five US points and across the Detroit–Windsor border. Reports station observation gaps separately from forecast coverage. Run `python -m tools.nws_probe`. |
 | `route_probe.py` | **Start here for a dead Gismeteo tab.** Walks every (host, egress) route the app would try, in the same order, with the same parser, and prints what each one actually returns — status, city, temperature, provenance tier. Pass candidate proxies as arguments to test them before committing one. `make routes` |
 | `canary.py` | **The one that runs unattended.** The suite tests committed fixtures and so cannot notice that the live pages have moved; this reads the live forecast — `/api/weather`, the payload every phone gets — and fails when any source slips to a lower extraction tier or drops a field. Exit 1 = something drifted, 2 = nothing to measure (the site is unreachable, or no source is answering). Stdlib only. `make canary` |

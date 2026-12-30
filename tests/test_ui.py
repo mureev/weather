@@ -3872,3 +3872,67 @@ def test_online_during_manual_refresh_does_not_retry_an_old_reading(quiet):
     assert pg.evaluate("calls") == 1
     assert "Не удалось обновить" in pg.locator("#refresh-status").inner_text()
     assert pg.locator("#badge.stale").count() == 1
+
+
+def test_smoke_checks_the_display_and_both_builds(browser, monkeypatch):
+    from tools import smoke
+
+    monkeypatch.setattr(smoke, "SITE", "https://weather.invalid/weather")
+    import datetime as clock
+    fetched = clock.datetime.now(clock.UTC)
+    version = "a" * 40
+    versions = []
+    data = {"place": {"slug": "yoshkar-ola"}, "selected": "yandex",
+            "health": {"status": "degraded"}, "fetched_at": fetched.isoformat(),
+            "sources": {"yandex": {"available": True, "current": {"temp_c": -2.5},
+                                   "daily": [{"date": "2026-01-02"}]},
+                        "gismeteo": {"available": False}}}
+    markup = """
+        <script>window.YW_BUILD = 'VERSION'</script>
+        <div data-slug="yoshkar-ola"><button class="nm"
+          onclick="fetch('api/weather?city=yoshkar-ola')">Choose</button></div>
+        <div id="city">Yoshkar-Ola</div><div id="reading"><span class="t">−3°</span></div>
+        <div class="day" data-day="2026-01-02">Today</div><div id="stamp">Data as of TIME</div>
+        <div id="content"><button data-src="yandex" aria-pressed="true">Yandex</button></div>
+    """.replace("VERSION", version).replace("TIME", fetched.strftime("%H:%M"))
+
+    class Request:
+        def get(self, url, **kwargs):
+            assert url == smoke.SITE + "/api/version"
+            from types import SimpleNamespace
+            return SimpleNamespace(status=200, json=lambda: {"build": versions.pop(0)})
+
+    page = browser.new_page()
+
+    def respond(route):
+        if route.request.url == smoke.SITE + "/":
+            route.fulfill(content_type="text/html; charset=utf-8", body=markup)
+        elif route.request.url == smoke.SITE + "/api/weather?city=yoshkar-ola":
+            route.fulfill(json=data)
+        else:
+            route.abort()
+
+    try:
+        page.route("**/*", respond)
+        monkeypatch.setattr(page.request, "get", Request().get)
+        report = {}
+        versions.extend([version, version])
+        smoke.check(page, version, report)
+        assert not versions and report["unavailable"] == ["gismeteo"]
+        versions.extend([version, "b" * 40])
+        with pytest.raises(ValueError):
+            smoke.check(page, version, report)
+        assert report["stage"] == "after"
+        versions.append(version)
+        data["place"]["slug"] = "elsewhere"
+        with pytest.raises(ValueError):
+            smoke.check(page, version, report)
+        assert report["stage"] == "forecast"
+        versions.append(version)
+        data["place"]["slug"] = "yoshkar-ola"
+        data["sources"]["yandex"]["current"]["temp_c"] = 3
+        with pytest.raises(AssertionError):
+            smoke.check(page, version, report)
+        assert report["stage"] == "display"
+    finally:
+        page.close()
