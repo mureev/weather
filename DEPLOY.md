@@ -42,10 +42,14 @@ fixtures, so a site that redesigned overnight is invisible to it; that is the
 weekly `canary` job's question, and the canary is not part of the gate. Nor
 does a deploy wait for the sources to be well: the server's check asks for the
 page and for `/api/version`, never for a source's state, because Yandex having
-a bad morning is no reason to roll back a good build. Nor does it ask whether a
-dependency has been found vulnerable since it was pinned: `audit.yml` does,
-every Monday and on every change to `requirements.lock`, and a red run there is
-a reason to `make lock`, never a blocked deploy.
+a bad morning is no reason to roll back a good build.
+
+Security checks compare each revision with its base for new secrets, high or
+critical dependency findings and code patterns. Existing findings still need
+review. The separate weekly audit covers newly disclosed vulnerabilities.
+Review Docker digest changes for every stage. Run the policy tests with
+`python3 -I -m unittest discover -s ci`. The Merge gate requires a complete
+attempt on the checked revision. Rerun all jobs after a failure.
 
 ## What is running
 

@@ -3311,6 +3311,19 @@ requested location still have to agree. No other site inherits the alias.
 **What would reverse it.** Remove the longer name if ECCC retires it
 permanently. A new identifier or location requires independent verification.
 
+## 75. Review base image changes and new findings before release
+
+*2026-12-30. Supersedes the digest and audit choices in §42.*
+
+The tested archive still ships unchanged. A retry of the same source could
+previously build against different base bytes. Pin each stage and review weekly
+Docker updates. Compare both revisions with the same scanner database so an
+old advisory cannot block unrelated work. Moving a vulnerable tool into the
+runtime counts as introducing it there. Keep the separate weekly audit.
+
+**What would reverse it.** Revisit if digest updates fall behind patches or the comparison hides a
+runtime change. Check the last published revision before retrying a release.
+
 ## Traps that cost real time
 
 Kept because each was invisible until it wasn't.
