@@ -369,46 +369,29 @@ a separate check time. See [decision 73](../DECISIONS.md).
 
 ---
 
-## Privacy, and the ways it leaks
+## Location and privacy
 
-A PWA's own `fetch()` comes from the device and exposes the phone's IP.
-**iCloud Private Relay does not help** — Apple states it "guarantees that users
-can't use the system to pretend to be from a different region" and maps each
-egress IP to the device's actual city. It preserves exactly the signal you want
-suppressed.
+The browser loads the app, illustrations and forecasts from one origin.
+The content security policy limits connections. The service worker rejects
+cross-origin subrequests. Browser tests check actual network destinations.
+Following an external credit link opens a separate site.
 
-So everything goes through the server. The naive version of that still leaks,
-in these specific ways, all closed here:
-
-1. **Third-party subresources are direct connections** — CDN fonts, hosted JS,
-   and worst of all map tiles, which hit the tile host with your IP *and* the
-   tile coordinates. Closed by `Content-Security-Policy: default-src 'self'`
-   with no host allowlist at all, and by the service worker returning 403 for
-   any cross-origin request. **Tested at the network layer**: `test_ui.py`
-   captures every request the page makes and asserts none leaves the origin.
-2. **`preconnect` / `dns-prefetch` / `preload` open real connections** before
-   any JS runs. There are none, deliberately, with a comment saying so.
-3. **Header forwarding** — only coordinates go upstream. Never the phone's
-   `Accept-Language`, `User-Agent`, `Referer` or timezone; `Europe/Moscow`
-   versus anything else gives away region independently of IP. The reverse
-   proxy in front of the deployed instance, configured outside this repo, also
-   blanks `X-Forwarded-For` on the way *in*: a value that never arrives cannot
-   end up in a log.
-4. **Geolocation** — opt-in, on a button, never automatic. Coordinates rounded
-   to 2 decimals (~1.1 km) on the device and again on the server. They go to
-   *your* server, which asks Yandex by lat/lon and reads the city name back off
-   the response, so no fourth-party geocoder ever sees them.
-
-**What this does not do is hide the server.** It is in Latvia, so Yandex sees a
-Latvian IP — you have moved the signal, not removed it. `check_identity` makes
-the resulting wrong-city risk fail loudly rather than silently. See
-`DECISIONS.md` §7 for the tunnel that would remove it properly.
-
-The egress proxies are worth one note here, since they are the one place a
-stranger's machine could enter the path: every upstream is HTTPS, so a proxy is
-asked to `CONNECT` and then relays bytes it cannot read, with certificates
-verified against the origin by us. A hostile hop can stall or drop the
-connection. It cannot hand back a forged forecast.
+- **Location.** Nearby requests browser permission on demand. The browser
+  and server both round coordinates, by default to two decimals. A rounded
+  location can still identify a neighbourhood. A registered city may be
+  selected for a nearby point.
+- **Lookup.** The server can send search text to the geocoder. It makes
+  the same English and Russian queries regardless of browser language.
+  It can send city identifiers or coordinates to forecast providers.
+  It sets its own request headers.
+- **Network.** The site and reverse proxy can see the client's address.
+  Providers see the server or its configured egress address. Review proxy
+  retention separately. The [application log policy](#city-discovery)
+  covers the app process only.
+- **Storage.** Local preferences, recent searches that became selected
+  places, saved cities and cached forecasts can reveal places of interest
+  to another person using the same browser profile. Clearing site data
+  also removes offline access until the next successful load.
 
 ---
 
