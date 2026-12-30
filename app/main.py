@@ -273,7 +273,7 @@ async def day_detail(date: str,
         }) from None
     if got is None:
         return Response(status_code=204)
-    return JSONResponse({"source": "yandex", "day": prune(asdict(got))},
+    return JSONResponse({"day": prune(asdict(got))},
                         headers={"Cache-Control": "no-cache"})
 
 
