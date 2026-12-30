@@ -286,6 +286,7 @@ class TestRequestErrors:
         assert response.headers["Retry-After"] == "60"
         TypeAdapter(SearchQuota if status == 429 else SearchResults).validate_python(response.json())
         assert response.json()["results"] == []
+        assert "truncated" not in response.json()
 
 
 class TestWeatherEndpoint:
@@ -1528,6 +1529,7 @@ class TestTwoLanguages:
                             ("Washington, DC", "Washington, DC"), ("Fiji", "Suva")):
             result = client_.get("/weather/api/search", params={"q": query}).json()
             assert result["results"][0]["name_en"] == name
+            assert result["truncated"] is False
         assert client_.get("/weather/api/search", params={"q": "Charlotte, NC"}).status_code == 429
         assert budget.take()
 
@@ -1687,3 +1689,28 @@ def test_directory_sizes_match_the_contract(client_, monkeypatch):
     assert sizes[0] == 8
     assert max(sizes) == props["capitals"]["maxItems"]
     assert models["SearchResults"]["properties"]["results"]["maxItems"] == 8
+
+
+@pytest.mark.parametrize(("unique", "partial"), [(8, False), (9, False), (9, True)])
+def test_search_reports_only_local_truncation(client_, monkeypatch, unique, partial):
+    from app.sources import geocode
+
+    asked = []
+
+    async def candidates(client, q, lang):
+        asked.append(lang)
+        if partial and lang == "en":
+            return None
+        rows = [{"id": i, "latitude": i, "longitude": 20, "name": f"Candidate {i}",
+                 "population": 100 - i} for i in range(1, unique + 1)]
+        return [rows[0], *rows]
+
+    monkeypatch.setattr(geocode, "_ask", candidates)
+    monkeypatch.setattr(geocode, "_cache", geocode.TTLCache(ttl_s=60, grace_s=60))
+    for _ in range(2):
+        response = client_.get("/weather/api/search?q=candidate")
+        assert response.status_code == 200
+        data = response.json()
+        assert data["truncated"] is (unique > 8)
+        assert [row["name"] for row in data["results"]] == [f"Candidate {i}" for i in range(1, 9)]
+    assert len(asked) == (4 if partial else 2)

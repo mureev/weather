@@ -34,6 +34,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from . import cities
 from .config import settings
 from .contract import (
+    SEARCH_LIMIT,
     Cities,
     DayDetail,
     Forecast,
@@ -295,7 +296,9 @@ async def search(q: str = Query(min_length=2, max_length=64)):
         try:
             # Search shares the upstream budget and leaves capacity for the
             # forecast someone asks for after finding a city.
-            found = await geocode.search(c, q, allow_fetch=lambda: cold.take(reserve=5))
+            # One extra unique candidate reveals a cut after ranking and deduplication.
+            found = await geocode.search(c, q, limit=SEARCH_LIMIT + 1,
+                                         allow_fetch=lambda: cold.take(reserve=5))
         except geocode.Unavailable:
             return JSONResponse({"results": []}, status_code=503, headers=RETRY_HEADERS)
     if found is None:
@@ -303,7 +306,7 @@ async def search(q: str = Query(min_length=2, max_length=64)):
         # stays a list, which is all the client reads.
         return JSONResponse({"results": [], "detail": "слишком часто"},
                             status_code=429, headers=RETRY_HEADERS)
-    return {"results": found}
+    return {"results": found[:SEARCH_LIMIT], "truncated": len(found) > SEARCH_LIMIT}
 
 
 @api.get("/api/health")

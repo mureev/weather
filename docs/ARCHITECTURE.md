@@ -121,6 +121,11 @@ the answers by GeoNames ID, ranks matches ahead of prefixes, and accepts a
 country or region qualifier after a comma. City search preserves a reserve in
 the shared cold-fetch budget for forecast requests.
 
+Successful searches return up to eight suggestions. A ninth distinct
+candidate sets `truncated` to true. A false value covers only the candidates
+available to this search. The app requests up to 20 results per language.
+Errors omit the flag. The configured city registry is returned in full.
+
 The city picker keeps its rows mounted during forecast refreshes so a refresh
 between pointer down and up cannot swallow a selection. An explicit choice
 gets a visible loading state and a 25-second deadline. On failure the current
