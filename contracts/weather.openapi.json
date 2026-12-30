@@ -37,15 +37,11 @@
             "type": "string"
           },
           "name_en": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Name En"
+            "title": "Name En",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "slug": {
             "title": "Slug",
@@ -63,125 +59,81 @@
       "Current": {
         "properties": {
           "condition": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Condition"
+            "title": "Condition",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "feels_like_c": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Feels Like C"
+            "title": "Feels Like C",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "humidity_pct": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Humidity Pct"
+            "title": "Humidity Pct",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "icon": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Icon"
+            "title": "Icon",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "observed_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Observed At"
+            "title": "Observed At",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "observed_epoch": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Observed Epoch"
+            "title": "Observed Epoch",
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "pressure_mmhg": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pressure Mmhg"
+            "title": "Pressure Mmhg",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "snow_depth_cm": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Snow Depth Cm"
+            "title": "Snow Depth Cm",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "temp_c": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Temp C"
+            "title": "Temp C",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "wind_dir": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Wind Dir"
+            "title": "Wind Dir",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "wind_ms": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Wind Ms"
+            "title": "Wind Ms",
+            "type": [
+              "number",
+              "null"
+            ]
           }
         },
         "title": "Current",
@@ -190,63 +142,43 @@
       "Day": {
         "properties": {
           "avg_temp_c": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Avg Temp C"
+            "title": "Avg Temp C",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "condition": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Condition"
+            "title": "Condition",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "date": {
             "title": "Date",
             "type": "string"
           },
           "daylight": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Daylight"
+            "title": "Daylight",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "feels_max_c": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Feels Max C"
+            "title": "Feels Max C",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "feels_min_c": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Feels Min C"
+            "title": "Feels Min C",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "hours": {
             "items": {
@@ -256,48 +188,32 @@
             "type": "array"
           },
           "humidity_pct": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Humidity Pct"
+            "title": "Humidity Pct",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "icon": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Icon"
+            "title": "Icon",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "kp_index": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Kp Index"
+            "title": "Kp Index",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "magnetic": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Magnetic"
+            "title": "Magnetic",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "parts": {
             "items": {
@@ -307,180 +223,116 @@
             "type": "array"
           },
           "precip_mm": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Precip Mm"
+            "title": "Precip Mm",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "precip_prob": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Precip Prob"
+            "title": "Precip Prob",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "pressure_max_mmhg": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pressure Max Mmhg"
+            "title": "Pressure Max Mmhg",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "pressure_min_mmhg": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pressure Min Mmhg"
+            "title": "Pressure Min Mmhg",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "snow_cm": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Snow Cm"
+            "title": "Snow Cm",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "snow_depth_cm": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Snow Depth Cm"
+            "title": "Snow Depth Cm",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "sunrise": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Sunrise"
+            "title": "Sunrise",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "sunset": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Sunset"
+            "title": "Sunset",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "temp_max_c": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Temp Max C"
+            "title": "Temp Max C",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "temp_min_c": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Temp Min C"
+            "title": "Temp Min C",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "title": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Title"
+            "title": "Title",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "uv_index": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Uv Index"
+            "title": "Uv Index",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "water_temp_c": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Water Temp C"
+            "title": "Water Temp C",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "wind_dir": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Wind Dir"
+            "title": "Wind Dir",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "wind_gust_ms": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Wind Gust Ms"
+            "title": "Wind Gust Ms",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "wind_ms": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Wind Ms"
+            "title": "Wind Ms",
+            "type": [
+              "number",
+              "null"
+            ]
           }
         },
         "required": [
@@ -511,118 +363,78 @@
         "description": "One of night / morning / day / evening.\n\nTwo sources fill these and they do not agree on the order, which is left\nalone on purpose: Yandex prints morning first and means the night that\n*follows* the day, Gismeteo prints night first and means the one that\nstarts it. Sorting them into a canonical order would silently move one\nsource's forecast by twenty-four hours. The source knows what its own\ncolumns are; we keep them in the order it published them.",
         "properties": {
           "condition": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Condition"
+            "title": "Condition",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "feels_like_c": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Feels Like C"
+            "title": "Feels Like C",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "humidity_pct": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Humidity Pct"
+            "title": "Humidity Pct",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "icon": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Icon"
+            "title": "Icon",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "name": {
             "title": "Name",
             "type": "string"
           },
           "precip_mm": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Precip Mm"
+            "title": "Precip Mm",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "pressure_mmhg": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pressure Mmhg"
+            "title": "Pressure Mmhg",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "temp_c": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Temp C"
+            "title": "Temp C",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "wind_dir": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Wind Dir"
+            "title": "Wind Dir",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "wind_gust_ms": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Wind Gust Ms"
+            "title": "Wind Gust Ms",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "wind_ms": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Wind Ms"
+            "title": "Wind Ms",
+            "type": [
+              "number",
+              "null"
+            ]
           }
         },
         "required": [
@@ -687,13 +499,9 @@
                   "type": "integer"
                 },
                 {
-                  "anyOf": [
-                    {
-                      "type": "string"
-                    },
-                    {
-                      "type": "null"
-                    }
+                  "type": [
+                    "string",
+                    "null"
                   ]
                 }
               ],
@@ -850,118 +658,78 @@
       "Hour": {
         "properties": {
           "at": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "At"
+            "title": "At",
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "condition": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Condition"
+            "title": "Condition",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "feels_like_c": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Feels Like C"
+            "title": "Feels Like C",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "icon": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Icon"
+            "title": "Icon",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "precip_mm": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Precip Mm"
+            "title": "Precip Mm",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "precip_prob": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Precip Prob"
+            "title": "Precip Prob",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "temp_c": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Temp C"
+            "title": "Temp C",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "time": {
             "title": "Time",
             "type": "string"
           },
           "wind_dir": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Wind Dir"
+            "title": "Wind Dir",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "wind_gust_ms": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Wind Gust Ms"
+            "title": "Wind Gust Ms",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "wind_ms": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Wind Ms"
+            "title": "Wind Ms",
+            "type": [
+              "number",
+              "null"
+            ]
           }
         },
         "required": [
@@ -990,15 +758,11 @@
             "type": "string"
           },
           "name_en": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Name En"
+            "title": "Name En",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "slug": {
             "title": "Slug",
@@ -1010,15 +774,11 @@
             "type": "string"
           },
           "yandex_slug": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Yandex Slug"
+            "title": "Yandex Slug",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -1058,15 +818,11 @@
             "type": "string"
           },
           "name_en": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Name En"
+            "title": "Name En",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "registered": {
             "title": "Registered",
@@ -1077,26 +833,18 @@
             "type": "string"
           },
           "subtitle": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Subtitle"
+            "title": "Subtitle",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "subtitle_en": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Subtitle En"
+            "title": "Subtitle En",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -1176,22 +924,19 @@
             "name": "region",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "enum": [
-                    "EU",
-                    "AS",
-                    "AF",
-                    "AM",
-                    "OC"
-                  ],
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
+              "enum": [
+                "EU",
+                "AS",
+                "AF",
+                "AM",
+                "OC",
+                null
               ],
-              "title": "Region"
+              "title": "Region",
+              "type": [
+                "string",
+                "null"
+              ]
             }
           }
         ],
@@ -1267,15 +1012,11 @@
             "name": "city",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "City"
+              "title": "City",
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           {
@@ -1283,15 +1024,11 @@
             "name": "lat",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Lat"
+              "title": "Lat",
+              "type": [
+                "number",
+                "null"
+              ]
             }
           },
           {
@@ -1299,15 +1036,11 @@
             "name": "lon",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Lon"
+              "title": "Lon",
+              "type": [
+                "number",
+                "null"
+              ]
             }
           },
           {
@@ -1539,15 +1272,11 @@
             "name": "city",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "City"
+              "title": "City",
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           {
@@ -1555,15 +1284,11 @@
             "name": "lat",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Lat"
+              "title": "Lat",
+              "type": [
+                "number",
+                "null"
+              ]
             }
           },
           {
@@ -1571,15 +1296,11 @@
             "name": "lon",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Lon"
+              "title": "Lon",
+              "type": [
+                "number",
+                "null"
+              ]
             }
           },
           {
