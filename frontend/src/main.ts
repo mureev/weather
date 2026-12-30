@@ -223,6 +223,19 @@ function untilAbort<T>(response: Promise<T>, signal: AbortSignal) {
   ]);
 }
 
+// Race the complete read. A worker can return headers and then stall
+// while decoding the response, even after the request was aborted.
+async function timedRead<T>(read: (signal: AbortSignal) => Promise<T>, shared?: AbortSignal) {
+  if (shared) return untilAbort(read(shared), shared);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), WEATHER_TIMEOUT);
+  try {
+    return await untilAbort(read(controller.signal), controller.signal);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function load(
   place?: PlaceChoice,
   options?: { signal: AbortSignal; headers: Record<string, string> }
@@ -240,12 +253,12 @@ async function load(
   const signal = options?.signal;
   let failure: PlaceResult = 'network';
   try {
-    const response = request('/api/weather', placeQuery(want), options).then(async r => {
+    const { r, d } = await timedRead(async active => {
+      const r = await request('/api/weather', placeQuery(want), { signal: active, headers: options?.headers || {} });
       failure = r.ok ? 'invalid-response' : r.headers.has('X-Weather-Offline') ? 'network' : `http-${r.status}`;
       const forecast = r.ok || r.status === 429 || r.status === 503;
       return { r, d: forecast ? await readJson('/api/weather', r) : null };
-    });
-    const { r, d } = signal ? await untilAbort(response, signal) : await response;
+    }, signal);
     if (mine !== loading) return;
     if (signal?.aborted) return 'timed-out';
     if (!r.ok || !d?.sources || (options && !activeWeather(d))) {
@@ -531,23 +544,33 @@ async function refreshSavedCities() {
   const picker = current;
   let updated = 0;
   refreshPlaceList();
-  const read = async (place: PlaceChoice) => {
-    try {
-      const response = await request('/api/weather', placeQuery(place));
-      if (response.ok && keepReading(place, await readJson('/api/weather', response))) ++updated;
-    } catch (error) {
-      warn('refresh saved', error); /* keep the previous reading and its actual timestamp */
+  const controller = new AbortController();
+  const { signal } = controller;
+  const timer = setTimeout(() => controller.abort(), WEATHER_TIMEOUT);
+  let next = 0;
+  async function worker() {
+    while (!signal.aborted && current === picker && next < places.length) {
+      const place = places[next++];
+      try {
+        const forecast = await timedRead(async active => {
+          const response = await request('/api/weather', placeQuery(place), { signal: active, headers: {} });
+          return response.ok ? readJson('/api/weather', response) : null;
+        }, signal);
+        if (!signal.aborted && forecast && keepReading(place, forecast)) ++updated;
+      } catch (error) {
+        warn('refresh saved', error);
+      }
+      saveReadings();
+      if (current === picker) refreshPlaceList();
     }
-  };
-  for (let i = 0; i < places.length && current === picker; i += 2) {
-    await Promise.all(places.slice(i, i + 2).map(read));
-    saveReadings();
-    refreshPlaceList();
   }
-  refreshingCities = false;
-  if (current === picker) {
+  try {
+    await Promise.all([worker(), worker()]);
+  } finally {
+    clearTimeout(timer);
+    refreshingCities = false;
     refreshPlaceList();
-    $('saved-status').textContent = tf('citiesRefreshed', updated, places.length);
+    if (current === picker) $('saved-status').textContent = tf('citiesRefreshed', updated, places.length);
   }
 }
 
@@ -615,9 +638,11 @@ function resetSearch(q = '') {
 
 async function doSearch(q: string, revision: number) {
   try {
-    const r = await request('/api/search', new URLSearchParams({ q }));
-    if (!r.ok) throw new Error('City search failed');
-    const data = await readJson('/api/search', r);
+    const data = await timedRead(async signal => {
+      const r = await request('/api/search', new URLSearchParams({ q }), { signal, headers: {} });
+      if (!r.ok) throw new Error('City lookup failed');
+      return readJson('/api/search', r);
+    });
     if (revision !== searchRequest) return;
     found = data.results || [];
     searchMessage = '';
@@ -682,9 +707,11 @@ async function browseRegion(value: Region | '') {
   if (!value) return;
 
   try {
-    const r = await request('/api/cities', new URLSearchParams({ region: value }));
-    if (!r.ok) throw new Error('City directory unavailable');
-    const cities = await readJson('/api/cities', r);
+    const cities = await timedRead(async signal => {
+      const r = await request('/api/cities', new URLSearchParams({ region: value }), { signal, headers: {} });
+      if (!r.ok) throw new Error('City lookup failed');
+      return readJson('/api/cities', r);
+    });
     if (revision !== regionRequest) return;
     regionalCapitals = (cities.capitals || []).sort((a, b) => placeName(a).localeCompare(placeName(b), LANG));
     regionMessage = '';
@@ -715,18 +742,22 @@ async function fetchDeeper(place: PlaceChoice, date: string, key: string) {
   try {
     const query = placeQuery(place);
     query.set('date', date);
-    const response = await request('/api/day', query);
-    if (deeper.get(key) !== entry) return;
-    if (response.status === 503 && !response.headers.has('X-Weather-Offline')) {
-      const seconds = Number(response.headers.get('Retry-After'));
-      if (Number.isInteger(seconds) && seconds > 0 && seconds <= DETAIL_TTL / 1000 + 1) {
-        entry.expires = Date.now() + seconds * 1000;
-        return;
+    const { day, retry } = await timedRead(async signal => {
+      const response = await request('/api/day', query, { signal, headers: {} });
+      if (response.status === 503 && !response.headers.has('X-Weather-Offline')) {
+        const seconds = Number(response.headers.get('Retry-After'));
+        if (Number.isInteger(seconds) && seconds > 0 && seconds <= DETAIL_TTL / 1000 + 1) {
+          return { day: null, retry: seconds };
+        }
       }
-    }
-    if (!response.ok) throw new Error('Day forecast failed');
-    const day = response.status === 204 ? null : (await readJson('/api/day', response)).day;
+      if (!response.ok) throw new Error('Day forecast failed');
+      return { day: response.status === 204 ? null : (await readJson('/api/day', response)).day, retry: 0 };
+    });
     if (deeper.get(key) !== entry) return;
+    if (retry) {
+      entry.expires = Date.now() + retry * 1000;
+      return;
+    }
     entry.expires = Date.now() + DETAIL_TTL;
     if (day?.date !== date || !day.hours?.length) return;
     entry.day = day;

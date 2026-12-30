@@ -320,6 +320,13 @@ for another request and fetching the page. A timeout while queued allows
 a retry after one second unless a cached result or failure is available.
 A failed original fetch retains the ten-minute failure cache.
 
+Browser requests for search, regional lists, day detail and automatic
+forecast updates allow 25 seconds including the response body. A manual
+saved-city refresh has one shared 25-second window. Two workers take the
+next city as each finishes. Completed readings survive a timeout, and
+unreached cities keep their previous values. The reported count covers
+only current readings accepted by the browser.
+
 On a cache miss the service checks the request budget for ad hoc places.
 It validates each source independently. A rejected field can be dropped
 while the rest of the source remains usable.
