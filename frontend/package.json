@@ -6,6 +6,8 @@
   "scripts": {
     "build": "vite build",
     "build:test": "vite build --mode test",
+    "contract": "cd .. && python3 -m tools.export_openapi --write && openapi-typescript --alphabetize contracts/weather.openapi.json -o frontend/src/api.generated.ts",
+    "contract:check": "cd .. && python3 -m tools.export_openapi --check && openapi-typescript --alphabetize contracts/weather.openapi.json --check -o frontend/src/api.generated.ts",
     "check": "svelte-check --tsconfig ./tsconfig.json"
   },
   "dependencies": {

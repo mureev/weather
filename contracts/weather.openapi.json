@@ -1,0 +1,1871 @@
+{
+  "components": {
+    "schemas": {
+      "Cities": {
+        "properties": {
+          "capitals": {
+            "items": {
+              "$ref": "#/components/schemas/SearchCity"
+            },
+            "title": "Capitals",
+            "type": "array"
+          },
+          "cities": {
+            "items": {
+              "$ref": "#/components/schemas/City"
+            },
+            "title": "Cities",
+            "type": "array"
+          },
+          "default": {
+            "title": "Default",
+            "type": "string"
+          }
+        },
+        "required": [
+          "default",
+          "cities",
+          "capitals"
+        ],
+        "title": "Cities",
+        "type": "object"
+      },
+      "City": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "name_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name En"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "name",
+          "name_en"
+        ],
+        "title": "City",
+        "type": "object"
+      },
+      "Current": {
+        "properties": {
+          "condition": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Condition"
+          },
+          "feels_like_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feels Like C"
+          },
+          "humidity_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Humidity Pct"
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
+          },
+          "observed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observed At"
+          },
+          "observed_epoch": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observed Epoch"
+          },
+          "pressure_mmhg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pressure Mmhg"
+          },
+          "snow_depth_cm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snow Depth Cm"
+          },
+          "temp_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temp C"
+          },
+          "wind_dir": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wind Dir"
+          },
+          "wind_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wind Ms"
+          }
+        },
+        "title": "Current",
+        "type": "object"
+      },
+      "Day": {
+        "properties": {
+          "avg_temp_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Temp C"
+          },
+          "condition": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Condition"
+          },
+          "date": {
+            "title": "Date",
+            "type": "string"
+          },
+          "daylight": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daylight"
+          },
+          "feels_max_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feels Max C"
+          },
+          "feels_min_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feels Min C"
+          },
+          "hours": {
+            "items": {
+              "$ref": "#/components/schemas/Hour"
+            },
+            "title": "Hours",
+            "type": "array"
+          },
+          "humidity_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Humidity Pct"
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
+          },
+          "kp_index": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kp Index"
+          },
+          "magnetic": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Magnetic"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/DayPart"
+            },
+            "title": "Parts",
+            "type": "array"
+          },
+          "precip_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Precip Mm"
+          },
+          "precip_prob": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Precip Prob"
+          },
+          "pressure_max_mmhg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pressure Max Mmhg"
+          },
+          "pressure_min_mmhg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pressure Min Mmhg"
+          },
+          "snow_cm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snow Cm"
+          },
+          "snow_depth_cm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snow Depth Cm"
+          },
+          "sunrise": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sunrise"
+          },
+          "sunset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sunset"
+          },
+          "temp_max_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temp Max C"
+          },
+          "temp_min_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temp Min C"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "uv_index": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uv Index"
+          },
+          "water_temp_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Water Temp C"
+          },
+          "wind_dir": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wind Dir"
+          },
+          "wind_gust_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wind Gust Ms"
+          },
+          "wind_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wind Ms"
+          }
+        },
+        "required": [
+          "date"
+        ],
+        "title": "Day",
+        "type": "object"
+      },
+      "DayDetail": {
+        "properties": {
+          "day": {
+            "$ref": "#/components/schemas/Day"
+          },
+          "source": {
+            "const": "yandex",
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "day"
+        ],
+        "title": "DayDetail",
+        "type": "object"
+      },
+      "DayPart": {
+        "description": "One of night / morning / day / evening.\n\nTwo sources fill these and they do not agree on the order, which is left\nalone on purpose: Yandex prints morning first and means the night that\n*follows* the day, Gismeteo prints night first and means the one that\nstarts it. Sorting them into a canonical order would silently move one\nsource's forecast by twenty-four hours. The source knows what its own\ncolumns are; we keep them in the order it published them.",
+        "properties": {
+          "condition": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Condition"
+          },
+          "feels_like_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feels Like C"
+          },
+          "humidity_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Humidity Pct"
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "precip_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Precip Mm"
+          },
+          "pressure_mmhg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pressure Mmhg"
+          },
+          "temp_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temp C"
+          },
+          "wind_dir": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wind Dir"
+          },
+          "wind_gust_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wind Gust Ms"
+          },
+          "wind_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wind Ms"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "DayPart",
+        "type": "object"
+      },
+      "Forecast": {
+        "properties": {
+          "fetched_at": {
+            "title": "Fetched At",
+            "type": "string"
+          },
+          "health": {
+            "$ref": "#/components/schemas/ForecastHealth"
+          },
+          "night": {
+            "title": "Night",
+            "type": "boolean"
+          },
+          "place": {
+            "$ref": "#/components/schemas/Place"
+          },
+          "selected": {
+            "enum": [
+              "yandex",
+              "gismeteo",
+              "openmeteo",
+              "nws",
+              "eccc",
+              "dwd",
+              "metno"
+            ],
+            "title": "Selected",
+            "type": "string"
+          },
+          "sources": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ForecastSource"
+            },
+            "propertyNames": {
+              "enum": [
+                "yandex",
+                "gismeteo",
+                "openmeteo",
+                "nws",
+                "eccc",
+                "dwd",
+                "metno"
+              ]
+            },
+            "title": "Sources",
+            "type": "object"
+          },
+          "sunlight": {
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              ],
+              "type": "array"
+            },
+            "title": "Sunlight",
+            "type": "array"
+          }
+        },
+        "required": [
+          "place",
+          "fetched_at",
+          "selected",
+          "sources",
+          "health",
+          "night"
+        ],
+        "title": "Forecast",
+        "type": "object"
+      },
+      "ForecastHealth": {
+        "properties": {
+          "age_s": {
+            "title": "Age S",
+            "type": "integer"
+          },
+          "divergence_c": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Divergence C",
+            "type": "object"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "status",
+          "warnings",
+          "divergence_c",
+          "age_s"
+        ],
+        "title": "ForecastHealth",
+        "type": "object"
+      },
+      "ForecastSource": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "current": {
+            "$ref": "#/components/schemas/Current"
+          },
+          "current_forecast": {
+            "title": "Current Forecast",
+            "type": "boolean"
+          },
+          "daily": {
+            "items": {
+              "$ref": "#/components/schemas/Day"
+            },
+            "title": "Daily",
+            "type": "array"
+          },
+          "dropped_fields": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Dropped Fields",
+            "type": "array"
+          },
+          "fallback_profile": {
+            "title": "Fallback Profile",
+            "type": "boolean"
+          },
+          "hourly": {
+            "items": {
+              "$ref": "#/components/schemas/Hour"
+            },
+            "title": "Hourly",
+            "type": "array"
+          },
+          "key": {
+            "enum": [
+              "yandex",
+              "gismeteo",
+              "openmeteo",
+              "nws",
+              "eccc",
+              "dwd",
+              "metno"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "nowcast": {
+            "title": "Nowcast",
+            "type": "string"
+          },
+          "provenance": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Provenance",
+            "type": "object"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "site_label": {
+            "title": "Site Label",
+            "type": "string"
+          },
+          "supported": {
+            "title": "Supported",
+            "type": "boolean"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "available",
+          "hourly",
+          "daily",
+          "provenance",
+          "fallback_profile",
+          "dropped_fields",
+          "warnings"
+        ],
+        "title": "ForecastSource",
+        "type": "object"
+      },
+      "Hour": {
+        "properties": {
+          "at": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "condition": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Condition"
+          },
+          "feels_like_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feels Like C"
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
+          },
+          "precip_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Precip Mm"
+          },
+          "precip_prob": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Precip Prob"
+          },
+          "temp_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temp C"
+          },
+          "time": {
+            "title": "Time",
+            "type": "string"
+          },
+          "wind_dir": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wind Dir"
+          },
+          "wind_gust_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wind Gust Ms"
+          },
+          "wind_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wind Ms"
+          }
+        },
+        "required": [
+          "time"
+        ],
+        "title": "Hour",
+        "type": "object"
+      },
+      "Place": {
+        "properties": {
+          "ad_hoc": {
+            "default": false,
+            "title": "Ad Hoc",
+            "type": "boolean"
+          },
+          "lat": {
+            "title": "Lat",
+            "type": "number"
+          },
+          "lon": {
+            "title": "Lon",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "name_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name En"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "tz": {
+            "default": "Europe/Moscow",
+            "title": "Tz",
+            "type": "string"
+          },
+          "yandex_slug": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yandex Slug"
+          }
+        },
+        "required": [
+          "slug",
+          "name",
+          "lat",
+          "lon"
+        ],
+        "title": "Place",
+        "type": "object"
+      },
+      "QueryError": {
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "QueryError",
+        "type": "object"
+      },
+      "SearchCity": {
+        "properties": {
+          "lat": {
+            "title": "Lat",
+            "type": "number"
+          },
+          "lon": {
+            "title": "Lon",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "name_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name En"
+          },
+          "registered": {
+            "title": "Registered",
+            "type": "boolean"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "subtitle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitle"
+          },
+          "subtitle_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitle En"
+          }
+        },
+        "required": [
+          "slug",
+          "name",
+          "name_en",
+          "lat",
+          "lon",
+          "subtitle",
+          "subtitle_en"
+        ],
+        "title": "SearchCity",
+        "type": "object"
+      },
+      "SearchQuota": {
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/SearchCity"
+            },
+            "title": "Results",
+            "type": "array"
+          }
+        },
+        "required": [
+          "results",
+          "detail"
+        ],
+        "title": "SearchQuota",
+        "type": "object"
+      },
+      "SearchResults": {
+        "properties": {
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/SearchCity"
+            },
+            "title": "Results",
+            "type": "array"
+          }
+        },
+        "required": [
+          "results"
+        ],
+        "title": "SearchResults",
+        "type": "object"
+      },
+      "Status": {
+        "enum": [
+          "ok",
+          "degraded",
+          "stale",
+          "down"
+        ],
+        "title": "Status",
+        "type": "string"
+      }
+    }
+  },
+  "info": {
+    "description": "Enumerations may grow. Clients should tolerate unfamiliar values.",
+    "title": "CM Weather API",
+    "version": "1.0.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/cities": {
+      "get": {
+        "operationId": "city_list_api_cities_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "region",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "EU",
+                    "AS",
+                    "AF",
+                    "AM",
+                    "OC"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Region"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "capitals": [
+                    {
+                      "lat": 35.69,
+                      "lon": 139.69,
+                      "name": "Токио",
+                      "name_en": "Tokyo",
+                      "slug": "tokio@35.69,139.69",
+                      "subtitle": "Япония",
+                      "subtitle_en": "Japan"
+                    }
+                  ],
+                  "cities": [
+                    {
+                      "name": "Йошкар-Ола",
+                      "name_en": "Yoshkar-Ola",
+                      "slug": "yoshkar-ola"
+                    }
+                  ],
+                  "default": "yoshkar-ola"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Cities"
+                }
+              }
+            },
+            "description": "Successful Response",
+            "x-example-query": {}
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "detail": "Invalid query parameters"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/QueryError"
+                }
+              }
+            },
+            "description": "Bad Request",
+            "x-example-query": {
+              "region": "invalid"
+            }
+          }
+        },
+        "summary": "City List"
+      }
+    },
+    "/api/day": {
+      "get": {
+        "description": "One day, in as much depth as any source here offers.\n\nFetched on demand rather than shipped with the forecast, and that is a\ndeliberate trade rather than an optimisation: Yandex publishes a page per\nday, so ten days is ten requests against the one this app spends per source\nper city per ten minutes. Multiplying the whole upstream footprint tenfold\nto deepen one tab is the wrong shape. So the request happens when somebody\nopens a day, is cached for the usual ten minutes, and *nothing depends on\nit* -- the day screen renders from the main payload first and takes this as\nan upgrade if it arrives. 204 when there is none, which is a real answer\nand not an error: a GPS fix has no addressable page, and neither does a\ndate outside the ten.",
+        "operationId": "day_detail_api_day_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "date",
+            "required": true,
+            "schema": {
+              "title": "Date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "city",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "City"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lat",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lat"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lon",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lon"
+            }
+          },
+          {
+            "in": "query",
+            "name": "exact",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Exact",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "day": {
+                    "date": "2026-11-18",
+                    "temp_max_c": 4
+                  },
+                  "source": "yandex"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DayDetail"
+                }
+              }
+            },
+            "description": "Successful Response",
+            "x-example-query": {
+              "city": "yoshkar-ola",
+              "date": "2026-11-18"
+            }
+          },
+          "204": {
+            "description": "No source detail",
+            "x-example-query": {
+              "date": "2001-01-01"
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "detail": "Invalid query parameters"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/QueryError"
+                }
+              }
+            },
+            "description": "Bad Request",
+            "x-example-query": {}
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "detail": "unknown city"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/QueryError"
+                }
+              }
+            },
+            "description": "Not Found",
+            "x-example-query": {
+              "city": "unknown",
+              "date": "2026-11-18"
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "detail": "Day detail unavailable"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/QueryError"
+                }
+              }
+            },
+            "description": "Service Unavailable",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying",
+                "example": 601,
+                "required": true,
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            },
+            "x-example-query": {
+              "date": "2026-11-18"
+            }
+          }
+        },
+        "summary": "Day Detail"
+      }
+    },
+    "/api/search": {
+      "get": {
+        "operationId": "search_api_search_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 2,
+              "title": "Q",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "results": [
+                    {
+                      "lat": 35.69,
+                      "lon": 139.69,
+                      "name": "Токио",
+                      "name_en": "Tokyo",
+                      "slug": "tokio@35.69,139.69",
+                      "subtitle": "Япония",
+                      "subtitle_en": "Japan"
+                    }
+                  ]
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResults"
+                }
+              }
+            },
+            "description": "Successful Response",
+            "x-example-query": {
+              "q": "東京"
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "detail": "Invalid query parameters"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/QueryError"
+                }
+              }
+            },
+            "description": "Bad Request",
+            "x-example-query": {
+              "q": "a"
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "detail": "слишком часто",
+                  "results": []
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SearchQuota"
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying",
+                "example": 60,
+                "required": true,
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            },
+            "x-example-query": {
+              "q": "Example"
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "results": []
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResults"
+                }
+              }
+            },
+            "description": "Service Unavailable",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying",
+                "example": 60,
+                "required": true,
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            },
+            "x-example-query": {
+              "q": "Example"
+            }
+          }
+        },
+        "summary": "Search"
+      }
+    },
+    "/api/weather": {
+      "get": {
+        "description": "One normalized shape, carrying every source.\n\nConnected sources are fetched at the same moment and shipped together, so\nthe switcher in the UI is a client-side choice with no refetch -- and, more\nimportantly, so that comparing them compares like with like.\n\n`force` skips the cache, and the cache is the whole of this app's manners\nupstream: one fetch per source per city per ten minutes, however many\npeople are asking. Honoured for anyone, it would let a stranger spend a\nfull round of upstream fetches, from the server's address, on every\nrequest they cared to send. So it takes the debug token, the same one the\ndebug routes take. Without it, `force` is accepted and ignored and the\nanswer comes from the cache like any other -- which is also what the app's\nown refresh button gets, since it carries no token.\n\nThe token also brings the server's notes along: `health.detail` and each\nsource's `detail`, which everyone else is spared (`Weather.to_dict`,\nDECISIONS.md §38). That answer is `no-store`, so no cache between here\nand the caller keeps a copy to hand the next visitor.",
+        "operationId": "weather_api_weather_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "city",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "City"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lat",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lat"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lon",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lon"
+            }
+          },
+          {
+            "in": "query",
+            "name": "exact",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Exact",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "force",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Force",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "fetched_at": "2026-11-15T19:00:00+00:00",
+                  "health": {
+                    "age_s": 0,
+                    "divergence_c": {},
+                    "status": "degraded",
+                    "warnings": []
+                  },
+                  "night": true,
+                  "place": {
+                    "lat": 56.6344,
+                    "lon": 47.8999,
+                    "name": "Йошкар-Ола",
+                    "name_en": "Yoshkar-Ola",
+                    "slug": "yoshkar-ola"
+                  },
+                  "selected": "yandex",
+                  "sources": {
+                    "gismeteo": {
+                      "available": false,
+                      "daily": [],
+                      "dropped_fields": [],
+                      "fallback_profile": false,
+                      "hourly": [],
+                      "key": "gismeteo",
+                      "label": "Gismeteo",
+                      "provenance": {},
+                      "warnings": []
+                    },
+                    "openmeteo": {
+                      "available": true,
+                      "current": {
+                        "temp_c": 2
+                      },
+                      "daily": [],
+                      "dropped_fields": [],
+                      "fallback_profile": false,
+                      "hourly": [],
+                      "key": "openmeteo",
+                      "label": "Open-Meteo",
+                      "provenance": {},
+                      "warnings": []
+                    },
+                    "yandex": {
+                      "available": true,
+                      "current": {
+                        "temp_c": 2
+                      },
+                      "daily": [],
+                      "dropped_fields": [],
+                      "fallback_profile": false,
+                      "hourly": [],
+                      "key": "yandex",
+                      "label": "Яндекс Погода",
+                      "provenance": {},
+                      "warnings": []
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Forecast"
+                }
+              }
+            },
+            "description": "Successful Response",
+            "x-example-query": {
+              "city": "yoshkar-ola"
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "detail": "Invalid query parameters"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/QueryError"
+                }
+              }
+            },
+            "description": "Bad Request",
+            "x-example-query": {
+              "lat": "invalid"
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "detail": "unknown city"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/QueryError"
+                }
+              }
+            },
+            "description": "Not Found",
+            "x-example-query": {
+              "city": "unknown"
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "fetched_at": "2026-11-15T19:00:00+00:00",
+                  "health": {
+                    "age_s": 0,
+                    "divergence_c": {},
+                    "status": "down",
+                    "warnings": []
+                  },
+                  "night": true,
+                  "place": {
+                    "lat": 0,
+                    "lon": 0,
+                    "name": "Example",
+                    "slug": "example"
+                  },
+                  "selected": "yandex",
+                  "sources": {
+                    "gismeteo": {
+                      "available": false,
+                      "daily": [],
+                      "dropped_fields": [],
+                      "fallback_profile": false,
+                      "hourly": [],
+                      "key": "gismeteo",
+                      "label": "Gismeteo",
+                      "provenance": {},
+                      "warnings": []
+                    },
+                    "openmeteo": {
+                      "available": false,
+                      "daily": [],
+                      "dropped_fields": [],
+                      "fallback_profile": false,
+                      "hourly": [],
+                      "key": "openmeteo",
+                      "label": "Open-Meteo",
+                      "provenance": {},
+                      "warnings": []
+                    },
+                    "yandex": {
+                      "available": false,
+                      "daily": [],
+                      "dropped_fields": [],
+                      "fallback_profile": false,
+                      "hourly": [],
+                      "key": "yandex",
+                      "label": "Яндекс Погода",
+                      "provenance": {},
+                      "warnings": []
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Forecast"
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying",
+                "example": 60,
+                "required": true,
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            },
+            "x-example-query": {
+              "exact": true,
+              "lat": 0,
+              "lon": 0
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "fetched_at": "2026-11-15T19:00:00+00:00",
+                  "health": {
+                    "age_s": 0,
+                    "divergence_c": {},
+                    "status": "down",
+                    "warnings": []
+                  },
+                  "night": true,
+                  "place": {
+                    "lat": 56.6344,
+                    "lon": 47.8999,
+                    "name": "Йошкар-Ола",
+                    "name_en": "Yoshkar-Ola",
+                    "slug": "yoshkar-ola"
+                  },
+                  "selected": "yandex",
+                  "sources": {
+                    "gismeteo": {
+                      "available": false,
+                      "daily": [],
+                      "dropped_fields": [],
+                      "fallback_profile": false,
+                      "hourly": [],
+                      "key": "gismeteo",
+                      "label": "Gismeteo",
+                      "provenance": {},
+                      "warnings": []
+                    },
+                    "openmeteo": {
+                      "available": false,
+                      "daily": [],
+                      "dropped_fields": [],
+                      "fallback_profile": false,
+                      "hourly": [],
+                      "key": "openmeteo",
+                      "label": "Open-Meteo",
+                      "provenance": {},
+                      "warnings": []
+                    },
+                    "yandex": {
+                      "available": false,
+                      "daily": [],
+                      "dropped_fields": [],
+                      "fallback_profile": false,
+                      "hourly": [],
+                      "key": "yandex",
+                      "label": "Яндекс Погода",
+                      "provenance": {},
+                      "warnings": []
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Forecast"
+                }
+              }
+            },
+            "description": "Service Unavailable",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying",
+                "example": 60,
+                "required": true,
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            },
+            "x-example-query": {
+              "city": "yoshkar-ola"
+            }
+          }
+        },
+        "summary": "Weather"
+      }
+    }
+  }
+}
