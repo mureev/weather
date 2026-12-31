@@ -290,7 +290,7 @@ class TestRendersAtAll:
             assert shown == raw.split("T")[-1][:5]
             assert marked == (0 <= now - int(at) < 3600 if at else int(shown[:2]) == city_hour)
 
-    @pytest.mark.parametrize("width", [320, 393, 949, 950, 1440])
+    @pytest.mark.parametrize("width", [320, 393, 699, 700, 768, 820, 949, 950, 1440])
     def test_forecast_columns_and_readable_facts(self, page, width):
         page.set_viewport_size({"width": width, "height": 900})
         for language in ("ru", "en"):
@@ -305,7 +305,7 @@ class TestRendersAtAll:
             hour = page.locator(".hour").first.bounding_box()
             assert abs(hours["width"] / hour["width"] - (6 if width >= 950 else 4)) < .02
             outlook = page.locator(".outlook").bounding_box()
-            assert (outlook["x"] >= hours["x"] + hours["width"]) == (width >= 950)
+            assert (outlook["x"] >= hours["x"] + hours["width"]) == (width >= 700)
             _double_facts(page)
             assert page.locator("#hero-facts").evaluate("""el => {
                 const cells = Array.from(el.children, c => c.getBoundingClientRect());
@@ -4364,3 +4364,35 @@ def test_refresh_feedback_fits_double_text(quiet, language):
     pg.get_by_text(re.compile("^(Нет связи|Could not connect)")).wait_for()
     assert pg.locator(".srcs").bounding_box()["y"] == top
     assert pg.evaluate("document.documentElement.scrollWidth") == 320
+
+
+@pytest.mark.parametrize("width", [699, 700, 820, 949, 950, 1280])
+def test_first_visit_and_forecast_use_the_available_width(browser, server, width):
+    ctx = browser.new_context(viewport={"width": width, "height": 900}, locale="en", reduced_motion="reduce")
+    try:
+        pg = ctx.new_page()
+        pg.clock.set_fixed_time(FIXTURE_NOW)
+        pg.goto(server, wait_until="networkidle")
+        cities = pg.locator(".capital-list li")
+        first, second = (cities.nth(i).bounding_box() for i in range(2))
+        assert (first["y"] == second["y"]) == (width >= 700)
+        assert first["x"] + first["width"] <= second["x"] or first["y"] < second["y"]
+        pg.locator('[data-slug="yoshkar-ola"] .nm').first.press("Enter")
+        pg.locator(".day").first.wait_for()
+        pg.evaluate("""() => {
+            const src = state.data.sources[document.querySelector('.src.sel').dataset.src];
+            state.data.place.name_en = 'Petropavlovsk-Kamchatsky';
+            Object.assign(src.daily[0], {temp_max_c: 45, temp_min_c: -33});
+            render(state.data);
+        }""")
+        pg.locator(".day-cond").first.evaluate("e => e.textContent = 'Heavy thunderstorms with hail'")
+        assert pg.evaluate("""() => ['#city','.day','.day-cond','.range','.srcs'].every(selector =>
+            [...document.querySelectorAll(selector)].every(e => e.scrollWidth <= e.clientWidth + 1))""")
+        assert pg.evaluate("document.documentElement.scrollWidth") == width
+        pg.locator(".day").first.press("Enter")
+        pg.locator(".screen.open .dayhero").wait_for(timeout=5000)
+        pg.keyboard.press("Escape")
+        pg.locator(".screen.open").wait_for(state="hidden")
+        assert pg.locator(".day:focus").count() == 1
+    finally:
+        ctx.close()
