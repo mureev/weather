@@ -4298,3 +4298,69 @@ def test_partial_source_keeps_its_hours_and_recovers_days(page, language, empty)
     assert partial.get_attribute("aria-pressed") == "true"
     assert days.count() == len(saved) > 0
     assert not page.get_by_text(empty).count()
+
+
+@pytest.mark.parametrize("width", [320, 393, 820, 950, 1440])
+def test_refresh_feedback_stays_in_place_across_retries(quiet, width):
+    ctx, pg = quiet
+    pg.set_viewport_size({"width": width, "height": 900})
+    pg.clock.install(time=FIXTURE_NOW)
+    data = pg.evaluate("structuredClone(state.data)")
+    ctx.route("**/api/weather*", lambda route: _json(route, data))
+    refresh = pg.locator("#btn-refresh")
+    status = pg.locator("#refresh-status")
+    age = pg.locator("#age")
+
+    def geometry():
+        return pg.evaluate("""() => ['#btn-refresh', '.srcs', '.hourly'].map(selector => {
+            const box = document.querySelector(selector).getBoundingClientRect();
+            return [box.x, box.y, box.width, box.height];
+        })""")
+
+    start = geometry()
+    refresh.focus()
+    pg.keyboard.press("Enter")
+    pg.get_by_text(re.compile(r"^Готово ·")).wait_for()
+    assert geometry() == start
+    assert age.evaluate("e => getComputedStyle(e).opacity") == "0"
+    pg.clock.fast_forward(2000)
+    pg.evaluate("""() => {
+        window.fetch = () => new Promise(() => {});
+    }""")
+    pg.keyboard.press("Enter")
+    pg.clock.fast_forward(3000)
+    assert status.inner_text() == "Обновляем…"
+    assert geometry() == start
+    pg.clock.fast_forward(22000)
+    pg.get_by_text(re.compile(r"^Время ожидания истекло ·")).wait_for()
+    assert geometry() == start
+    assert status.bounding_box()["x"] + status.bounding_box()["width"] <= refresh.bounding_box()["x"]
+    pg.clock.fast_forward(4100)
+    assert status.inner_text() == ""
+    assert age.inner_text() and age.evaluate("e => getComputedStyle(e).opacity") == "1"
+    assert pg.locator("#btn-refresh:focus").count() == 1
+    assert geometry() == start
+
+
+@pytest.mark.parametrize("language", ["ru", "en"])
+def test_refresh_feedback_fits_double_text(quiet, language):
+    _, pg = quiet
+    pg.set_viewport_size({"width": 320, "height": 900})
+    if language == "en":
+        pg.locator("#btn-lang").click()
+        pg.locator("html[lang=en] .day").first.wait_for()
+    pg.clock.install(time=FIXTURE_NOW)
+    pg.add_style_tag(content=".updated{font-size:26px} #btn-refresh{font-size:28px}")
+    top = pg.locator(".srcs").bounding_box()["y"]
+    pg.evaluate("window.fetch = () => new Promise(() => {}); 0")
+    pg.locator("#btn-refresh").click()
+    assert pg.evaluate("document.documentElement.scrollWidth") == 320
+    assert pg.locator(".srcs").bounding_box()["y"] == top
+    pg.clock.fast_forward(25000)
+    pg.get_by_text(re.compile("^(Время ожидания истекло|Request timed out)")).wait_for()
+    assert pg.locator(".srcs").bounding_box()["y"] == top
+    pg.evaluate("window.fetch = async () => { throw new TypeError('offline'); }; 0")
+    pg.locator("#btn-refresh").click()
+    pg.get_by_text(re.compile("^(Нет связи|Could not connect)")).wait_for()
+    assert pg.locator(".srcs").bounding_box()["y"] == top
+    assert pg.evaluate("document.documentElement.scrollWidth") == 320

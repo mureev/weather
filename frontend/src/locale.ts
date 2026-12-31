@@ -85,7 +85,6 @@ const STR: Record<string, readonly [string, string]> = {
   threeHourly: ['Прогноз каждые 3 часа', 'Forecast every 3 hours'],
   details: ['Подробности', 'Details'],
   parts: ['По времени суток', 'Through the day'],
-  feelsLike: ['ощущается как %1', 'feels like %1'],
   feels: ['ощущается %1', 'feels %1'],
   gustsTo: ['порывы до %1', 'gusts to %1'],
   noWeather: ['Погоду сейчас получить не удалось.', 'The weather could not be fetched just now.'],

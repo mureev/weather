@@ -52,8 +52,8 @@ even small controls in the composition of the whole screen.
   Put Refresh below the artwork beside the forecast age, with a 44 px tap
   target. Let the weather facts wrap as groups when text grows. After a successful manual
   check, show its time above the data timestamp, even when the response used
-  the same forecast. Include the date for times from another day. Place
-  request feedback below Refresh. Keep language and the compact build
+  the same forecast. Include the date for times from another day. Show progress and the result in the age cell without moving Refresh or the
+  forecast. Restore the current age four seconds after a result. Keep language and the compact build
   control in the secondary row.
   Keep the forecast visible on failure and announce status changes without
   reading out every tick of the elapsed timer.

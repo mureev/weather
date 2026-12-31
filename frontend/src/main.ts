@@ -222,6 +222,7 @@ function renderHealth(d: Partial<Forecast>, view: ForecastSource | null) {
 // must not supersede it with the still-visible previous place.
 let loading = 0;
 let asked: PlaceChoice | null = null;
+let feedbackTimer: number | undefined;
 let manualRefresh: AbortController | null = null;
 let reconnectPending = false;
 let reconnecting: AbortController | undefined;
@@ -259,8 +260,12 @@ async function load(
     reconnecting.abort();
     reconnecting = undefined;
   }
-  if (place) manualRefresh?.abort();
-  if (place) asked = place;
+  if (place) {
+    clearTimeout(feedbackTimer);
+    manualRefresh?.abort();
+    $('refresh-status').textContent = '';
+    asked = place;
+  }
   const want = place || state.place;
   const mine = ++loading;
   const previous = { place: state.place, data: state.data };
@@ -299,7 +304,7 @@ async function load(
     if (footerCheck?.slug !== d.place.slug) footerCheck = undefined;
     if (place && state.place && !state.place.gps) rememberPlace(state.place);
     rememberForecast(state.place, d);
-    if (place || !options) $('refresh-status').textContent = '';
+    if (!options) $('refresh-status').textContent = '';
     return 'applied';
   } catch (error) {
     warn('forecast', error);
@@ -364,6 +369,7 @@ async function refreshForecast() {
     elapsed.textContent = tf('refreshSeconds', seconds());
   };
   button.setAttribute('aria-disabled', 'true');
+  clearTimeout(feedbackTimer);
   status.textContent = t('refreshing');
   updateElapsed();
   const interval = setInterval(updateElapsed, 1000);
@@ -395,6 +401,10 @@ async function refreshForecast() {
         seconds()
       )
     : '';
+  if (result)
+    feedbackTimer = setTimeout(() => {
+      status.textContent = '';
+    }, 4000);
   if (reconnectPending) {
     reconnectPending = false;
     if (result && !received) void reconnectForecast();
