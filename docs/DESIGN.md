@@ -12,13 +12,13 @@ even small controls in the composition of the whole screen.
 
 **Weather supplies the mood.** The same forecast scene works in the light and dark interface. Use soft, layered gouache-like landscapes with real atmospheric cues. The focal point sits near the middle-right or lower half, with a quiet top-left for long city names, temperature and precipitation timing. Keep art static. Use the selected source for the condition and the forecast city's solar light for the time of day. A day sheet uses its own day's summary. Rain, snow and fog stay recognizable during twilight.
 
-**Depth belongs to the main artwork and the sheet header.** Use the established lower edge and restrained shadow. Forecast rows, source buttons and the hourly strip use open space and hairlines. Give new content a surface only when it belongs on a separate layer.
+**Depth belongs to the main artwork and the sheet header.** Use a 2 px lower edge on the forecast artwork and restrained shadow. Forecast rows, source buttons and the hourly strip use open space and hairlines. Give new content a surface only when it belongs on a separate layer.
 
 ## Foundations
 
 | Element | Direction |
 | --- | --- |
-| Surfaces | Warm paper in light mode and slate in dark mode. Use the existing `--bg`, `--card` and `--line` tokens. |
+| Surfaces | Porcelain in light mode and slate in dark mode. Use the existing `--bg`, `--card` and `--line` tokens. |
 | Text | System sans-serif. Use `--fg` and `--dim` on interface surfaces. On art, the image determines dark or light ink. The three footer metrics sit on their own dark scrim. |
 | Accent | Muted blue for selection and chart structure. Keep amber for sun and genuinely warm details. Precipitation uses the existing rain and snow tokens. |
 | Numbers | Tabular figures for weather values and times. Current temperature is the largest item. In a range, the high leads and the low is quieter. |

@@ -3435,6 +3435,20 @@ before a longer delay ends. No timer sends requests on its own.
 **What would reverse it.** Revisit the ceiling if the provider specifies
 a longer minimum or returns legitimate delays beyond a day.
 
+## 79. Keep a thin edge under the forecast painting
+
+The light forecast and source credits share a neutral porcelain background.
+In both themes the painting keeps its soft shadow and a 2 px solid shadow.
+The original 6 px band crowded the stale forecast label at 320 px. Soft
+shadow alone separated the card on porcelain but lost the lower curve
+against the dark background. Changing the shadow keeps the controls in place.
+
+We compared all three edges at 320, 393 and 820 px, including a simulated
+night scene.
+
+**What would reverse it.** Revisit this if the edge distracts from the update label or
+disappears on a dark phone screen.
+
 ## Traps that cost real time
 
 Kept because each was invisible until it wasn't.

@@ -42,8 +42,8 @@
 }
 @media (prefers-color-scheme:light){
   :root{
-    --bg:#f7f2e9; --bg2:#e9e8ed;
-    --card:#fcf8f0; --card2:#f1ece5; --line:#d9d4d1;
+    --bg:#f6f7f8; --bg2:#ebedef;
+    --card:#ffffff; --card2:#eef0f2; --line:#d5dade;
     --fg:#202a35; --dim:#545d6a; --faint:#545d6a; --accent:#4c5e83;
     --warn:#8a4d1e; --bad:#a13e3e;
     --rain:#496e9a; --snow:#526c92; --glyph-cloud:#657994;
@@ -316,7 +316,7 @@ html.locked{overflow:hidden;overscroll-behavior:none}
 .hero{position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;
   min-height:clamp(345px,101vw,412px);padding:8px 17px 15px;border-radius:36px;
   background:#a4bab8;color:#192635;
-  box-shadow:inset 0 0 0 1px #f1edf469,0 6px 0 #737e98,0 13px 15px #26354e34,
+  box-shadow:inset 0 0 0 1px #f1edf469,0 2px 0 #737e98,0 13px 15px #26354e34,
     0 17px 21px #39445e20}
 .hero::before{content:'';position:absolute;inset:0;pointer-events:none;z-index:-1;
   background:radial-gradient(ellipse 107% 65% at 6% 32%,var(--art-wash,#e9e9deba) 0%,
@@ -360,7 +360,7 @@ html.locked{overflow:hidden;overscroll-behavior:none}
 .hero-facts dd{order:-1;margin:0 0 3px;font-size:clamp(15px,4.6vw,21px);font-weight:705;
   line-height:1.17;letter-spacing:-.023em;white-space:nowrap;font-variant-numeric:tabular-nums}
 @media (prefers-color-scheme:dark){
-  .hero{box-shadow:inset 0 0 0 1px #f1edf469,0 6px 0 #65718d,0 13px 15px #11182bd0}
+  .hero{box-shadow:inset 0 0 0 1px #f1edf469,0 2px 0 #65718d,0 13px 15px #11182bd0}
 }
 @media (max-width:360px){
   .hero{--art-wash-mid:64%}
