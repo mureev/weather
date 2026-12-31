@@ -199,7 +199,7 @@ def render_credits(base: str, lang: Lang, provider: Source | None, place: Place 
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title} · Weather</title>
 <style>
-  :root{{color-scheme:light dark;--bg:#f7f2e9;--fg:#202a35;--dim:#545d6a;--link:#4c5e83;--line:#d9d4d1}}
+  :root{{color-scheme:light dark;--bg:#f6f7f8;--fg:#202a35;--dim:#545d6a;--link:#4c5e83;--line:#d5dade}}
   @media(prefers-color-scheme:dark){{
     :root{{--bg:#202633;--fg:#faf2e4;--dim:#c3cbdf;--link:#c0ccec;--line:#46516a}}
   }}
