@@ -4221,6 +4221,8 @@ def test_age_counts_available_sources_and_ignores_unsupported_ones(page, languag
     if language == "en":
         page.locator("#btn-lang").click()
         page.locator("html[lang=en] .day").first.wait_for()
+        # The restored days appear before the new page finishes its forecast request.
+        page.wait_for_load_state("networkidle")
     page.evaluate("""() => {
         const d = state.data;
         d.fetched_at = new Date(Date.now() - 7 * 60000).toISOString();
